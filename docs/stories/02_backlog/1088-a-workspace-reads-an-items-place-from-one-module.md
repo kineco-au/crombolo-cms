@@ -1,6 +1,6 @@
 # 1088 — A workspace reads an item’s place from one module
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.119.0
 **Depends on:** 1087, 1141
 
 ## Story
@@ -18,6 +18,14 @@ Moving, ordering, binning and deleting are still written three times, for pages,
 The tests' own model (`operation-rules.ts`) stays apart from it, so that each is held against the other.
 
 ## Plan
+
+**Planned again, 2027-01-01,** against the release as built and `1119`'s branch, by reading. It moved to 0.119.0 that day, when 0.118.0 was cut to what it strictly needs, and is the first story there.
+
+- **It is larger than L as written: three stories.** Steps 1 to 4 (L: seven files, about 16,900 lines), step 5 (M to L: the other thirty or so files, several of them in SQL) and step 6 (M: the question, on the command line, in the back office and for a change with no workspace). They are written up apart when it starts.
+- **The first step, S and safe by itself:** `places/rows.ts` with a few named facts (takes away, moves, comes out of the bin, leaves this parent), a test that lists the files that read a kind today and fails for a new one, and the files of `packages/content` that already hold the rows converted, with nothing behaving otherwise. It stops the readers growing. It mends nothing by itself.
+- **Also holding rules of place, and not named below:** `goes-with.ts`, `shared-places.ts`, `workspace-lost-places.ts`, `order-with-moved-in.ts`, `place-restored.ts`, `restore-of.ts`, `folders-binned.ts`, `inTheirPlaces` in `transfer/order.ts`, and four functions of `change-undo.ts`.
+- **"`workspace_pending` is as it was"** means as `1272` left it, with `target_keys`.
+- **The one-reader test** also names the two back-office files that read a kind through the API.
 
 How sure: the design is firm, the list of answers is `1087`'s. The one that could change the work is its decision.
 

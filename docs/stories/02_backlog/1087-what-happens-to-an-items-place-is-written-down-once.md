@@ -1,7 +1,7 @@
 # 1087 — What happens to an item’s place is written down once
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
-**Depends on:** 1123, 1124
+**Depends on:** 1119
 
 ## Story
 
@@ -26,6 +26,20 @@ Not to be started before 0.117.0 is out.
 **After Main is made read only.** `1114` to `1125` are built first ([`no-drafts-in-main.md`](../../proposals/no-drafts-in-main.md)), so the table is written without a draft in Main, a state that is going.
 
 ## Plan
+
+**Planned again, 2027-01-01,** against the release as built and `1119`'s branch, by reading. Where this differs from what is below, this stands.
+
+- **When.** After `1119` and before `1302`, whose cases are this table's rows for an undo. It waits for neither `1123` nor `1124`. The table is of a Main with no draft, with one note for what an upgraded site may still hold until `1123` (0.119.0).
+- **What has changed in the code.** About 40 files read the kinds of row, where the same search gave 35 when this was first planned. There are 13 operations, as restoring and restoring elsewhere are two, and 251 kept sequences. A row also keeps where an item was put for access (`target_keys`, `1272`), and a Library folder restored or deleted has a row. What an undo puts back in the bin is kept with the undo's change, where `placesIn` doesn't see it.
+- **First table, added:** a column for the item's name, as a free name is taken on a restore and given back by an undo (`1312`). Rows for an undo asked for and then published, an undo done at once, the bin clearing itself, a workspace set for a time, and a Library folder deleted with what is in it (`1273`). What still writes to Main directly is named.
+- **The test** reads `OPERATIONS` and a short list of these other steps, so that none goes missing unseen.
+- **A row names a kept sequence, not the id of a pair,** as `1124` changes those ids. One held only by a step straight in Main is marked so, which is a list for `1124`.
+- **Where to look first for a row the product doesn't keep,** each read and not tried:
+  1. An item binned or deleted in a workspace that another has moved since. `planPending` compares the parent for a move only, `docs/workspaces.md` says it is named, and the tests' model passes over it.
+  2. A Library folder whose deletion waits, moved in Main meanwhile.
+  3. An order beside something the same workspace bins.
+  4. An undo that puts something back in the bin, beside another change of the same branch.
+- **Size:** still M. About 40 to 50 rows in the second table, for three trees.
 
 **In the code today**
 
