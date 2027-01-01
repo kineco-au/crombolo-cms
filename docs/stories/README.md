@@ -169,7 +169,6 @@ requests, only server-side and build-time front ends can call it.
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `1031` | No route answers odd input with a server error | should | M | ready | — |
-| `1317` | A command that can't be loaded says why (0.118.0) | should | S | in progress | — |
 | `1320` | An open back office is told of published media and Library items as what they are (0.119.0) | should | S | ready | 1311 |
 | `1034` | Every route is tried as every kind of person (0.118.0) | must | L | backlog | 1091 |
 | `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
@@ -433,12 +432,10 @@ it.
 | `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | in progress | 1220, 1221, 1255, 1256, 1257, 1258, 1259 |
 | `1255` | User groups on a hosted site are set from the command line (0.118.0) | must | M | in progress | — |
 | `1256` | Workflows and member types on a hosted site are set from the command line (0.118.0) | must | L | in progress | — |
-| `1257` | Making, publishing and undoing a change are waited for as jobs (0.118.0) | must | M | in progress | 1098, 1260 |
 | `1258` | A new site is set up from a file of its own (0.118.0) | must | L | backlog | 1098, 1255, 1256 |
 | `1262` | A workspace approved or sent past approval is published though its server stops in between (0.118.0) | must | S | backlog | 1257 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | ready | — |
-| `1312` | An undo of a restore gives the page back the name it had (0.118.0) | should | S | in progress | — |
 | `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.118.0) | should | S | ready | — |
 | `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
 
