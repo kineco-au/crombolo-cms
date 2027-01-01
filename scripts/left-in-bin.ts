@@ -75,10 +75,7 @@ export async function leaveInBin(release: Release, server: Node): Promise<LeftIn
     await send('PUT', `/${kind}/${edited}`, named(say('edited')))
 
     const holding = await holder(say('holding'))
-    const inside = [
-      await make(say('first'), holding),
-      await make(say('second'), holding),
-    ]
+    const inside = [await make(say('first'), holding), await make(say('second'), holding)]
     await bin(holding, true)
     // The Library has no order of its own.
     if (kind !== 'element')

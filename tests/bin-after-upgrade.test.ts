@@ -3,7 +3,7 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type Db, DocumentRepository, followingState } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
-import { changedInTheBin, takenOut } from './support/out-of-the-bin.ts'
+import { changedInTheBin } from './support/out-of-the-bin.ts'
 import { remoteAs } from './support/remote-as.ts'
 import { closeSites, workspaceSite } from './support/workspace-site.ts'
 
@@ -117,21 +117,30 @@ for (const kind of KINDS)
       expect(await s.read(other)).toBeUndefined()
     })
 
-    test('moved there: it is listed by what it is in now, and restored and deleted with it', async () => {
+    test('put in order there: it is listed by what it is in, and restored and deleted with it', async () => {
       const s = await site(kind)
-      const folder = kind === 'element'
-      const [one, two] = [await s.holder('One'), await s.holder('Two')]
-      const [first, second] = [await s.item('First'), await s.item('Second')]
-      for (const key of [one, two]) await s.bin(key, folder)
-      for (const key of [first, second]) await s.bin(key)
-      await takenOut(s.db, kind, first, one)
-      await takenOut(s.db, kind, second, two)
+      const held = async (name: string) => {
+        const holder = await s.holder(name)
+        const inside = [
+          await s.make(kind, `${name} first`, holder),
+          await s.make(kind, `${name} second`, holder),
+        ]
+        await s.bin(holder, kind === 'element')
+        // The Library is in the order of its names, and nobody puts it in another.
+        if (kind === 'element') return { holder, inside }
+        inside.reverse()
+        const repo = new DocumentRepository(s.db, { kind, nodeState: await followingState(s.db) })
+        const sorting = inside.map((key, sortOrder) => ({ key, sortOrder }))
+        expect(await repo.sort(holder, sorting)).toBe('sorted')
+        return { holder, inside }
+      }
+      const [one, two] = [await held('One'), await held('Two')]
       expect((await s.listed()).map(({ name }) => name).sort()).toEqual(['One', 'Two'])
-      await s.restored(one)
-      expect(await s.read(first)).toMatchObject({ trashed: false, name: 'First' })
-      expect(await s.children(one)).toEqual([first])
+      await s.restored(one.holder)
+      expect(await s.children(one.holder)).toEqual(one.inside)
+      for (const key of one.inside) expect((await s.read(key))?.trashed).toBe(false)
       await s.emptied()
-      expect(await s.read(second)).toBeUndefined()
+      for (const key of two.inside) expect(await s.read(key)).toBeUndefined()
     })
 
     test('deleted by hand, in no change: it goes back to where it was', async () => {
