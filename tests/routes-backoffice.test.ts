@@ -523,18 +523,25 @@ describe('changing a route in the back office', () => {
         expect(said.blockers?.join(' ')).not.toContain('box.tsx')
       }
       const spring = await workspaceOf(s)
-      await spring.make('b.ts', one('/api/records', 'twice'))
-      await refused(spring, 'both claim the route "/api/records"')
+      await spring.make('b.ts', one('/b', 'twice'))
+      writeFileSync(s.at('c.ts'), one('/b', 'c'))
+      await refused(spring, 'both claim the route "/b"')
       const autumn = await workspaceOf(s, 'Autumn')
       await autumn.removeShared('word.ts')
       await refused(autumn, 'components/routes/words.ts')
     })
 
     test('the broken file written and still broken is refused; mended alone, it is published', async () => {
-      const s = await site()
+      const word = 'components/shared/word.ts'
+      const s = await site({}, { [word]: "export const word = 'w'\n" })
       writeFileSync(s.at('helpers.ts'), BROKEN)
       const spring = await workspaceOf(s)
-      await spring.save('helpers.ts', `${BROKEN}export const other = Number\n`)
+      // Sound as it is saved: what it imports goes from Main afterwards.
+      await spring.save(
+        'helpers.ts',
+        `import { word } from '../shared/word.ts'\n${one('/b', 'b')}export const said = route('/said', { GET: () => ok(word) })\n`,
+      )
+      rmSync(join(s.root, word))
       const worse = await spring.publish()
       expect(worse.status).toBe(409)
       expect(worse.said.blockers?.join(' ')).toContain('helpers.ts')
