@@ -8,6 +8,7 @@ import {
   type AmbientTransaction,
   ambient,
   ambientFor,
+  beganHere,
   cutOffs,
   untilCutOff,
   writingIn,
@@ -297,6 +298,7 @@ class SqliteDb implements Db {
     const tx = new SqliteDb(this.#db, this.locks, true, this.#queue)
     const ended = { ended: false }
     tx.#ended = ended
+    const began = beganHere()
     const given = this.#queue.turns.before()
     if (given) await given
     const release = await this.#queue.next()
@@ -304,6 +306,7 @@ class SqliteDb implements Db {
       owner: this.#db,
       tx,
       within: ambient.getStore(),
+      began,
     }
     let value: T
     try {
@@ -615,6 +618,7 @@ class PostgresDb implements Db {
     if (signal?.aborted) throw signal.reason
     let committed = () => {}
     let after: AmbientTransaction<unknown>['after']
+    const began = beganHere()
     const value = await this.#connected((connection) =>
       connection.begin(async (sql) => {
         if (this.#readOnly) await sql.unsafe('SET TRANSACTION READ ONLY')
@@ -626,6 +630,7 @@ class PostgresDb implements Db {
           owner: this,
           tx,
           lockOnly: lockOnly || this.#prelude.length > 0,
+          began,
         }
         try {
           const done = await untilCutOff(

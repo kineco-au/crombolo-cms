@@ -11,8 +11,9 @@ import { ContentTypeRepository } from '@crombolo/data'
 import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
-import { undone } from './support/undone.ts'
+import { undo } from './support/undone.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -180,7 +181,8 @@ describe(`the types' version while they are published (${dialectUnderTest}, stor
     expect(after.catchingUp).toBe(false)
 
     const { changeId } = (await published.json()) as { changeId: string }
-    await beforeItsCommit(() => undone(s.h, changeId), look)
+    const made = (await undo(s.h, changeId)).change as { key: string }
+    await beforeItsCommit(() => publishedAsMade(s.h, made.key), look)
     expect(between ?? after).toEqual(after)
     const back = await s.seen()
     expect(back.version).not.toBe(after.version)

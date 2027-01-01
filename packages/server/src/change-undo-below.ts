@@ -103,6 +103,16 @@ export function countsOf(tops: Iterable<string>): Map<string, number> {
 /** Whether a site still has a file, by its address. */
 export type HoldsFile = (src: string) => Promise<boolean>
 
+/** The same, which asks the store of each file once. */
+export function askedOnce(holds: HoldsFile): HoldsFile {
+  const asked = new Map<string, Promise<boolean>>()
+  return (src) => {
+    const found = asked.get(src) ?? holds(src)
+    asked.set(src, found)
+    return found
+  }
+}
+
 const fileGone = async (was: DocumentAggregate, holds: HoldsFile): Promise<boolean> => {
   for (const { src } of mediaFiles(was.values)) if (!(await holds(src))) return true
   return false

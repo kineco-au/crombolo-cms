@@ -3,7 +3,7 @@
  * are kept for a time where nobody is served them.
  */
 
-import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
@@ -11,6 +11,7 @@ import {
   DocumentRepository,
   NodeRepository,
   WorkspaceRepository,
+  writingIn,
 } from '@crombolo/data'
 import {
   type CromboloConfig,
@@ -255,6 +256,39 @@ describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
     expect(await s.served(files[0] as string)).toBe(200)
     expect(await s.served(files[1] as string)).toBe(404)
   })
+
+  test.each(['where it was', 'in the recycle bin'])(
+    'its files are asked for and put back with no transaction open, %s (story 1314)',
+    async (where) => {
+      const s = await site()
+      const key = await s.create('Front', [await s.file(null, 'front.png')])
+      const src = await s.src(key)
+      const bin = where === 'in the recycle bin'
+      // Moved there in no change, as media was until 0.118.0.
+      if (bin) await new DocumentRepository(s.db, { kind: 'media' }).moveToRecycleBin(key)
+      const id = await s.change(() => s.h.del(`${V1}/${bin ? 'recycle-bin/' : ''}media/${key}`))
+      await s.away(src)
+      const open = { bringBack: [] as boolean[], holds: [] as boolean[] }
+      const spies = (['bringBack', 'holds'] as const).map((name) => {
+        const was = MediaFileStore.prototype[name] as (...asked: unknown[]) => Promise<boolean>
+        return spyOn(MediaFileStore.prototype, name).mockImplementation(function (
+          this: MediaFileStore,
+          ...asked: unknown[]
+        ) {
+          open[name].push(writingIn(s.db) !== undefined)
+          return was.apply(this, asked)
+        })
+      })
+      try {
+        await s.undone(id)
+      } finally {
+        for (const spy of spies) spy.mockRestore()
+      }
+      for (const asked of Object.values(open)) expect([...new Set(asked)]).toEqual([false])
+      expect((await s.node(key))?.trashed).toBe(bin)
+      expect(s.stored(src)).toBe(true)
+    },
+  )
 
   test('a folder: all below it comes back, with who may see it', async () => {
     const s = await site()

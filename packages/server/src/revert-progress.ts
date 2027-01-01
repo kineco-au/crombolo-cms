@@ -79,6 +79,11 @@ export class RevertProgress {
     if (kept.run === run) this.#progress = kept
   }
 
+  /** Whether any step is done. */
+  get begun(): boolean {
+    return this.#progress.done.length > 0
+  }
+
   has(step: string): boolean {
     return this.#progress.done.includes(step)
   }
