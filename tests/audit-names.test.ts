@@ -128,7 +128,8 @@ describe(`an entry names what it is about (${dialectUnderTest})`, () => {
       const { h, names, ok, workspace } = await site()
       const where = await workspace('Spring')
       const answer = await ok(h, 'POST', `${V1}/${each.path}`, each.body('Spring one'), where)
-      const key = each.key ?? (answer.headers.get('umb-generated-resource') as string)
+      const key = answer.headers.get('umb-generated-resource') as string
+      if (each.key) expect(key).toBe(each.key)
       await ok(h, 'PUT', `${V1}/${each.path}/${key}`, each.body('Summer one'), where)
       await ok(h, 'DELETE', `${V1}/${each.path}/${key}`, undefined, where)
       expect(await names(key, each.entity)).toEqual([
