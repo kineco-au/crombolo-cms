@@ -35,6 +35,7 @@ import {
   type Db,
   DocumentRepository,
   DomainRepository,
+  differsSince,
   type GivenBack,
   givingWay,
   hasNewerDraft,
@@ -115,7 +116,7 @@ import { versionAlone } from './mains-version.ts'
 import { namesBack } from './names-back.ts'
 import { problemsTold } from './openable.ts'
 import { binnedApart, goneAgain, onlyWithinBin, outermost, stayingIn } from './undo-to-bin.ts'
-import { type Later, undoneSince } from './undone-since.ts'
+import { cannotBeReverted, type Later, undoneSince } from './undone-since.ts'
 import { unfiledAt, unfiledNotBack } from './unfiled-types.ts'
 import { languagesPutBack } from './workspace-language-removal.ts'
 import { fileName, shownPath } from './workspace-marks.ts'
@@ -1215,6 +1216,8 @@ export async function undoInTheWay(
   undo: ChangeUndo,
   schema: Pick<WorkspaceSchema, 'standsAt'> | undefined,
   mayOpen: (key: string) => Promise<boolean> = async () => false,
+  /** Whether whoever asks may open an item, and so be told what of it is different. */
+  opens: (key: string) => Promise<boolean> = async () => false,
 ): Promise<{
   rows: InTheWay[]
   files: string[]
@@ -1256,12 +1259,12 @@ export async function undoInTheWay(
     if (changeId) files.push({ path, changeId })
     else unsaid.push({ key: path, name: shownPath(path), by: null })
   }
-  const touching = await laterRuns(db, id, (kind) =>
-    KINDS.has(kind) ? documents.ofKind(kind as ContentKind) : undefined,
-  )
+  const pagesOf = (kind: string) =>
+    KINDS.has(kind) ? documents.ofKind(kind as ContentKind) : undefined
+  const touching = await laterRuns(db, id, pagesOf)
   for (const key of undo.untouched) touching.delete(key)
   const later = new Set([...touching.values()].flatMap((runs) => [...runs]))
-  const since: Array<Later & { key: string }> = []
+  const since: Array<Later & { called: string | null }> = []
   for (const { path, changeId } of files)
     since.push({
       key: path,
@@ -1275,12 +1278,19 @@ export async function undoInTheWay(
   const undos = await new ChangeSourceRepository(db).undos(
     [...new Set(since.map(({ change }) => change))].map((id) => ({ id })),
   )
-  const { undone, standing } = undoneSince(
+  const { undone: back, standing } = undoneSince(
     since,
     new Map([...undos].flatMap(([change, { undoneBy }]) => (undoneBy ? [[change, undoneBy]] : []))),
   )
+  const undone: string[] = []
+  for (const { key, name } of back) {
+    const told = touching.has(key) && (await opens(key))
+    undone.push(
+      ...cannotBeReverted(name, told ? await differsSince(db, id, key, pagesOf) : ['text']),
+    )
+  }
   const settled = new Set(since.map(({ change }) => change))
-  for (const { key, name, change, called } of undone.length > 0 ? since : standing) {
+  for (const { key, name, change, called } of back.length > 0 ? since : standing) {
     rows.push({ key, name, by: called })
     settled.delete(change)
   }

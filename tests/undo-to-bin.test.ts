@@ -1,5 +1,6 @@
 /** Story 1302: what an undo leaves in the recycle bin, and what is said where one was undone since: cases, no site. */
 import { describe, expect, test } from 'bun:test'
+import { type Difference, differencesOf, type SinceLeft, stateSince } from '@crombolo/data'
 import {
   binnedApart,
   goneAgain,
@@ -8,7 +9,7 @@ import {
   stayingIn,
   type Touched,
 } from '../packages/server/src/undo-to-bin.ts'
-import { type Later, undoneSince } from '../packages/server/src/undone-since.ts'
+import { cannotBeReverted, type Later, undoneSince } from '../packages/server/src/undone-since.ts'
 
 /** An item by its path of ids below the top (`1,2`) or in the bin (`bin,1,2`). */
 const item = (path: string, action: string, more: Partial<Touched> = {}): Touched => {
@@ -113,14 +114,13 @@ describe('an undo of what put something back in the recycle bin', () => {
 })
 
 describe('later changes in the way of an undo', () => {
-  const later = (change: string, name = 'First'): Later => ({ name, change, called: change })
-  const undos = new Map([['Work', { id: 'undo', name: 'Undo Work' }]])
-  test('one undone already is said to be, with its undo', () => {
-    expect(undoneSince([later('Work'), later('undo')], undos)).toEqual({
+  const later = (change: string, name = 'First'): Later => ({ key: name, name, change })
+  const undos = new Map([['Work', { id: 'undo' }]])
+  test('one undone already is found, each item once', () => {
+    const more = later('Work', 'Second')
+    expect(undoneSince([later('Work'), later('undo'), later('Work'), more], undos)).toEqual({
       standing: [],
-      undone: [
-        'Nothing to undo: "Work" changed "First" after this, and "Undo Work" has undone that already.',
-      ],
+      undone: [later('Work'), more],
     })
   })
   test('beside one that stands, only that is to be undone first', () => {
@@ -132,4 +132,72 @@ describe('later changes in the way of an undo', () => {
   })
   test('with none in the way, nothing is said', () =>
     expect(undoneSince([], undos)).toEqual({ standing: [], undone: [] }))
+})
+
+describe('what is different where a change can’t be reverted', () => {
+  const same: SinceLeft = { version: undefined, served: 'same', access: true, place: true }
+  test.each([
+    ['nothing', {}, []],
+    ['who may see it', { access: false }, ['access']],
+    ['its name', { version: { name: true, text: false } }, ['name']],
+    [
+      'its name, and so what is served',
+      { version: { name: true, text: false }, served: 'another' },
+      ['name'],
+    ],
+    ['where it is', { place: false }, ['place']],
+    ['its text', { version: { name: false, text: true } }, ['text']],
+    ['its name and its text', { version: { name: true, text: true } }, ['name', 'text']],
+    [
+      'a version of its own that says the same',
+      { version: { name: false, text: false } },
+      ['text'],
+    ],
+    [
+      'one that says the same, in the recycle bin',
+      { version: { name: false, text: false }, place: false },
+      ['place'],
+    ],
+    ['only which version is served', { served: 'another' }, ['text']],
+    ['only unpublished', { served: 'unpublished' }, ['unpublished']],
+    ['only published', { served: 'published' }, ['published']],
+    [
+      'its name, and unpublished',
+      { version: { name: true, text: false }, served: 'unpublished' },
+      ['name', 'unpublished'],
+    ],
+    [
+      'all of them, in this order',
+      { version: { name: true, text: true }, served: 'unpublished', access: false, place: false },
+      ['access', 'name', 'place', 'unpublished', 'text'],
+    ],
+  ] as Array<[string, Partial<SinceLeft>, Difference[]]>)('%s', (_, since, expected) => {
+    expect(differencesOf({ ...same, ...since })).toEqual(expected)
+  })
+  test('is its being published only where no language was, or none is now', () => {
+    const served = (...events: Array<number | null>) =>
+      events.map((eventId, languageId) => ({ languageId, culture: `${languageId}`, eventId }))
+    for (const [was, now, expected] of [
+      [[1], [1], undefined],
+      [[1], [2], undefined],
+      [[1], [null], 'unpublished'],
+      [[null], [1], 'published'],
+      [[1, 1], [1, null], undefined],
+      [[1, null], [null, null], 'unpublished'],
+      [[null, null], [1, null], 'published'],
+    ] as const)
+      expect(stateSince(served(...was), served(...now))).toBe(expected)
+  })
+  test('has a sentence for each', () => {
+    const all = ['access', 'name', 'place', 'unpublished', 'published', 'text'] as const
+    expect(cannotBeReverted('Offers', all)).toEqual([
+      'Can\'t be reverted: who can see "Offers" has changed since. Put that back first, then revert.',
+      'Can\'t be reverted: the name of "Offers" has changed since. Put it back first, then revert.',
+      'Can\'t be reverted: "Offers" has been moved since. Move it back first, then revert.',
+      'Can\'t be reverted: "Offers" has been unpublished since. Publish it again first, then revert.',
+      'Can\'t be reverted: "Offers" has been published since. Unpublish it first, then revert.',
+      'Can\'t be reverted: "Offers" has changed since. Put it back first, then revert.',
+    ])
+    expect(cannotBeReverted('Offers', [])).toEqual([])
+  })
 })

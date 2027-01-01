@@ -14,6 +14,7 @@ import {
   type PagePlace,
   PLACE_PREFIX,
 } from './changes.ts'
+import { type Difference, differencesOf, type SinceLeft, stateSince } from './differs-since.ts'
 import type { DocumentRepository } from './documents.ts'
 import { NodeRepository } from './nodes.ts'
 import { type FamilyRun, familyOf } from './run-family.ts'
@@ -119,6 +120,29 @@ export async function putBackSince(
   pagesOf: PagesOf,
   { placed = false } = {},
 ): Promise<boolean> {
+  const since = await sinceLeft(db, runId, key, pagesOf)
+  return since !== undefined && !(placed && !since.placeSaid) && differencesOf(since).length === 0
+}
+
+/** What of an item is not as a run left it; its text where that can't be told apart. */
+export async function differsSince(
+  db: Db,
+  runId: string,
+  key: string,
+  pagesOf: PagesOf,
+): Promise<Difference[]> {
+  const since = await sinceLeft(db, runId, key, pagesOf)
+  const differs = since ? differencesOf(since) : []
+  return differs.length > 0 ? differs : ['text']
+}
+
+/** What an item is now against what a run left of it; undefined where nothing kept says. */
+async function sinceLeft(
+  db: Db,
+  runId: string,
+  key: string,
+  pagesOf: PagesOf,
+): Promise<(SinceLeft & { placeSaid: boolean }) | undefined> {
   const rows = await db.q
     .selectFrom('content_transfer_change as c')
     .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
@@ -132,17 +156,25 @@ export async function putBackSince(
   const [mine, next] = [rows[own], rows[own + 1]]
   const pages = mine && pagesOf(String(mine.kind))
   const binned = mine?.action === 'recycle'
-  if (mine && FOLDERS.has(String(mine.kind))) return folderPutBack(db, runId, key, binned)
-  const version = binned ? mine.before_event_id : mine?.event_id
-  if (!pages || !mine || !next || version == null) return false
-  const left = Number(version)
-  if (Number(next.before_event_id) !== left) return false
+  if (mine && FOLDERS.has(String(mine.kind))) return folderSinceLeft(db, runId, key, binned)
+  const left = binned ? mine.before_event_id : mine?.event_id
+  if (!pages || !mine || !next || left == null) return undefined
   const node = await pages.nodes.byKey(key)
   const now = await pages.eventMarkers(key)
-  if (!node || !now?.head) return false
-  if (!(await isAsLeft(db, key, now.head, left, pages))) return false
+  if (!node || !now?.head) return undefined
+  const asLeft =
+    Number(next.before_event_id) === Number(left) &&
+    (await isAsLeft(db, key, now.head, Number(left), pages))
   const was = (await keptServed(db, [Number(next.id)])).get(Number(next.id))
-  if (mine.kind !== 'media' && (!was || !(await servedAlike(pages, was, now.served)))) return false
+  const served = async (): Promise<SinceLeft['served']> => {
+    if (mine.kind === 'media') return 'same'
+    if (!was) return 'another'
+    // Nothing in the recycle bin is published, so its place says it.
+    if (node.trashed !== binned) return 'same'
+    const state = stateSince(was, now.served)
+    if (state) return state
+    return asLeft && (await servedAlike(pages, was, now.served)) ? 'same' : 'another'
+  }
 
   const paths = [ACCESS_PREFIX, MEDIA_ACCESS_PREFIX, PLACE_PREFIX].map(
     (prefix) => `${prefix}${key}`,
@@ -151,41 +183,50 @@ export async function putBackSince(
     (item) => item.changeId !== runId,
   )
   const [places, ...rules] = paths.toReversed().map((path) => items.filter((i) => i.path === path))
-  // Who may see it is as it was.
-  if (rules.some((said) => (said[0]?.before ?? 'null') !== (said.at(-1)?.after ?? 'null')))
-    return false
   const place = places?.[0]
-  if (placed && !place) return false
   const parent = node.parentId === ROOT_ID ? undefined : await pages.nodes.byId(node.parentId)
-  return standsAsLeft(binned, place && (JSON.parse(place.before ?? 'null') as PagePlace | null), {
-    parentKey: parent ? normaliseUuid(parent.key) : null,
-    trashed: node.trashed,
-  })
+  return {
+    version: asLeft ? undefined : await pages.changedBetween(Number(left), now.head),
+    served: await served(),
+    access: rules.every((said) => (said[0]?.before ?? 'null') === (said.at(-1)?.after ?? 'null')),
+    place: standsAsLeft(binned, place && (JSON.parse(place.before ?? 'null') as PagePlace | null), {
+      parentKey: parent ? normaliseUuid(parent.key) : null,
+      trashed: node.trashed,
+    }),
+    placeSaid: place !== undefined,
+  }
 }
 
 /** The same of a folder, which has no versions: what the first change to take it since kept of it says how it was left. */
-async function folderPutBack(
+async function folderSinceLeft(
   db: Db,
   runId: string,
   key: string,
   binned: boolean,
-): Promise<boolean> {
+): Promise<(SinceLeft & { placeSaid: boolean }) | undefined> {
   const nodes = new NodeRepository(db)
   const node = await nodes.byKey(key)
-  if (!node || node.trashed !== binned) return false
-  if (binned) return true
+  if (!node) return undefined
+  const since = (name: boolean, place: boolean) => ({
+    version: name ? undefined : { name: true, text: false },
+    served: 'same' as const,
+    access: true,
+    place,
+    placeSaid: true,
+  })
+  if (binned || node.trashed) return since(true, node.trashed === binned)
   const kept = (await new ChangeRepository(db).itemsSince(runId, [`pages/${key}`])).find(
     (item) => item.changeId !== runId && item.before,
   )
-  if (!kept?.before) return false
+  if (!kept?.before) return undefined
   const was = JSON.parse(kept.before) as {
     parentKey: string | null
     variants: Array<{ name: string }>
   }
   const parent = node.parentId === ROOT_ID ? undefined : await nodes.byId(node.parentId)
-  return (
-    was.variants[0]?.name === node.text &&
-    (was.parentKey && normaliseUuid(was.parentKey)) === (parent ? normaliseUuid(parent.key) : null)
+  return since(
+    was.variants[0]?.name === node.text,
+    (was.parentKey && normaliseUuid(was.parentKey)) === (parent ? normaliseUuid(parent.key) : null),
   )
 }
 
