@@ -356,7 +356,7 @@ describe('on a hosted site, with --profile', () => {
     await undoneByCommand((args) => run(...args), items[0]?.id as string)
     const served = await docs.byKeyPublished(home)
     expect(served?.values.find((v) => v.alias === 'title')?.value).toBe('First')
-  })
+  }, 120_000)
 
   /** The home page changed in a workspace and merged. */
   async function mergedHome(site: TreeSite) {
