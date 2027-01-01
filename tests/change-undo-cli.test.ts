@@ -384,7 +384,8 @@ describe('crombolo revert with --profile', () => {
     const editor = await as(await signInAsGroup(site.h, 'editor', EDITOR))
 
     // By its name, and one that is not there, there too (story 1343).
-    const named = json<Reverted>(await (await as(site.h))('revert', 'Spring sale', '-o', 'json'))
+    const admin = await as(site.h)
+    const named = json<Reverted>(await admin('revert', 'Spring sale', '-o', 'json'))
     expect(named.items).toMatchObject([{ name: 'Home', becomes: 'back' }])
     for (const how of [[], ['--yes']])
       expect((await editor('revert', crypto.randomUUID(), ...how)).code, String(how)).toBe(
@@ -405,7 +406,6 @@ describe('crombolo revert with --profile', () => {
     expect(goes.code, goes.err).toBe(0)
     expect(await titleOf(site.h, home)).toBe(was)
 
-    const admin = await as(site.h)
     await dutchUndone(admin, await addsDutch(site.h))
     expect(await isoCodes(site.h)).not.toContain('nl-NL')
 
