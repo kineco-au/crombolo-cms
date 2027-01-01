@@ -41,3 +41,4 @@ The pairs and sequences of `938`, with the second site of `1049`, do many of the
 - [ ] A random run of ten minutes on SQLite and five on Postgres, with the second site, finds nothing or each thing found is in a story.
 - [ ] The nightly run (`1033`) and `1100` use these, with no sequence of the old places left.
 - [ ] No new `crombolo` command and no operation added: it moves those there are.
+- [ ] No test of this story's is left that has a server write to Main: `aboutMain('1124')` and `writesMain: '1124'` are used nowhere, the rows of `docs/testing.md` under this number are gone, and the number in `tests/main-writes.test.ts` falls with them. With the last of `1123` and `1124`, the option (`mainWritten`) is gone too.

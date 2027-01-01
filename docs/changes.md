@@ -627,11 +627,11 @@ to the recycle bin that has since been deleted for good, made again under its ow
 A page it moved or deleted goes back to its own place among those beside it; one changed
 before 0.113.0 goes last, as its place was not kept.
 Its place is its number among them. Where they were sorted since, it goes back at that number, and what has taken the number comes after it (`givingWay` in `@crombolo/data`, story `1059`): the third is
-the third again, whatever is beside it now. It is the same for pages and media, in Main, in a workspace and by `crombolo site revert`; in a workspace the others are given a place only where they have to give way. The Library is listed by name.
+the third again, whatever is beside it now. It is the same for pages and media, and by `crombolo site revert`; in a change to publish the others are given a place only where they have to give way. The Library is listed by name.
 An undo keeps the number an item had where it takes it from, so undoing the undo puts it back before what was put there since (story `1070`). One made before 0.117.0 kept none, and the item goes last.
 Items the change put in order take back the order they had in the places they hold now (`inTheirPlaces`, story `1133`), so what was put first or among them since stays there: C, A, B with D put first is D, A, B, C again.
 It is refused, 409, where one of its pages was moved, deleted or restored since, what one goes back under is inside it now,
-or the pages beside it were sorted since. A move the undo needs and can't make stops it, naming the page, in Main and in a workspace (story `1039`).
+or the pages beside it were sorted since. A move the undo needs and can't make stops it, naming the page (story `1039`).
 
 Nothing is put at the top level because what it was in is gone (story `1023`). The undo is refused, naming the item, and so does the preview (`says`): what it goes back into is in
 the recycle bin, and has to come out first, or has been deleted, and that deletion has to be undone first. What it goes back into is named to someone who may open it.
@@ -661,11 +661,11 @@ than 0.116.0 prints that word as it is, and has none for a language in `notBack`
 
 ### One after the other (story 956)
 
-The changes made to one page, media item or Library item are undone one after the other, last first, each in Main or in a workspace, and the same from `crombolo site revert` with no `--force`. No new command.
+The changes made to one page, media item or Library item are undone one after the other, last first, each once the undo of the one after it is published, and the same from `crombolo site revert` with no `--force`.
 `laterRuns` and `isAsLeft` (`@crombolo/data`) decide what is in the way, for the back office and the command line:
 
 - a later change and the undo of it changed nothing between them, so neither counts;
-- one undone in a workspace still stands, beside what that workspace published. The item is free again once what is published and what is saved, where it is, who may see it and its times are all as the
+- one undone by a change to publish still stands, beside that change. The item is free again once what is published and what is saved, where it is, who may see it and its times are all as the
   earlier change left them. If only its text went back, the later change is still in the way;
 - a save by hand always counts, whatever it says.
 
@@ -676,7 +676,7 @@ before it, and takes `discard` or `skip`; one made in an edit begun since is in 
 A page made and moved to the bin in one open edit stays in the bin when that edit is undone, as it wasn't on the site before it (story `1018`). One deleted for good, with nothing below it that the edit didn't make too, stays gone (story `959`):
 the preview and the answer say *Not back, as this change made it too: "…"*, and the rest of the edit is undone. An edit recorded before 0.117.0 brings it back as a draft.
 
-What a publish deleted that was in the recycle bin before it, by itself or with something the workspace had moved it into, goes back to the bin (story `1018`). A workspace can't put it there, so an undo in one says it is left.
+What a publish deleted that was in the recycle bin before it, by itself or with something the workspace had moved it into, goes back to the bin as the undo is published (stories `1018` and `1119`).
 
 A page deleted for good and put back has lost its versions, so the changes made to it before that can't be undone.
 
@@ -688,7 +688,7 @@ time one is undone, from the back office and the command line alike: every run t
 - it is marked as standing exactly when its content is here, so another site's copy of it is skipped, or taken again, as it should be;
 - `crombolo site revert --last`, `start --bundle` and the next import act as if neither the undo nor the undo of that had been done. A revert keeps what the import had left for the next one to compare with
   (`imported/<key>`), so that is put back as well. An import that writes over what another left, which had itself written over an earlier one's, keeps the whole
-  record it found (the class `over`), so any number of imports are undone, newest first (story `1018`). An undo in a workspace puts the record back as it is published. Of an import made before 0.117.0 one step back is kept;
+  record it found (the class `over`), so any number of imports are undone, newest first (story `1018`). An undo puts the record back as it is published. Of an import made before 0.117.0 one step back is kept;
 - what an undo took out of the recycle bin goes back there with all that is below it, and a page keeps its name, address and place;
 - the change names who undid it last.
 
@@ -727,8 +727,8 @@ Media deleted for good in Main, from the back office, the Management API or `cro
 a job empties it in parts. What a member deletes, or an extension or the site's own code, is in none, and its files go at once. A deletion on the command line with nobody signed in is the command line's own
 (`COMMAND_LINE_KEY`), and it is the only thing `crombolo` records for media in a site's folder.
 
-The undo brings each back with its names, its place, who may see it and its file, and in Main with its versions: when, whose, which are kept, and each one's file (`versions` in its `pages/<key>` item).
-A workspace holds no versions of Main's, so an undo there says *Back without its earlier versions*. What was in the bin goes back to the bin.
+The undo brings each back with its names, its place, who may see it and its file, and as it is published its versions: when, whose, which are kept, and each one's file (`versions` in its `pages/<key>` item).
+The undo's own workspace doesn't show them, as a workspace holds no versions of Main's. What was in the bin goes back to the bin.
 
 - **Its files are kept for 30 days**, or for `CROMBOLO_DELETED_MEDIA_DAYS`; `0` deletes them at once. It is the same for media deleted by a publish. The transaction that deletes the items notes their files; once it has
   committed each file nothing else names is moved to `.deleted/<uuid>/` in the media store (`deleted-media.ts`), with a `Crombolo.MediaFileKept:<hash>` row in `key_value` saying where it is and until when.
@@ -759,7 +759,7 @@ bundle to another site leaves them out, as above.
 
 The undo takes the branch out and serves each again by the versions it was served by, with a newer draft beside it (`serveAgain`). Where a version is no longer
 the latest or the live one, it is brought back as a rollback brings it. One that was moved out of the bin since, as an import does, or binned by
-itself, is left where it is, and `left` names it with what is below it (story `1060`): what a later step did stays. Such an undo in Main keeps a row
+itself, is left where it is, and `left` names it with what is below it (story `1060`): what a later step did stays. Such an undo keeps a row
 for each page that comes back, `unrecycle` or `create`, so that it can be undone in its turn. In a workspace, a page made beneath one that the workspace
 takes out of the bin goes there with it.
 
@@ -768,7 +768,7 @@ binned by itself or with its folder. `crombolo site revert` asks about it as it 
 
 **A Library folder goes to the bin whole and comes back whole** (story `1017`), whether the back office, an undo, `crombolo site revert` or a publish's undo moves it. A folder
 a publish made for what was imported is in its change, so the undo takes it too, unless something else has been put in it since: then it stays, and what
-the change made goes by itself. A workspace doesn't hold folders, so an undo put in one leaves them, and `left` names them. An item deleted out of the folder while it
+the change made goes by itself. A workspace doesn't show folders it will move, so the undo's publish takes them out or bins them, with what is in them, and `left` names any that stay. An item deleted out of the folder while it
 was in the bin comes back into it, live as it was, with any text it was given there.
 
 **Binned by itself while the folder was there already** (story `1065`), a Library item or folder comes back into the folder with the undo that takes that out, as its row in the change says. Undoing that undo
@@ -845,7 +845,7 @@ A rule the change set that somebody has changed since is left as it is now, and 
 item keeps what it found (`media-access/<key>`), so its revert puts that back. One made before 0.117.0 kept nothing, so its revert leaves the rule the import set.
 
 In a workspace a rule is held with the page and goes live with it, so publishing it asks for the right to set who may see a page, as any rule does.
-An undo straight in Main does not ask it.
+An undo that gives a page it makes again the rule it had, whole, does not ask it.
 
 Hostnames come back too, as the undo is published, where no other page has them by then and their language is there. The rest are said, by the undo as it is made
 and by its publish. The undo's workspace doesn't show them, as a workspace holds no hostnames, and a page taken out of it gets none.
