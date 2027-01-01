@@ -71,6 +71,7 @@ point at `docs/stories/`.
   *Upgrading:*
   - **API clients, scripts and scheduled jobs that write to Main** need a workspace: send `Crombolo-Workspace`, or `--workspace <name>` to `crombolo`, and publish it.
   - **A site with its own publishing buttons:** run `crombolo upgrade check`, and change the calls it names.
+  - **API clients that change types:** after publishing a workspace that makes a type, read the type again before changing it: its groups may have other ids than the ones you sent.
   - **Extension authors:** a call for a person that names no workspace is refused with 409. A route gets its workspace from the back office, and a job has none.
   - **Webhook receivers** that took a restore from `ChangePublished` should listen for `WorkspacePublished`.
   - **Replace every server soon.** Until a server of 0.117 is replaced it still takes a direct change to Main, and makes it live.
