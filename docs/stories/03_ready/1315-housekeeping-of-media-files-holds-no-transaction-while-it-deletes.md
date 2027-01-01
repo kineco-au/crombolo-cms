@@ -28,3 +28,13 @@ The first two need their lock while they delete, as a save or a staging under wa
 - [ ] Where story 1314's test of calls of a store inside a transaction is in, neither is in its list.
 - [ ] No command is added: both run by themselves, and `crombolo health` says nothing new.
 - [ ] SQLite and Postgres.
+
+## Known limits of 0.118.0
+
+Provisional words, for the release notes once they are approved:
+
+> On SQLite with media in a remote store, clearing away files that nothing uses holds other requests up while it deletes them (1315).
+
+By reading, not tried. The wait is new in 0.118.0, as a transaction on SQLite has the connection alone since story 1263. On a local disk it is milliseconds. With a remote store the others wait as long as the deletes take, and are answered busy after 15 seconds. Nothing is lost.
+
+**Also new in 0.118.0:** a save with an uploaded file that is refused inside somebody else's transaction can leave a file that nothing names (story 1314). A media file's is removed within the hour. A page's stays where clearing old versions is off. A server stopped in the middle of such a save could leave one in earlier releases too.
