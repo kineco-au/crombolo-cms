@@ -59,7 +59,7 @@ Not to be started before 0.117.0 is out.
 
 On the command line it is a conflict like any other, with no new command: `workspace conflicts` lists it as `<key>#@place` or `<key>#@deleted`, with both places by name, `workspace resolve` answers it with `--mine` or `--theirs`, and `workspace publish` without an answer publishes nothing and exits with the code for conflicts. `publish --at` keeps `--settle`.
 
-**Decided by the maintainer, 2027-01-01: one question,** where a workspace bins or deletes what another has moved since (row M8 of `docs/places.md`). It says where the item went: “Offers was moved to Shop. Delete it anyway?”. Yes bins it from where it is now. No keeps it there, as Main has it, and the workspace's deletion goes. To somebody who may not open *Shop* it is “moved elsewhere”, with no name. The sentence is provisional. `1088` holds it.
+**Decided by the maintainer, 2027-01-01: one question,** where a workspace bins or deletes what another has moved since (row M8 of `docs/places.md`). It says where the item went: “Offers was moved to Shop. Delete it anyway?”. Yes bins it from where it is now. No keeps it there, as Main has it, and the workspace's deletion goes. To somebody who may not open *Shop* it is “moved elsewhere”, with no name. The sentence is provisional. `1302` builds it, for 0.118.0.
 
 **Decided by the maintainer, 2027-01-01: both answers,** where a workspace moved or changed what another has deleted for good since (row M6). The publish names it. *Theirs*: it stays deleted and the work here on it is not published, as today. *Mine*: the item is made again, with the workspace's edits. In 0.118.0 it stays as it is today. `1088` holds it, with what has to be settled first.
 

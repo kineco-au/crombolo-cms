@@ -165,7 +165,7 @@ Each row ends in one of three:
 | M5 | Moved | Binned | Asked: whether it stays in the bin. Until 1088 it is refused, and the move is undone here or the item restored | `workspace-same-move.test.ts` “moved there too, it is refused as before”, `published-together.test.ts` “bin, then move” |
 | M6 | Moved or changed | Deleted for good | Asked, with both answers. Theirs: it stays deleted, and the work here on it is not published. Mine: it is made again, with the work here. In 0.118.0 only the first can be given: it is accepted by name, and the second is story 1088’s | `workspace-merge-two.test.ts` “a page the first deleted: the second names it, and accepted, its edits are not merged”, `published-together.test.ts` “delete, then move” |
 | M7 | Changed | Binned, by itself or with what it is in | Asked: accepted by name, the change is kept with the item in the bin | `publish-says-what-goes.test.ts` “asked about by name, and kept there once accepted” |
-| M8 | Binned or deleted | Moved | Asked: one question, which says where it went. Yes, and it goes from where it is now. No, and it stays there, and the binning or deletion here is given up. Today it goes from where it went, and where that is isn’t said | Not yet held: story 1088 |
+| M8 | Binned or deleted | Moved | Asked: one question, which says where it went. Yes, and it goes from where it is now. No, and it stays there, and the binning or deletion here is given up. Today it goes from where it went, and where that is isn’t said | Not yet held: story 1302 |
 | M9 | Binned or deleted | Changed | Asked: whether it goes. Until 1088 it is refused, and is binned or deleted again here | `workspace-merge-two.test.ts` “a page the first edited: the second’s delete cannot go”, `published-together.test.ts` “edit, then bin” |
 | M10 | Binned | Binned, by itself or with what it is in | Both stand: it is in the bin, by itself if it was binned by itself in either | `publish-says-what-goes.test.ts` “nothing is asked where the workspace deletes it too, or made no change”, kept “binned in both, published and undone” † |
 | M11 | Deleted | Binned | One stands: the deletion. It goes from the bin for good | `published-together.test.ts`, *bin, then delete*, `publish-says-what-goes.test.ts` “nothing is asked where the workspace deletes it too, or made no change” |
@@ -225,6 +225,10 @@ An import, compared with what the last import of the item left.
 | F6 | In something the file lacks | That is here, or nowhere | Both stand: it goes in that where it is here, and at the top, named, where it is nowhere | `imports-land-in-place.test.ts` “a new page goes below its parent here, which the file lacks”, “one whose parent is nowhere goes to the top level, and is said to” |
 | F7 | In, or to go in, something | That is in the recycle bin | Asked: refused until that is restored, or another place is named | `import-into-the-bin.test.ts` “nor is it staged into a workspace”, `content-import-three-way.test.ts` “a move beneath a page left in the recycle bin stops the import, and nothing is written” |
 | F8 | Not there | There | Both stand: it stays, as the file says nothing of it. A replace bins it | `import-leaves-the-rest.test.ts`, `site-replace.test.ts` “--replace makes the site the file’s, recycling what it lacks, and reverts” |
+
+## Known limits
+
+- **A deletion for good in Main takes the workspaces' edits of that item with it.** Every version of the item goes, those of the workspaces too, and each workspace keeps only its name. Undoing the deletion brings back what Main had. Story 1088 keeps the edits, for the second answer of M6.
 
 ## If a workspace had one *Delete*
 
