@@ -52,7 +52,7 @@ Number 6 of the table above is `1326`.
 
 **Provisional words:**
 
-- “Offers was moved to Shop. Delete it anyway?”, and as a sentence: “"Offers" was moved to "Shop" in Main since. Delete it anyway? It goes to the recycle bin from there, with the 6 pages below it. To keep it there, undo its deletion in the workspace.” It is “to the top level”, or “elsewhere” for whoever may not open *Shop*.
+- “Offers was moved to Shop. Delete it anyway?”: **approved by the maintainer, 2027-01-01.** As a sentence, still provisional: “"Offers" was moved to "Shop" in Main since. Delete it anyway? It goes to the recycle bin from there, with the 6 pages below it. To keep it there, undo its deletion in the workspace.” It is “to the top level”, or “elsewhere” for whoever may not open *Shop*.
 - “The folder "Old brochures" is now called "Brochures 2026", and was moved to "Shop".”
 - “In the recycle bin again, as before: …” and “To the recycle bin, as this change made it: …”
 - “"Undo Hours" has undone this already. To have it back, undo "Undo Hours".”
@@ -86,7 +86,7 @@ Number 6 of the table above is `1326`.
 - [x] A change whose undo is published offers no *Undo*, and offers it again once that undo is undone, in the back office and from the command line, with a unit test of `mayUndo`. `tests/browser/change-undo.browser.ts` passes, run once at bcab7caaf with that file as `story-1119-browser` has it. That it is offered again, and can be pressed, is held by `tests/browser/undo-offered-again.browser.ts` and `tests/undo-of-an-undo.test.ts`.
 - [x] A change undone on both sites, here by a published undo, is not named as still here. (`tests/change-undone-elsewhere.test.ts`, “undone there at once and still here”.)
 - [x] `docs/changes.md` says one thing of the folders a change made.
-- [x] A workspace that bins or deletes what another has moved since is asked one question, which says where the item went: “Offers was moved to Shop. Delete it anyway?” (provisional). Yes bins it from where it is now. No keeps it there, as Main has it, and the workspace's deletion goes. Somebody who may not open *Shop* reads “moved elsewhere”. For pages, media and Library items, by `crombolo workspace publish`, in the back office and by the MCP tool. (`tests/deleted-after-a-move.test.ts`)
+- [x] A workspace that bins or deletes what another has moved since is asked one question, which says where the item went: “Offers was moved to Shop. Delete it anyway?” (approved 2027-01-01). Yes bins it from where it is now. No keeps it there, as Main has it, and the workspace's deletion goes. Somebody who may not open *Shop* reads “moved elsewhere”. For pages, media and Library items, by `crombolo workspace publish`, in the back office and by the MCP tool. (`tests/deleted-after-a-move.test.ts`)
 - [x] What was accepted before the item was moved, or for another place, is asked again. (The same file.)
 - [x] A Library folder moved or renamed while its deletion waits goes, and the answer says what it is called and where it was moved to. One that something was put in since stays and is named. An item moved out of it is asked about. (`tests/library-folder-deleted.test.ts`)
 - [x] Tested on SQLite and Postgres.
