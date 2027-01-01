@@ -672,7 +672,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
   test('Undo a published workspace: the page reads as it did before (story 873)', async () => {
     const site = await bakery('undo')
     await follow('undo-a-published-workspace', site, [], {
-      vars: { '<the id>': /published-workspace\s+Winter hours\s+([0-9a-f-]{36})/ },
+      vars: { '<the id>': /published-workspace\s+Winter hours\s.*?([0-9a-f-]{36})/ },
     })
     const server = await serve(site)
     expect(await page(server, '/')).toContain('<h1>Home</h1>')

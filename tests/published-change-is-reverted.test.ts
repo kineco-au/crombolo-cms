@@ -202,7 +202,7 @@ const IN_DOCS: Record<string, number> = {
   'rendering.md': 4,
   'packaging-and-upgrades.md': 1,
   'data-model.md': 1,
-  'changes.md': 5,
+  'changes.md': 6,
   'features.md': 1,
 }
 
