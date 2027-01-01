@@ -92,6 +92,13 @@ describe('a site with its content locked', () => {
     ['workflows', 'new', 'signOff', '--kind', 'media', '--approver', 'editor'],
     ['workflows', 'remove', 'signOff'],
     ['synonyms', 'add', 'post', 'mail', '--workspace', 'Mine', '--new'],
+    ['users', 'groups', 'new', 'writers', '--name', 'Writers'],
+    ['users', 'groups', 'update', 'editor', '--name', 'Editors'],
+    ['users', 'groups', 'update', 'editor', '--start-at', 'root'],
+    ['users', 'groups', 'remove', 'editor'],
+    ['users', 'groups', 'access', 'set', 'editor', '/', '--permission', 'none'],
+    ['users', 'groups', 'access', 'clear', 'editor', '/'],
+    ['content', 'history', 'keep', '/', 'previous'],
     ['workspace', 'open', 'Mine'],
     ['recycle-bin', 'restore', 'Home'],
     ['domains', 'set', '/', '--host', 'a.example.test'],
@@ -102,6 +109,17 @@ describe('a site with its content locked', () => {
       expect(ran.err).toContain(WHERE)
       expect(ran.code, ran.err).toBe(8)
     }, 30_000)
+
+  test('a user group defined outside the site is said to be', () => {
+    for (const args of [
+      ['users', 'groups', 'new', 'writers', '--name', 'Writers'],
+      ['users', 'groups', 'access', 'clear', 'editor', '/'],
+    ]) {
+      const ran = cli(here, args, { ...LOCKED, CROMBOLO_GROUPS_MANAGED_BY: 'directory' })
+      expect(ran.err).toContain('user groups are defined outside it')
+      expect(ran.code, ran.err).toBe(8)
+    }
+  }, 30_000)
 
   test('a dry run says the same', () => {
     const args = ['dictionary', 'set', 'Nav.Home', 'Home', '--culture', 'en-US', '--dry-run']
