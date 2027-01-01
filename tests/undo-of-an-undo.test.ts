@@ -106,7 +106,6 @@ describe(`an undo undone (${dialectUnderTest}, story 1119)`, () => {
       const top = await s.make(kind, s.fresh('Gone'), null)
       const below = kind === 'element' ? top : await s.make(kind, s.fresh('Below'), top)
       await new DocumentRepository(s.db, { kind }).moveToRecycleBin(top)
-      // Deleted in the change that made it, there is nothing to undo.
       await closeChanges(s)
       await thereAndBack(
         async () => {
@@ -115,6 +114,7 @@ describe(`an undo undone (${dialectUnderTest}, story 1119)`, () => {
         },
         async () => {
           await s.ok('DELETE', `/recycle-bin/${kind}/${top}`)
+          await closeChanges(s)
           return newest()
         },
       )
@@ -130,6 +130,7 @@ describe(`an undo undone (${dialectUnderTest}, story 1119)`, () => {
       async () => [(await at(folder))?.trashed, (await at(inside))?.trashed],
       async () => {
         await s.ok('DELETE', `/recycle-bin/element/folder/${folder}`)
+        await closeChanges(s)
         return newest()
       },
     )
