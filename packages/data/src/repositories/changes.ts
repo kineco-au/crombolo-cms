@@ -1030,6 +1030,24 @@ export class ChangeRepository {
     return true
   }
 
+  /** The newest version Main has of each of these items, by key. */
+  async newestVersions(keys: Iterable<string>): Promise<Map<string, number>> {
+    const out = new Map<string, number>()
+    for (const some of inChunks(new Set([...keys].map(normaliseUuid)))) {
+      const rows = await this.#db.q
+        .selectFrom('node as n')
+        .innerJoin('content_version as v', 'v.node_id', 'n.id')
+        .select(['n.unique_id', (eb) => eb.fn.max('v.id').as('head')])
+        .where('n.unique_id', 'in', some)
+        .where('n.workspace_id', 'is', null)
+        .where('v.workspace_id', 'is', null)
+        .groupBy('n.unique_id')
+        .execute()
+      for (const row of rows) out.set(normaliseUuid(String(row.unique_id)), Number(row.head))
+    }
+    return out
+  }
+
   /**
    * Story 1015: items a person made at once straight in Main, as a copy with what is below it is,
    * or took out of the recycle bin together: in their open change, each as it is now.
@@ -1042,20 +1060,7 @@ export class ChangeRepository {
   ): Promise<void> {
     const id = await this.#openEdit(madeBy, now, { page: items[0]?.key })
     for (const some of inChunks(items)) {
-      const keys = some.map(({ key }) => normaliseUuid(key))
-      const heads = new Map(
-        (
-          await this.#db.q
-            .selectFrom('node as n')
-            .innerJoin('content_version as v', 'v.node_id', 'n.id')
-            .select(['n.unique_id', (eb) => eb.fn.max('v.id').as('head')])
-            .where('n.unique_id', 'in', keys)
-            .where('n.workspace_id', 'is', null)
-            .where('v.workspace_id', 'is', null)
-            .groupBy('n.unique_id')
-            .execute()
-        ).map((row) => [normaliseUuid(String(row.unique_id)), Number(row.head)]),
-      )
+      const heads = await this.newestVersions(some.map(({ key }) => key))
       await this.#keptNoMore(id, some)
       await this.#db.q
         .insertInto('content_transfer_change')

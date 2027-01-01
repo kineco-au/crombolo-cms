@@ -2071,7 +2071,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         null
       const left = row.action === 'recycle' ? null : await stateAt(row.kind, row.eventId, reads)
       const shape = left ?? before
-      if (!shape) continue
+      if (!shape) {
+        leftOut.push(await unreadable(row.nodeKey))
+        continue
+      }
       const action =
         row.action === 'create' ? 'create' : row.action === 'recycle' ? 'delete' : 'update'
       const page = pageOf(
@@ -2206,6 +2209,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     foundToo(page, draft)
   }
 
+  /** An item whose state can't be read, as it is named among what a change leaves out (story 1279). */
+  const unreadable = async (key: string): Promise<string> =>
+    JSON.stringify((await repo('document').nodes.byKey(key))?.text ?? key)
+
   /** An open workspace, as the change its merge will be: it keeps the workspace's key. */
   async function exportWorkspace(workspace: Workspace, linked = false, withMedia = true) {
     const held = (await new WorkspaceFileRepository(db).changes(workspace.id)).filter(
@@ -2221,6 +2228,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         lastChange: null,
       })),
     )
+    const leftOut: string[] = []
     const pages: ChangeBundlePage[] = []
     const made = (
       await Promise.all(PAGE_KINDS.map((kind) => repo(kind, workspace.id).workspaceMergePages()))
@@ -2283,7 +2291,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       const before = page.made ? null : await stateAt(page.kind, page.baseEvent, reads)
       const shape = after ?? before
-      if (!shape) continue
+      if (!shape) {
+        leftOut.push(await unreadable(page.key))
+        continue
+      }
       const out = pageOf(
         page.key,
         page.kind,
@@ -2391,6 +2402,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       folders,
       foldersMoved: await foldersStaged(db, workspace, pendings),
       rules: rulesOfGone(pages, rules),
+      leftOut,
     })
     return {
       change: bundle,
@@ -3259,7 +3271,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             ? `"${change.name ?? change.key}": its file "${item}" ${setInMainAlone(item)}.`
             : change.kind === EDITS_SINCE
               ? `"${change.name ?? change.key}": ${item} is not part of it. Do the same here by hand.`
-              : `"${change.name ?? change.key}": ${item} was written where this change was made and is not part of it. Move it with the site's files.`,
+              : item.startsWith('"')
+                ? `"${change.name ?? change.key}": ${item} couldn’t be read where this change was made, and is not part of it.`
+                : `"${change.name ?? change.key}": ${item} was written where this change was made and is not part of it. Move it with the site's files.`,
         })),
       ),
       // Story 986: an earlier release left them out and said nothing.
