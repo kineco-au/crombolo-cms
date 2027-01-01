@@ -3,6 +3,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { NodeRepository, UserGroupRepository } from '@crombolo/data'
 import {
   folderGoesWords,
+  folderNoteTold,
   movedSinceDeleted,
   movedTitle,
 } from '../packages/content/src/deleted-after-a-move.ts'
@@ -59,6 +60,17 @@ describe('what was moved since it was deleted elsewhere', () => {
     expect(folderGoesWords('Old', { name: 'Old', moved: true })).toBe(
       'The folder "Old" was moved elsewhere.',
     )
+  })
+
+  test('its name now and its place are for whoever may open them', async () => {
+    const note = { key: 'old', name: 'Old', says: 'elsewhere' }
+    const folder = { in: 'shop', named: 'to Shop', unnamed: 'another name' }
+    const told = async (opens: string[], inside: string | null = 'shop') =>
+      folderNoteTold(note, { ...folder, in: inside }, async (key) => opens.includes(key))
+    expect(await told(['old', 'shop'])).toEqual({ ...note, says: 'to Shop' })
+    expect(await told(['old'])).toEqual(note)
+    expect(await told(['old'], null)).toEqual({ ...note, says: 'to Shop' })
+    expect(await told(['shop'])).toEqual({ key: null, name: 'Old', says: 'another name' })
   })
 })
 

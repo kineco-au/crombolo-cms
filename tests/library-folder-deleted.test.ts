@@ -318,6 +318,13 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     const s = await library(COVERED)
     const { shelf, box } = await s.stocked()
     const other = await s.folder('Other')
+    const toKnow = async () => {
+      const [change] = await s.waiting()
+      const plan = await s.read<{ notes?: Array<{ says: string }> }>(
+        `${WORKSPACES}/${change?.key}/publish`,
+      )
+      return plan.notes?.map(({ says }) => says)
+    }
     const published = async () => {
       const [change] = await s.waiting()
       const path = `${WORKSPACES}/${change?.key}/without-approval`
@@ -328,8 +335,12 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
       s.call(s.admin, 'PUT', `${FOLDER}/${key}${path}`, body).then((answer) => s.ok(answer))
 
     await s.ok(await s.bin(box))
+    expect(await toKnow()).toBeUndefined()
     await changed(box, { name: 'Crate' })
     await changed(box, { target: { id: other } }, '/move')
+    expect(await toKnow()).toEqual([
+      'The folder "Box" is now called "Crate", and was moved to "Other".',
+    ])
     expect(await published()).toContain(
       'The folder \\"Box\\" is now called \\"Crate\\", and was moved to \\"Other\\".',
     )
@@ -341,7 +352,6 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     await s.item('Late', shelf)
     const kept = await published()
     expect(kept).toContain('The folder \\"Ledge\\" stays, as something else is in it.')
-    expect(kept).not.toContain('is now called')
     expect(await s.stands('folder', shelf)).toBe('out: the top')
   })
 

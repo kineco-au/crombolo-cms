@@ -832,6 +832,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           notes: await notesTold(
             plan.notes,
             principal ? mayOpenParent(db, userActor(principal)) : async () => false,
+            principal ? personOpens(db, userActor(principal)) : async () => false,
           ),
         }
       : {}),

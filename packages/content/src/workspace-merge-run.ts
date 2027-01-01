@@ -95,6 +95,8 @@ import {
 import type { Actor } from './actor.ts'
 import {
   folderGoesWords,
+  folderNoteTold,
+  folderRenamedWords,
   type MovedTo,
   movedSinceDeleted,
   movesTold,
@@ -637,8 +639,11 @@ async function planFor(
   // Story 1293: an undo takes the folders its change made as it takes the items.
   if (!(await sources.isUndo(workspace.id)))
     plan.findings.push(...(await folderUseFindings(db, workspace.id, pending)))
-  const orders = await ordersReplaced(reader, given)
-  if (orders.length > 0) plan.notes = orders
+  const notes = [
+    ...(await ordersReplaced(reader, given)),
+    ...(await foldersChanged(reader.ofKind('element'), pending)),
+  ]
+  if (notes.length > 0) plan.notes = notes
   const linked = await linkedConflicts(shared, db, workspace, plan)
   if (linked.length > 0) plan.linked = linked
   return plan
@@ -677,14 +682,46 @@ const orderReplaced = (where: string) =>
 export const notesTold = (
   notes: readonly MergeNote[],
   mayOpen: (key: string) => Promise<boolean>,
+  mayOpenFolder: (key: string) => Promise<boolean>,
 ): Promise<MergeNote[]> =>
   Promise.all(
-    notes.map(async (note) =>
-      note.key === null || (await mayOpen(note.key))
-        ? note
-        : { key: null, name: '', says: orderReplaced('in an item you may not open') },
+    notes.map(async ({ folder, ...note }) =>
+      folder
+        ? folderNoteTold(note, folder, mayOpenFolder)
+        : note.key === null || (await mayOpen(note.key))
+          ? note
+          : { key: null, name: '', says: orderReplaced('in an item you may not open') },
     ),
   )
+
+/** What is said of each waiting Library folder moved or renamed since (story 1302). */
+async function foldersChanged(
+  library: DocumentRepository,
+  pending: readonly WorkspacePending[],
+): Promise<MergeNote[]> {
+  const out: MergeNote[] = []
+  for (const p of pending) {
+    if (!p.folder || p.kind !== 'trash' || p.name === null) continue
+    const node = await library.nodes.byId(p.nodeId)
+    if (!node || node.trashed) continue
+    const moved = p.baseParentId !== null && p.baseParentId !== node.parentId
+    const name = node.text ?? node.key
+    const says = folderGoesWords(p.name, { name, moved })
+    if (!says) continue
+    const to = moved ? await placeOf(library, node) : undefined
+    out.push({
+      key: normaliseUuid(node.key),
+      name: p.name,
+      says,
+      folder: {
+        in: to?.key ?? null,
+        named: folderGoesWords(p.name, { name, moved, movedTo: to }) ?? says,
+        unnamed: folderGoesWords(p.name, { moved }) ?? folderRenamedWords(p.name),
+      },
+    })
+  }
+  return out
+}
 
 /** Story 1027: the orders a workspace gives over one Main was given since it was opened. */
 async function ordersReplaced(
@@ -1305,6 +1342,7 @@ export async function runWorkspaceMerge(
           for (const { says } of await notesTold(
             plan.notes ?? [],
             mayOpenParent(tx, options.actor),
+            options.actor.kind === 'user' ? personOpens(tx, options.actor) : async () => true,
           ))
             noted.push(
               inIts({
@@ -1570,8 +1608,6 @@ async function takeFolders(
   const keys = [...staged, ...waiting]
   const left = (await takeBlueprintFolders(tx, plan, out)).map(folderStaysWords)
   if (keys.length === 0) return left
-  const mayOpen = personOpens(tx, options.actor)
-  const changed = await foldersChanged(shared.ofKind('element'), plan, mayOpen)
   const { binned, items, stays } = await binFolders(shared, tx, keys, out)
   out.items.push(...items)
   for (const { key, name } of binned) {
@@ -1586,34 +1622,7 @@ async function takeFolders(
     })
     await options.folderBinned?.(tx, key)
   }
-  return [
-    ...left,
-    ...binned.flatMap(({ key }) => changed.get(key) ?? []),
-    ...stays.map(({ name }) => folderStaysWords(name)),
-  ]
-}
-
-/** What is said of each waiting Library folder moved or renamed since, by its key (story 1302). */
-async function foldersChanged(
-  library: DocumentRepository,
-  { pending }: MergePlan,
-  mayOpen: (key: string) => Promise<boolean>,
-): Promise<Map<string, string>> {
-  const out = new Map<string, string>()
-  for (const { pending: p } of pending) {
-    if (!p.folder || p.kind !== 'trash' || p.key === null) continue
-    const node = await library.nodes.byId(p.nodeId)
-    if (!node || node.trashed) continue
-    const moved = p.baseParentId !== null && p.baseParentId !== node.parentId
-    const to = moved ? await placeOf(library, node) : undefined
-    const says = folderGoesWords(p.name ?? '', {
-      name: node.text ?? node.key,
-      moved,
-      movedTo: to && !(await mayOpen(to.key)) ? undefined : to,
-    })
-    if (p.name && says) out.set(normaliseUuid(node.key), says)
-  }
-  return out
+  return [...left, ...stays.map(({ name }) => folderStaysWords(name))]
 }
 
 /** Deletes the folders of blueprints it takes, deepest first. Answers those something else is in. */
