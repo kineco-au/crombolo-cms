@@ -98,7 +98,12 @@ test('a page picked outside the start folder isn’t named, and can be removed',
     mediaStartNode: null,
     elementRootAccess: false,
     elementStartNode: null,
-    fallbackPermissions: ['Umb.Document.Read', 'Umb.Document.Create', 'Umb.Document.Update'],
+    fallbackPermissions: [
+      'Umb.Document.Read',
+      'Umb.Document.Create',
+      'Umb.Document.Update',
+      'Umb.Document.PropertyValue.Write',
+    ],
     permissions: [],
   })
   const email = `starter-${id}@example.com`
