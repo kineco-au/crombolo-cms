@@ -821,10 +821,11 @@ describe('story 024 document blueprints', () => {
     const edited = await h.json<Blueprint>(`${V1}/document-blueprint/${blueprintKey}`)
     expect(edited.variants[0]?.name).toBe('Landing page v2')
     expect(edited.values.find((v) => v.alias === 'title')?.value).toBe('Hello')
-    const log = await h.json<{ total: number }>(
+    // Each was made in a workspace, then published.
+    const log = await h.json<{ total: number; items: Array<{ logType: string }> }>(
       `${V1}/document-blueprint/${blueprintKey}/audit-log?skip=0&take=10`,
     )
-    expect(log.total).toBe(2)
+    expect(log.items.map((item) => item.logType)).toEqual(['Save', 'Save', 'New', 'New'])
     // Blueprints are not documents, and are not routed
     expect((await h.call(`${V1}/document/${blueprintKey}`)).status).toBe(404)
 
