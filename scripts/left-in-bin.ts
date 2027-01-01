@@ -23,7 +23,7 @@ export interface LeftInBin {
   homeless: Array<{ key: string; kind: Kind }>
 }
 
-/** Somebody puts things in each bin, edits one there and moves one into another. */
+/** Somebody puts things in each bin, edits one there and puts what is in another in order. */
 export async function leaveInBin(release: Release, server: Node): Promise<LeftInBin> {
   await release.told(PASSWORD, 'users', 'new', WHO, '--name', LEFT, '--group', 'admin', '--stdin')
   const call = await administrator(server.url, PASSWORD, WHO)
@@ -74,10 +74,18 @@ export async function leaveInBin(release: Release, server: Node): Promise<LeftIn
     await bin(edited)
     await send('PUT', `/${kind}/${edited}`, named(say('edited')))
 
-    const [holding, moved] = [await holder(say('holding')), await make(say('moved'), null)]
+    const holding = await holder(say('holding'))
+    const inside = [
+      await make(say('first'), holding),
+      await make(say('second'), holding),
+    ]
     await bin(holding, true)
-    await bin(moved)
-    await send('PUT', `/${kind}/${moved}/move`, { target: { id: holding } })
+    // The Library has no order of its own.
+    if (kind !== 'element')
+      await send('PUT', `/${kind}/sort`, {
+        parent: { id: holding },
+        sorting: inside.reverse().map((id, sortOrder) => ({ id, sortOrder })),
+      })
 
     const place = await holder(say('place'))
     const homeless = await make(say('homeless'), place)
@@ -88,7 +96,7 @@ export async function leaveInBin(release: Release, server: Node): Promise<LeftIn
     left.listed.push(say('edited'), say('holding'), say('homeless'))
     left.back.push(
       { key: edited, kind, name: say('edited') },
-      { key: holding, kind, name: say('holding'), within: say('moved') },
+      { key: holding, kind, name: say('holding'), within: say('first') },
     )
     left.homeless.push({ key: homeless, kind })
   }
