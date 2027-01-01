@@ -129,6 +129,18 @@ describe('a workspace published whole, at the command line (story 793)', () => {
     expect([state('/About'), state('/Old')]).toEqual(['Draft', 'Draft'])
   }, 180_000)
 
+  test('once published it is not there to discard, and work in its name opens another (story 1330)', () => {
+    const run = cli(['workspace', 'discard', 'Spring', '--yes'])
+    expect(run.code, run.out + run.err).toBe(ERROR_KINDS.not_found.exitCode)
+    expect(run.err).toContain('no open workspace "Spring"')
+    const live = json<{ workspace?: string }>('content', 'show', '/Home')
+    ok('content', 'update', '/Home', '--set', 'title=More', ...IN)
+    expect(json<{ workspace?: string }>('content', 'show', '/Home')).toEqual(live)
+    expect(named(json<Goes>('workspace', 'publish', 'Spring', '--dry-run')).goesLive).toEqual([
+      'Home',
+    ])
+  }, 120_000)
+
   test('upgrade check counts the workspaces whose saved pages go live now', async () => {
     ok('content', 'update', '/Home', '--set', 'title=Later', '--workspace', 'Summer')
     const { key } = json<{ key: string }>('content', 'show', '/Home')

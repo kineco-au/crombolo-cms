@@ -1,6 +1,6 @@
 # 953 — Operations are tried two at once
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.119.0
 **Depends on:** 938, 940, 1124
 
 ## Story

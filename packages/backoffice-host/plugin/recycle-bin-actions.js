@@ -64,19 +64,25 @@ export async function restoreItem(host, item) {
   })
 }
 
-const rowsOf = ({ rows, more }) =>
-  rows.length > 0 || more
-    ? html`<crombolo-bin-rows
+const contentOf = ({ note, rows, more }) =>
+  html`${note ? html`<p>${note}</p>` : ''}${
+    rows.length > 0 || more
+      ? html`<crombolo-bin-rows
         .title=${WORDS.with}
         .rows=${rows.map(({ name, noun }) => ({ label: name, says: noun }))}
         .more=${more}
       ></crombolo-bin-rows>`
-    : ''
+      : ''
+  }`
 
 export async function deleteItem(host, item) {
   const asks = deleteAsk(item)
   if (
-    !(await ask(host, { headline: asks.title, content: rowsOf(asks), confirmLabel: WORDS.delete }))
+    !(await ask(host, {
+      headline: asks.title,
+      content: contentOf(asks),
+      confirmLabel: WORDS.delete,
+    }))
   )
     return
   try {

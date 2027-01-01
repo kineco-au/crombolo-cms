@@ -1,6 +1,6 @@
 # 1296 — A change names a definition file by its place in the site, wherever the site keeps it
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.119.0
 **Depends on:** —
 
 ## Story

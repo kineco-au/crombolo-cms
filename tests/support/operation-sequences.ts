@@ -5,7 +5,7 @@
 import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { askedBack, askedFirst } from './operation-asked.ts'
-import { DAYS_PASS, daysPass, emptied } from './operation-days.ts'
+import { DAYS_PASS, daysPass, emptied, keptByWork } from './operation-days.ts'
 import { publicFiles } from './operation-files.ts'
 import { MIXED_OPERATIONS, mixedSteps, playedMixed } from './operation-mixed.ts'
 import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
@@ -557,10 +557,11 @@ export async function played(
   const passes = async () => {
     const [before, recorded] = [await stateOf(s), await changesOf(s)]
     writes.length = 0
-    shared.faults.push(...breaks('refused', await daysPass(s)))
+    const stays = await keptByWork(s)
+    shared.faults.push(...breaks('refused', await daysPass(s, stays)))
     const after = await stateOf(s)
     shared.steps.push(`Main, ${DAYS_PASS}: ${before.size - after.size} gone from the bin`)
-    shared.faults.push(...breaks('meant', differs(s.labels, emptied(before), after)))
+    shared.faults.push(...breaks('meant', differs(s.labels, emptied(before, stays), after)))
     noteBinned(s, before, after)
     for (const each of open.values()) each.alone = false
     await gained(before)
@@ -570,7 +571,8 @@ export async function played(
       shared.faults.push(...breaks('recorded', ['what went is in more changes than one']))
     if (!second || shared.faults.length > 0) return
     shared.faults.push(...(await second.follow({ changes, writes })))
-    if (!second.parted && shared.faults.length === 0) {
+    // The other has no such workspace, so its days pass once the work is published.
+    if (!second.parted && stays.size === 0 && shared.faults.length === 0) {
       shared.faults.push(...breaks('refused', await daysPass(second.s)))
       shared.faults.push(...(await second.follow({ changes: [], writes: [] })))
     }

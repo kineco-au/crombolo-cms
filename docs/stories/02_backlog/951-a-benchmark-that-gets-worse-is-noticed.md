@@ -1,6 +1,6 @@
 # 951 — A benchmark that gets worse is noticed
 
-**Epic:** R — Architecture and reliability · **Priority:** must · **Size:** S · **Release:** 0.118.0
+**Epic:** R — Architecture and reliability · **Priority:** must · **Size:** S · **Release:** 0.119.0
 **Depends on:** 945
 
 ## Story

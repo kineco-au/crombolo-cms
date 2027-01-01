@@ -85,6 +85,7 @@ import {
   NodeRepository,
   type NodeRow,
   nameIn,
+  namesWorkspace,
   nameTakenWords,
   ORDER_PREFIX,
   orderedUnder,
@@ -473,7 +474,7 @@ export const SITE_DICTIONARY = 'dictionary.udt'
 
 /** Story 1309: why a site with templates or code in it isn't staged for somebody. */
 export const CODE_IN_SITE_REFUSED =
-  'It has templates or code of the site\'s own in it. To bring it in you need the permission "Install code on this site", which an administrator gives to a group.'
+  'It contains templates or site code. You need the permission "Install code on this site" to bring it in. Ask an administrator.'
 
 /** A bundle's dictionary as a workspace keeps it, an item a line; undefined when it is not one. Pure. */
 export function siteDictionaryLines(udt: string): string | undefined {
@@ -2627,6 +2628,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
    */
   async function stage(...asked: Parameters<Stages['stage']>): Promise<StageOutcome> {
     const [bundles, , into, , , , linking] = asked
+    if (into) namesWorkspace(into.id)
     if (into && !options.within && linking !== 'again')
       return wholly((transfer) => transfer.stage(...asked))
     await assertWritable()
