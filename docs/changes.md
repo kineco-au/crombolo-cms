@@ -7,6 +7,9 @@
 
 [Workspaces](workspaces.md) are described on their own. What is published in Main is recorded here, whether it came from a workspace or not.
 
+**One that takes long** is waited for as a job (story `1257`): the page may be left, and the command asks on until it has ended. See
+[operations](operations.md) and, for a client of one's own, "Jobs for changes" in [the remote protocol](remote-protocol.md).
+
 ## From begun to undone (story 1147)
 
 | State | |

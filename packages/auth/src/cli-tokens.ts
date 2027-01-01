@@ -5,7 +5,7 @@
  * docs/operations.md, "Command-line tokens".
  */
 import { CliTokenPermissions, normaliseUuid } from '@crombolo/core'
-import { type Db, DbDate } from '@crombolo/data'
+import { type Db, DbDate, lookNow } from '@crombolo/data'
 import { generateToken, hashToken } from './pkce.ts'
 import { AuthStore, type UserRow } from './store.ts'
 
@@ -73,7 +73,7 @@ export type Issued =
   | { ok: false; refused: IssueRefusal; message: string }
 
 export type ResolvedCliToken =
-  | { ok: true; user: UserRow; token: CliToken; firstUse: boolean }
+  | { ok: true; user: UserRow; token: CliToken; firstUse: boolean; unnoted?: true }
   | { ok: false; reason: CliTokenRefusal; token?: CliToken }
 
 const toToken = (row: {
@@ -288,15 +288,32 @@ export class CliTokens {
     if (user.isLockedOut) return refused('locked')
     if (!(await this.mayCreate(user.id))) return refused('not-allowed')
     const firstUse = found.lastUsedAt === null
-    if (
-      !this.#db.readOnly &&
-      (firstUse || now.getTime() - (found.lastUsedAt?.getTime() ?? 0) >= HOUR_MS)
-    )
+    const due = firstUse || now.getTime() - (found.lastUsedAt?.getTime() ?? 0) >= HOUR_MS
+    // A look writes nothing: whoever asked notes the use apart from it (story 1257).
+    if (due && lookNow()) return { ok: true, user, token: found, firstUse, unnoted: true }
+    if (!this.#db.readOnly && due)
       await this.#db.q
         .updateTable('cli_token')
         .set({ last_used_at: DbDate.toDb(now) })
         .where('key', '=', found.key)
         .execute()
     return { ok: true, user, token: found, firstUse }
+  }
+
+  /** Notes a use that `resolve` left; false where another has noted one within the hour. */
+  async noteUse(key: string, now = new Date()): Promise<boolean> {
+    const noted = await this.#db.q
+      .updateTable('cli_token')
+      .set({ last_used_at: DbDate.toDb(now) })
+      .where('key', '=', key)
+      .where((eb) =>
+        eb.or([
+          eb('last_used_at', 'is', null),
+          eb('last_used_at', '<=', DbDate.toDb(new Date(now.getTime() - HOUR_MS))),
+        ]),
+      )
+      .returning('key')
+      .execute()
+    return noted.length > 0
   }
 }

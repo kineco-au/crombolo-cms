@@ -1,0 +1,37 @@
+# 1262 — A workspace approved or sent past approval is published though its server stops in between
+
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** 0.118.0
+**Depends on:** 1257
+
+## Story
+
+As someone whose workspace has its last approval, I want it published whatever becomes of the server, so that it is never left approved, unpublished and closed to everybody.
+
+## Context
+
+The last approval of a workspace publishes it, and so does sending one with every approval skipped. The approval is one transaction and the publish the next. A server stopped between the two leaves the request waiting with nothing left to approve:
+
+- Approving again and sending again are refused, and so is withdrawing it: it was decided already.
+- Nothing finishes it. `finishLeft` (`workspace-requests.ts`) publishes only such requests as have a time or are in a release, left by a server of 0.110.0.
+
+An administrator's *Publish without approval* publishes it. This is so in the releases before this one too.
+
+It is also why these two are the only publishes that `1257` doesn't make jobs: "Nothing was changed. Try again." would be wrong of them twice.
+
+**Decided by the coordinator of the release, 2026-12-31:** a story of its own, after `1257`. The next server finishes the publish.
+
+## Plan
+
+1. **The next server publishes it,** as whoever sent it, as it does one with a time or in a release: `finishLeft` takes every request whose last approval was given more than two minutes before.
+2. **Where the publish can no longer be made,** because Main has changed or its sender may no longer publish it, the request goes back to its sender with the reason, in the words there are for an approval that meets the same.
+3. **A request that an older server set aside for *Publish without approval*** is left as it is: that publish was asked for by name and with a reason, and is asked for again.
+4. **Then both take `Prefer: respond-async`** as the others do. A job whose server stopped after the approval doesn't say that nothing was changed.
+
+## Acceptance criteria
+
+- [ ] A server is stopped between the approval and the publish, for the last approval and for a send past every approval: the next one publishes the workspace. The test fails first, on both databases.
+- [ ] Where Main has changed in the meantime, the request goes back to its sender with the reason.
+- [ ] A publish that is still being made when it is looked for isn't made twice.
+- [ ] Both requests, asked with the header, are answered 202, and each job ends with what the request alone would have been answered. What it says of a server that stopped is true.
+- [ ] The back office and the command wait for both as they do for *Publish*.
+- [ ] The release notes name the fault, and what to do about such a workspace on 0.117.

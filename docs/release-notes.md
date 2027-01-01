@@ -107,6 +107,22 @@ point at `docs/stories/`.
 
 - **Four answers say what you can use (1309).** A change made in one step, when edited, names the button: *Edit in workspace*. A package with templates or the site's own code names the permission it needs as the group's screen does, and who gives it. A refusal whose detail repeats its title is said once. `crombolo site deploy -o json` has `findings` and `problems`, so a deploy stopped at its check says why there too. Exit codes are as before. No migration.
 - **A server no longer says it has types whose publish isn’t made (1260).** While a workspace or an undo that changes types was published, `/health` named the new version of the types before the database had it. If the publish then failed, `/health` could go on saying that the server was catching up until the next change. It names the version the database has. No migration and no new command.
+- **A long publish, undo or staging says how it ended (1257).** A proxy in front of a site often closes a connection that is silent for a minute. The site went on, the back office said that it had failed, and the command couldn't say. Both now ask the site for a job and then how it went.
+  - In the back office a line says that it goes on, after ten seconds, and the page may be left. Coming back to it shows how it stands.
+  - `crombolo workspace publish`, `workspace push`, `changes stage`, `release publish` and `revert` ask on through a lost connection and a restart, for 30 minutes. All but `workspace push` take `--timeout`. `crombolo jobs list` and `jobs show <id>` show yours on a hosted site.
+  - A server that stops first finishes the changes it has in hand.
+  - On SQLite, pages already drawn are still served while a publish or an undo that is a job runs. Anything that needs the database waits until it is done, as before.
+  - Other clients ask with `Prefer: respond-async`. Without it nothing changes.
+
+  Put right with it:
+  - **A staging or an undo whose server stopped part of the way left an open workspace that held only a part.** Nothing said so, and it could have been published. It is now taken away within a minute of a server running.
+  - **A *Publish without approval* whose server stopped before it was made left a request that nobody could approve or withdraw.** It now waits for approval as it did.
+  - A push with one step longer than ten minutes was shown as failed while it ran.
+  - An undo of a site before this release that is cut off says that it may still be going on.
+
+  Migration 189, `AddChangeJobs`, adds columns to `remote_job` and rewrites nothing. `docs/remote-protocol.md`, "Jobs for changes", and `docs/operations.md`.
+
+  *Upgrading:* a proxy that filters headers has to let `Prefer` and `Crombolo-Job` through. An open workspace left part filled by a server stopped before the upgrade isn't found by this: discard it by hand.
 - **Two changes of types one straight after the other are both taken (1297).** Now and then the second was refused with "This site is being updated, so nothing was changed. Try again shortly.", as the server took its own first change for another server's. Nothing was lost, and trying again worked. In 0.117.0 and 0.117.1.
 
 - **A command given another site's folder acts on that site (1264).** Where a site named its database in its `.env`, by a Postgres address or a full SQLite path, a command given its folder read and wrote the database of the site it was run from, and said it had changed the other. `site import --replace --profile` replaced the wrong site, and `push` and `pull` between two such folders copied nothing across. Media, links, e-mail and locks were the wrong site's too. Each command now uses the settings in the named folder. `push`, `pull` and the commands that send a workspace between sites refuse two folders that keep their content in one database.
