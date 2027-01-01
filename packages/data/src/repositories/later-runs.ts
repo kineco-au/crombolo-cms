@@ -169,8 +169,9 @@ async function sinceLeft(
   const served = async (): Promise<SinceLeft['served']> => {
     if (mine.kind === 'media') return 'same'
     if (!was) return 'another'
-    // Nothing in the recycle bin is published: that is where it is.
-    const state = node.trashed === binned ? stateSince(was, now.served) : undefined
+    // Nothing in the recycle bin is published, so its place says it.
+    if (node.trashed !== binned) return 'same'
+    const state = stateSince(was, now.served)
     if (state) return state
     return asLeft && (await servedAlike(pages, was, now.served)) ? 'same' : 'another'
   }

@@ -1,5 +1,6 @@
 /** Story 1302: an item that isn't as a change left it, though what came after is undone, is named with what is different. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { DocumentRepository, WorkspaceRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 import { undo } from './support/undone.ts'
@@ -51,7 +52,7 @@ describe(`what is different where a change can’t be reverted (${dialectUnderTe
     more: (key: string, here: string) => Promise<unknown>,
     /** What the first change does beside its new name. */
     left: (key: string, here: string) => Promise<unknown> = async () => {},
-  ): Promise<{ key: string; first: string; name: string }> => {
+  ): Promise<{ first: string; name: string; served: string | undefined }> => {
     const key = await s.make(kind, s.fresh('Was'), null)
     const name = s.fresh('Offers')
     const first = await changed(async (here) => {
@@ -63,7 +64,7 @@ describe(`what is different where a change can’t be reverted (${dialectUnderTe
     await s.ok('POST', `${BACKOFFICE}/crombolo/api/workspaces/${change?.key}/editable`, {})
     await more(key, change?.key as string)
     await s.publishing(change?.key as string)
-    return { key, first, name }
+    return { first, name, served: (await s.standing())[key]?.served?.name }
   }
   const said = async (change: string) => {
     const answer = await s.send('POST', `${CHANGES}/${change}/revert`, {})
@@ -135,10 +136,13 @@ describe(`what is different where a change can’t be reverted (${dialectUnderTe
     })
 
     test(`a ${kind} published since, where the change had unpublished it`, async () => {
-      // What is saved in a workspace is published with it.
-      const up = async (key: string, here: string) =>
-        s.ok('PUT', `/${kind}/${key}`, await s.read(`/${kind}/${key}`, here), here)
-      const { first, name } = await undoneWith(kind, up, down)
+      const up = async (key: string, here: string) => {
+        const workspace = (await new WorkspaceRepository(s.db).byKey(here))?.id as number
+        const pages = new DocumentRepository(s.db, { kind }).inWorkspace(workspace)
+        expect(await pages.bringBack(key, null)).toBeDefined()
+      }
+      const { first, name, served } = await undoneWith(kind, up, down)
+      expect(served).toBe(name)
       expect(await said(first)).toBe(
         again(`Can't be reverted: "${name}" has been published since. Unpublish it first`),
       )
