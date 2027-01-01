@@ -83,12 +83,12 @@ People who host want this in the back office as well as the command, in the same
 - If the connection goes, the line says that the site is being asked again. It never says that it failed where nobody knows.
 - One that ended while the person was elsewhere is told by the notification there is for a publish.
 
-**Words, for the maintainer to approve:**
+**Words, approved by the maintainer 2027-01-01:**
 
-- "Still publishing. You can leave this page: it goes on." and "Still undoing. You can leave this page: it goes on."
-- "The connection was lost. Asking the site how it went…"
+- "Still publishing. You can leave this page and it will carry on." and "Still reverting. You can leave this page and it will carry on."
+- "The connection was lost. Trying to reconnect…"
 - "The server stopped before this finished. Nothing was changed. Try again."
-- The command: "It is still going on at <site>. See how it went: crombolo jobs show <id>"
+- The command: "Still running on <site>. To check on it, run: crombolo jobs show <id>"
 
 **8. Older and newer.** A capability, `change-jobs`.
 

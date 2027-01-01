@@ -5,9 +5,9 @@
 import { callerOf, refusedWith } from './api.js'
 
 export const JOB_WORDS = {
-  publish: 'Still publishing. You can leave this page: it goes on.',
-  undo: 'Still undoing. You can leave this page: it goes on.',
-  lost: 'The connection was lost. Asking the site how it went…',
+  publish: 'Still publishing. You can leave this page and it will carry on.',
+  undo: 'Still reverting. You can leave this page and it will carry on.',
+  lost: 'The connection was lost. Trying to reconnect…',
 }
 
 /** How long a button waits before anything is said of it. */
