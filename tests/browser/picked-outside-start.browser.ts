@@ -21,52 +21,71 @@ test('a page picked outside the start folder isn’t named, and can be removed',
   diagnostics,
 }) => {
   await signIn(page)
-  const picker = await post(page, '/data-type', {
-    name: `Any page ${id}`,
-    editorAlias: 'Umbraco.ContentPicker',
-    editorUiAlias: 'Umb.PropertyEditorUi.DocumentPicker',
-    values: [],
-    parent: null,
-  })
-  const [type, group] = [crypto.randomUUID(), crypto.randomUUID()]
-  await post(page, '/document-type', {
-    id: type,
-    alias: `linker${id}`,
-    name: `Linker ${id}`,
-    description: null,
-    icon: 'icon-document',
-    allowedAsRoot: true,
-    variesByCulture: false,
-    variesBySegment: false,
-    isElement: false,
-    parent: null,
-    collection: null,
-    allowedTemplates: [],
-    defaultTemplate: null,
-    cleanup: {
-      preventCleanup: false,
-      keepAllVersionsNewerThanDays: null,
-      keepLatestVersionPerDayForDays: null,
-    },
-    allowedDocumentTypes: [],
-    compositions: [],
-    containers: [{ id: group, parent: null, name: 'Links', type: 'Group', sortOrder: 0 }],
-    properties: [
+  const picker = await inMain(page, (headers) =>
+    post(
+      page,
+      '/data-type',
       {
-        id: crypto.randomUUID(),
-        container: { id: group },
-        alias: 'linked',
-        name: 'Linked page',
+        name: `Any page ${id}`,
+        editorAlias: 'Umbraco.ContentPicker',
+        editorUiAlias: 'Umb.PropertyEditorUi.DocumentPicker',
+        values: [],
+        parent: null,
+      },
+      headers,
+    ),
+  )
+  const [type, group] = [crypto.randomUUID(), crypto.randomUUID()]
+  await inMain(page, (headers) =>
+    post(
+      page,
+      '/document-type',
+      {
+        id: type,
+        alias: `linker${id}`,
+        name: `Linker ${id}`,
         description: null,
-        dataType: { id: picker },
-        sortOrder: 0,
+        icon: 'icon-document',
+        allowedAsRoot: true,
         variesByCulture: false,
         variesBySegment: false,
-        validation: { mandatory: false, mandatoryMessage: null, regEx: null, regExMessage: null },
-        appearance: { labelOnTop: false },
+        isElement: false,
+        parent: null,
+        collection: null,
+        allowedTemplates: [],
+        defaultTemplate: null,
+        cleanup: {
+          preventCleanup: false,
+          keepAllVersionsNewerThanDays: null,
+          keepLatestVersionPerDayForDays: null,
+        },
+        allowedDocumentTypes: [],
+        compositions: [],
+        containers: [{ id: group, parent: null, name: 'Links', type: 'Group', sortOrder: 0 }],
+        properties: [
+          {
+            id: crypto.randomUUID(),
+            container: { id: group },
+            alias: 'linked',
+            name: 'Linked page',
+            description: null,
+            dataType: { id: picker },
+            sortOrder: 0,
+            variesByCulture: false,
+            variesBySegment: false,
+            validation: {
+              mandatory: false,
+              mandatoryMessage: null,
+              regEx: null,
+              regExMessage: null,
+            },
+            appearance: { labelOnTop: false },
+          },
+        ],
       },
-    ],
-  })
+      headers,
+    ),
+  )
   const [secret, home] = await inMain(page, async (headers) => {
     const make = (name: string, values: object[]) =>
       post(

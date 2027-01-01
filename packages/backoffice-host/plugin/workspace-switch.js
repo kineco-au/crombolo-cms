@@ -11,6 +11,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
 import { actionElement } from './dialog-actions.js'
 import { pageDialog } from './dialog-styles.js'
+import { mayRename, RENAME_WORDS } from './edit-in-workspace-model.js'
 import { changeApproved } from './workspace-approved.js'
 import { changesPanel } from './workspace-changes.js'
 import { switchWorkspace } from './workspace-choosing.js'
@@ -28,6 +29,7 @@ import {
   workspacesApi,
   workspacesOnly,
 } from './workspace-client.js'
+import './workspace-rename.js'
 import { requestOf, withdrawWorkspace } from './workspace-request.js'
 import { barLabel, besideName } from './workspace-request-model.js'
 import { withAsk } from './workspace-scheduling-model.js'
@@ -645,12 +647,14 @@ export async function deleteWorkspace(host, workspace) {
  * What follows the switch in the strip: for the workspace the tab is in, how many changes it holds
  * and *Publish*, *Request to publish* or *Send for approval* (story 1115, `besideName`), then icons, each with its words
  * as a tooltip: a new workspace, sharing and deleting. In Main the last two do nothing, and say why.
+ * First, its owner's *Rename*, which puts a field in place of all of this and the switch (story 1349).
  */
 export class CromboloWorkspaceControlsElement extends UmbLitElement {
   static properties = {
     _ready: { state: true },
     _tip: { state: true },
     _more: { state: true },
+    _renaming: { state: true },
   }
 
   #mine = { enabled: false }
@@ -688,12 +692,27 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     if (!this.#mine.enabled) return
     this.#workspaces = (await workspacesApi.every().catch(() => ({ items: [] }))).items ?? []
     const current = here()
+    if (this._renaming && this._renaming.key !== current?.key) this.#renames(undefined)
     this.#changes = current ? await heldIn(current.key) : 0
     const listed = current ? this.#workspaces.find((w) => w.key === current.key) : undefined
     this.#request = await requestOf(listed)
     this.#alone = this.#changes > 0 ? await readAlone(listed) : undefined
     this.requestUpdate()
   })
+
+  /** The workspace whose name is a field now, or none; the strip hides the switch meanwhile. */
+  #renames(workspace) {
+    this._renaming = workspace
+    this.dispatchEvent(
+      new CustomEvent('crombolo-renaming', { detail: Boolean(workspace), bubbles: true }),
+    )
+  }
+
+  async #renamed() {
+    this.#renames(undefined)
+    await this.updateComplete
+    this.renderRoot.querySelector('uui-button.rename')?.focus()
+  }
 
   async #act({ action, label }, current) {
     try {
@@ -779,6 +798,11 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
       changes: this.#changes,
     })
     const view = current ? this.#workspaces.find((w) => w.key === current.key) : undefined
+    if (this._renaming && this._renaming.key === current?.key)
+      return html`<crombolo-workspace-rename
+        .workspace=${this._renaming}
+        @crombolo-rename-done=${() => this.#renamed()}
+      ></crombolo-workspace-rename>`
     const { count, main, others } = besideName({
       view: withAsk(view, this.#alone),
       changes: this.#changes,
@@ -793,7 +817,15 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     const untip = () => {
       this._tip = undefined
     }
-    const button = (label, icon, does, enabled = true, why = undefined, color = 'default') =>
+    const button = (
+      label,
+      icon,
+      does,
+      enabled = true,
+      why = undefined,
+      color = 'default',
+      name = '',
+    ) =>
       html`<span
         class="control"
         @mouseenter=${tip(why ?? label)}
@@ -802,6 +834,7 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
         @focusout=${untip}
       >
         <uui-button
+          class=${name}
           compact
           look="default"
           color=${color}
@@ -816,6 +849,19 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
         </uui-button>
       </span>`
     return html`<div class="controls" @mouseenter=${this.#refresh} @focusin=${this.#refresh}>
+      ${
+        mayRename(current, this.#workspaces)
+          ? button(
+              RENAME_WORDS.open,
+              'icon-edit',
+              () => this.#renames(view),
+              true,
+              undefined,
+              'default',
+              'rename',
+            )
+          : nothing
+      }
       ${count ? html`<span class="count">${count}</span>` : nothing}
       ${main ? this.#main(main, current, tip, untip) : nothing}
       ${others.map((one) => button(one.label, one.icon, () => this.#act(one, current), one.enabled, one.why))}

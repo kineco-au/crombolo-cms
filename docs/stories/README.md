@@ -349,6 +349,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1284` | What is saved to a site's files while an import runs is kept, with `1294` (0.118.0) | must | L | backlog | 1097, 1290, 1295 |
 | `1334` | A restart that would leave a small site down is refused (0.119.0) | should | M | ready | 1285, 1328, 1339 |
 | `1335` | A page keeps its old code until the package its new code needs is installed (0.119.0) | should | L | ready | 1328 |
+| `1268` | A page stays served on a running server while it takes up a change to its type (0.118.0) | must | S | in progress | 1339 |
 
 ### Epic S — Workspaces and changes
 
@@ -407,8 +408,7 @@ it.
 | `1088` | A workspace reads an item’s place from one module (0.119.0) | must | L | ready | 1087, 1141 |
 | `1089` | An undo puts an item back by the same rules (0.119.0) | should | M | backlog | 1088, 1119 |
 | `1347` | A revert with later changes opens a workspace to resolve them in (0.119.0) | should | L | backlog | 1119, 1302, 1325, 1333 |
-| `1349` | Edit in new workspace is one click, and a workspace is renamed from the bar (0.118.0) | must | M | backlog | 1119 |
-| `1343` | The command line says why a publish or a revert was refused (0.118.0) | must | S | in progress | 1325 |
+| `1349` | Edit in workspace is one click, and a workspace is renamed from the bar (0.118.0) | must | M | in progress | 1119 |
 | `1324` | What is done in a workspace is undone and redone one step at a time (0.119.0) | should | L | backlog | 1087, 1325 |
 | `1323` | A workspace has one Delete, and no recycle bin (0.119.0) | should | L | backlog | 1087, 1324 |
 | `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | backlog | 939, 949, 950, 953, 1124, and every other story of the release |

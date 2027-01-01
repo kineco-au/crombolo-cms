@@ -53,7 +53,7 @@ Tried on that tag, as what somebody can do meanwhile: `crombolo components check
 
 - [x] Every request for a page is answered as before all through a restart, one that works and one that fails, with changed components and with unchanged ones.
 - [x] After a restart that fails, the old server goes on with the code it had, and the next restart that works takes the new code.
-- [x] A server that starts beside another on the same folder leaves it its views.
+- [x] A server that starts beside another on the same folder leaves it its views. `1268` tries it with servers that answer meanwhile, and with a type changed just before: this was its cause too.
 - [x] What may be cleared is tried with a table of cases. What nobody has used for an hour goes.
 - [x] A copy left damaged, or written by an older release, is put right before it is used, and its islands are built afresh.
 - [x] No migration, command or setting. `docs/rendering.md`, `docs/operations.md` and the release notes say it, with what to do on an earlier release.

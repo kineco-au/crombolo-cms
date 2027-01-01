@@ -103,9 +103,6 @@ const NOT_A_PUBLISHED_CHANGE: Record<string, Record<string, string[]>> = {
     'remote-conformance/src/index.ts': [
       'media-library: a page of media, one item shown, and a change to its name undone',
     ],
-    'schema/src/sync.ts': [
-      "the definitions changed without a new version (still …); `crombolo site build` or `crombolo push` from the site gives them one, or deploy with a newer revision. If one was changed on the site itself, such as a type, a language or a workflow in Settings, bring its file into the site's code first, or it is undone",
-    ],
     'server/src/change-transfer.ts': ['Staging {changes} stopped part way and was undone: {code}'],
     'server/src/schema.ts': [
       'The workflow "{name}" was changed in Settings and the site\'s files have it as it was. The one in Settings still applies. Bring {file} into the site\'s code: a deployment with a new version and the older file undoes the change.',

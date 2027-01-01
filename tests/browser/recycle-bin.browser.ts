@@ -3,7 +3,17 @@
  * back from its own screen and published; another is deleted for good, and the bin is emptied.
  */
 import type { Page } from '@playwright/test'
-import { expect, inMain, scheduling, settle, signIn, test, toasts } from './fixtures.ts'
+import {
+  expect,
+  inMain,
+  modalButton,
+  openAction,
+  scheduling,
+  settle,
+  signIn,
+  test,
+  toasts,
+} from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 const BIN = '/crombolo/section/content/workspace/document-recycle-bin-root'
@@ -206,4 +216,72 @@ test('Media and the Library have theirs, a Library folder with what it held', as
   await bar(page, 'Restore').click()
   await dialog(page).getByRole('button', { name: 'Restore', exact: true }).click()
   await expect(toasts(page).filter({ hasText: 'Restored to the top level' })).toBeVisible()
+})
+
+test('a Library folder is deleted in one step, unless something uses an item in it (story 1273)', async ({
+  page,
+  diagnostics,
+}) => {
+  // The refusal this asks for.
+  diagnostics.allowed.push('409 (Conflict)', '409 PUT', "This folder can't be deleted")
+  await signIn(page)
+  const QUOTE = '3f2a9c17-6d84-4b0e-9a55-1c7e2d40b8f3'
+  const [SHELF, KEPT, USER] = [unique('Shelf'), unique('Kept'), unique('User')]
+  const shelf = crypto.randomUUID()
+  const made = await page.request.post(`${API}/element/folder`, {
+    data: { id: shelf, name: SHELF, parent: null },
+  })
+  expect(made.status(), await made.text()).toBe(201)
+  const text = (name: string, body: string) => ({
+    template: null,
+    values: [{ alias: 'body', culture: null, segment: null, value: body }],
+    variants: [{ culture: null, segment: null, name }],
+  })
+  const quote = (name: string, body: string, parent: string | null) =>
+    inMain(page, async (headers: Headers) => {
+      const answer = await page.request.post(`${API}/element`, {
+        headers,
+        data: {
+          documentType: { id: QUOTE },
+          parent: parent ? { id: parent } : null,
+          ...text(name, body),
+        },
+      })
+      expect(answer.status(), await answer.text()).toBe(201)
+      return answer.headers()['umb-generated-resource'] as string
+    })
+  const kept = await quote(KEPT, 'Measure twice', shelf)
+  const user = await quote(USER, kept, null)
+  const trash = async () => {
+    await page.goto('/crombolo/section/content/library')
+    await settle(page)
+    await openAction(page, SHELF, 'Trash', 'ElementFolder')
+    await modalButton(page, 'Trash').click()
+  }
+  const binned = async () => {
+    const answer = await page.request.get(`${API}/element/${kept}`)
+    return ((await answer.json()) as { isTrashed: boolean }).isTrashed
+  }
+
+  await trash()
+  await expect(
+    toasts(page).filter({
+      hasText: `This folder can't be deleted, as "${KEPT}" in it is used by "${USER}".`,
+    }),
+  ).toBeVisible({ timeout: 30_000 })
+  await page.screenshot({ path: 'output/library-folder-in-use.png' })
+  expect(await binned()).toBe(false)
+
+  await inMain(page, async (headers: Headers) => {
+    const changed = await page.request.put(`${API}/element/${user}`, {
+      headers,
+      data: text(USER, 'Cut once'),
+    })
+    expect(changed.ok(), await changed.text()).toBe(true)
+  })
+  await trash()
+  await expect.poll(binned, { timeout: 30_000 }).toBe(true)
+  await page.goto('/crombolo/section/content/library/workspace/element-recycle-bin-root')
+  await settle(page)
+  await expect(list(page).getByRole('link', { name: SHELF })).toBeVisible({ timeout: 30_000 })
 })
