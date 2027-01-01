@@ -276,6 +276,17 @@ describe('workspaces from the command line', () => {
         theirs: 'Edited in Main',
       }),
     ])
+    // Story 1343: a publish names it and is refused, rehearsed or not.
+    for (const how of ['--dry-run', '--yes']) {
+      const refused = cli(siteA(), ['workspace', 'publish', mine.key, how])
+      const all = refused.out + refused.err
+      expect(all, how).toContain('title was changed in both the workspace and Main.')
+      expect(all, how).toContain('crombolo workspace resolve')
+      expect(all, how).not.toContain('undefined')
+      expect(refused.code, how).toBe(OUTCOMES.conflicts_found.code)
+    }
+    expect(await titleIn(siteA(), HOME())).toBe('Edited in Main')
+
     ok(siteA(), 'workspace', 'resolve', mine.key, items[0]?.item as string, '--mine')
     expect(cli(siteA(), ['workspace', 'conflicts', mine.key]).code).toBe(0)
 
