@@ -660,6 +660,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             ),
             // Story 377: a component that would not work with Main's, saying where.
             ...planned.problems.map((p) => `A component would break: ${p}`),
+            ...(planned.heldBack ?? []),
             ...[...planned.refusals, ...kept].map(
               (r) => `Main's definitions would not take the workspace's: ${r}`,
             ),

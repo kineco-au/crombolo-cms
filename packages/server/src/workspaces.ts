@@ -2720,6 +2720,7 @@ export function createWorkspacesApi(
       return [
         ...(lockedMerge([one]) ? [GO_LIVE_REASONS.locked] : []),
         ...(files?.problems ?? []),
+        ...(files?.heldBack ?? []),
         ...(files?.refusals ?? []),
         ...(files?.inUse ?? []).map((one) => typeKept(one)),
         ...mergeBlockers(await merging.preview(one), accepted),
@@ -5542,7 +5543,11 @@ export function createWorkspacesApi(
             ...(behind.has(c.path) ? { changedInMain: true } : {}),
           })),
           conflicts: planned.conflicts.filter((c) => theirs(c.path)),
-          problems: [...planned.problems, ...(await refusalsTold(planned, principal, found.id))],
+          problems: [
+            ...planned.problems,
+            ...(planned.heldBack ?? []),
+            ...(await refusalsTold(planned, principal, found.id)),
+          ],
         })
       }),
     ),
@@ -6138,6 +6143,7 @@ export function createWorkspacesApi(
                     : files.conflicts,
                   problems: [
                     ...files.problems,
+                    ...(files.heldBack ?? []),
                     ...(await refusalsTold(files, principal, found.id)),
                   ],
                   class: files.change,

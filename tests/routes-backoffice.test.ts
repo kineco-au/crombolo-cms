@@ -366,13 +366,16 @@ describe('changing a route in the back office', () => {
     expect((await s.get('/api/records')).body).toBe('all')
   })
 
-  test('a problem another file already has does not stop a sound publish (story 1283)', async () => {
+  test('a route broken in Main stops a publish of code, the site answering as it did (story 1283)', async () => {
     const s = await site()
     writeFileSync(s.at('helpers.ts'), 'export const format = String\n')
-    expect((await s.make('b.ts', one('/b', 'b'))).status).toBe(201)
+    const refused = await s.make('b.ts', one('/b', 'b'))
+    expect(refused.status).toBe(409)
+    expect(existsSync(s.at('b.ts'))).toBe(false)
     // The site keeps answering as it did until that file is put right, which a delete does.
     expect((await s.get('/api/records')).body).toBe('all')
     expect((await s.send('DELETE', s.file('helpers.ts'))).status).toBe(200)
+    expect((await s.make('b.ts', one('/b', 'b'))).status).toBe(201)
     expect((await s.get('/b')).body).toBe('b')
   })
 
@@ -401,8 +404,24 @@ describe('changing a route in the back office', () => {
           wrote(s.send('PUT', s.file(name), { content }, key)),
         removeShared: (name: string) =>
           wrote(s.send('DELETE', `${V1}/partial-view/${enc(`/shared/${name}`)}`, undefined, key)),
-        publish: async (accepted: string[] = []) => {
-          const answer = await s.h.post(`${WORKSPACES}/${key}/publish`, { accepted })
+        /** A file of Main's that the workspace may not have yet, as it is to be. */
+        mend: async (name: string, content: string) => {
+          const saved = await s.send('PUT', s.file(name), { content }, key)
+          if (saved.ok) return
+          const made = { name, parent: { path: '/routes' }, content }
+          await wrote(s.send('POST', `${V1}/partial-view`, made, key))
+        },
+        makeType: (alias: string) =>
+          wrote(
+            s.send(
+              'POST',
+              `${V1}/document-type`,
+              { alias, name: alias, icon: 'icon-document', allowedAsRoot: true },
+              key,
+            ),
+          ),
+        publish: async (accepted: string[] = [], rehearse = false) => {
+          const answer = await s.h.post(`${WORKSPACES}/${key}/publish`, { accepted, rehearse })
           return {
             status: answer.status,
             said: (await answer.json()) as { warnings?: string[]; blockers?: string[] },
@@ -411,24 +430,63 @@ describe('changing a route in the back office', () => {
       }
     }
 
-    test('a sound route is published, and the answer names the file', async () => {
+    const PUT_RIGHT = 'You can put it right in this workspace, then publish.'
+
+    test('a sound route is refused whole beside a broken one, and goes once it is mended there', async () => {
       const s = await site()
       const spring = await workspaceOf(s)
       writeFileSync(s.at('helpers.ts'), BROKEN)
       await spring.make('b.ts', one('/b', 'b'))
-      const { status, said } = await spring.publish()
-      expect(status, JSON.stringify(said)).toBe(200)
-      expect(said.warnings?.join(' ')).toContain(
-        'components/routes/helpers.ts was broken before this was published: "format" is not a route',
-      )
-      expect(existsSync(s.at('b.ts'))).toBe(true)
+      for (const rehearse of [true, false]) {
+        const { status, said } = await spring.publish([], rehearse)
+        expect(status).toBe(409)
+        expect(said.blockers?.join(' ')).toContain('components/routes/helpers.ts is broken')
+        expect(said.blockers?.join(' ')).toContain('"format" is not a route')
+        expect(said.blockers?.join(' ')).toContain(PUT_RIGHT)
+      }
+      expect(existsSync(s.at('b.ts'))).toBe(false)
+      // The workspace was opened with the file as it was before, or without it.
+      await spring.mend('helpers.ts', one('/mended', 'mended'))
+      for (const rehearse of [true, false]) {
+        const { status, said } = await spring.publish([], rehearse)
+        expect(status, JSON.stringify(said)).toBe(200)
+        expect(said.warnings).toBeUndefined()
+      }
+      expect((await s.get('/b')).body).toBe('b')
+      expect((await s.get('/mended')).body).toBe('mended')
     })
 
-    test('a route that file answered is not said to go', async () => {
+    test('a type is published beside it, and the answer names the file', async () => {
+      const s = await site()
+      const spring = await workspaceOf(s)
+      writeFileSync(s.at('helpers.ts'), BROKEN)
+      await spring.makeType('leaflet')
+      for (const rehearse of [true, false]) {
+        const { status, said } = await spring.publish([], rehearse)
+        expect(status, JSON.stringify(said)).toBe(200)
+        expect(said.warnings?.join(' ')).toContain(
+          'components/routes/helpers.ts was broken before this was published: "format" is not a route',
+        )
+      }
+      expect(existsSync(join(s.root, 'components/content-types/leaflet.type.ts'))).toBe(true)
+    })
+
+    test('a route is published beside a broken component, and answers', async () => {
+      const s = await site()
+      const spring = await workspaceOf(s)
+      writeFiles(s.root, { 'components/shared/box.tsx': 'export const Box = (\n' })
+      await spring.make('b.ts', one('/b', 'b'))
+      const { status, said } = await spring.publish()
+      expect(status, JSON.stringify(said)).toBe(200)
+      expect(said.warnings?.join(' ')).toContain('components/shared/box.tsx')
+      expect((await s.get('/b')).body).toBe('b')
+    })
+
+    test('a route that a broken file answered is not said to go', async () => {
       const s = await site()
       const spring = await workspaceOf(s)
       writeFileSync(s.at('records.ts'), BROKEN)
-      await spring.make('b.ts', one('/b', 'b'))
+      await spring.makeType('leaflet')
       const { status, said } = await spring.publish()
       expect(status, JSON.stringify(said)).toBe(200)
       expect((await s.get('/api/records')).body).toBe('all')
@@ -442,12 +500,12 @@ describe('changing a route in the back office', () => {
           'components/shared/word.ts': "export const word = 'w'\n",
         },
       )
-      writeFileSync(s.at('helpers.ts'), BROKEN)
+      writeFiles(s.root, { 'components/shared/box.tsx': 'export const Box = (\n' })
       const refused = async (spring: Awaited<ReturnType<typeof workspaceOf>>, says: string) => {
         const { status, said } = await spring.publish(['file-removed'])
         expect(status).toBe(409)
         expect(said.blockers?.join(' ')).toContain(says)
-        expect(said.blockers?.join(' ')).not.toContain('helpers.ts')
+        expect(said.blockers?.join(' ')).not.toContain('box.tsx')
       }
       const spring = await workspaceOf(s)
       await spring.make('b.ts', one('/api/records', 'twice'))

@@ -128,7 +128,7 @@ import {
   WORKSPACE_LANGUAGES,
   writeLanguagesFile,
 } from './adapters/workspace-languages.ts'
-import { brokenBefore, brokenBeforeWords } from './broken-before.ts'
+import { brokenBefore, brokenBeforeWords, heldBackWords } from './broken-before.ts'
 import { type ComponentCheckReport, checkComponents } from './components.ts'
 import { type CromboloConfig, contentFilesLocked, contentLocked } from './config.ts'
 import {
@@ -263,6 +263,8 @@ export interface FileMergePlan {
   problems: string[]
   /** What was broken before it, in files it doesn't write: said, and stops nothing (story 1283). */
   brokenBefore: string[]
+  /** Which of that stops it, as the live site would take only part of what it brings. */
+  heldBack?: string[]
   /** Story 769: the addresses the merge adds, takes away or changes. */
   routes: RouteChange[]
   /** Story 771: the middleware it adds, takes away or changes, with what stays off. */
@@ -868,6 +870,8 @@ export function createWorkspaceSchema(
     problems: string[]
     /** What was broken before it, in files it doesn't write (story 1283). */
     brokenBefore: string[]
+    /** Which of that the live site would hold what it brings back for. */
+    heldBack?: string[]
     routes: RouteChange[]
     lost: string[]
     middleware?: readonly LoadedMiddleware[]
@@ -901,9 +905,15 @@ export function createWorkspaceSchema(
         main?.problems ?? [],
         new Set(own.map(([key]) => key)),
       )
-      const brokenWords = brokenBeforeWords(before)
+      const heldBack = heldBackWords(
+        before,
+        own.flatMap(([key]) => (isDefinitionKey(key) ? [] : [key])),
+        config.componentMiddleware,
+      )
+      const brokenWords = heldBack.length > 0 ? [] : brokenBeforeWords(before)
       const problems = [...orphans, ...stops].map((p) => `${p.file}: ${p.message}`)
-      if (problems.length > 0) return { problems, brokenBefore: brokenWords, routes: [], lost: [] }
+      if (problems.length + heldBack.length > 0)
+        return { problems, brokenBefore: brokenWords, heldBack, routes: [], lost: [] }
       // What a broken file answered isn't taken away by this publish.
       const routesBefore = main?.routes ?? (await siteRoutesNow(config))
       const others = routesBeside(config)
@@ -1892,6 +1902,7 @@ export function createWorkspaceSchema(
       conflicts,
       problems: components.problems,
       brokenBefore: [...components.brokenBefore, ...leftOut],
+      heldBack: components.heldBack ?? [],
       routes: components.routes,
       ...(await mergedMiddleware(
         handle,
