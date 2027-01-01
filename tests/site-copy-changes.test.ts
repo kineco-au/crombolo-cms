@@ -14,6 +14,7 @@ import { extractTarball, loadConfig, seedKey } from '@crombolo/server'
 import { CHANGES_MANIFEST, loadBundle, MANIFEST_FILE } from '@crombolo/transfer'
 import { ROOT } from '../scripts/packages.ts'
 import { replacedDirectly } from './support/direct-import.ts'
+import { ownSettings } from './support/own-settings.ts'
 import { commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -115,6 +116,7 @@ export const contentPage = pageType({
       "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
   })
   writeFileSync(join(at('a'), 'crombolo.config.ts'), 'export default {}\n')
+  writeFileSync(join(at('a'), '.env'), ownSettings(env()))
   writeFileSync(
     join(at('a'), 'tsconfig.json'),
     JSON.stringify({
