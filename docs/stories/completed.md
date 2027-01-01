@@ -121,6 +121,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `911` | Clearing a schedule publishes nothing (0.116.0) | must | S | done | 874 |
 | `915` | Children are sorted by their name in the language asked for (0.116.0) | should | S | done | 911 |
 | `1217` | The Inbox asks only for what its reader may see (0.118.0) | should | S | done | — |
+| `1332` | The links on Home and on a workspace's approval can be read in Dark (0.118.0) | should | S | done | — |
 
 ### Epic D — Members and identity
 

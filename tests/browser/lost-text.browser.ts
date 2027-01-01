@@ -1,6 +1,8 @@
 /** Story 924: the editor of a file whose text is lost says so, and never shows it as an empty file. */
 import { expect, settle, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const FILES = '/crombolo/management/api/v1/partial-view'
 
 test('a file whose text is lost opens as an error naming it, not as an empty file', async ({

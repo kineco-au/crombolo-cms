@@ -6,6 +6,8 @@
 import { readFile } from 'node:fs/promises'
 import { expect, settle, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/umbraco/management/api/v1'
 const CROMBOLO = '/crombolo/crombolo/api'
 
