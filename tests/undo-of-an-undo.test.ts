@@ -4,7 +4,8 @@ import { DocumentRepository, NodeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { EN } from './support/language-site.ts'
-import { closeChanges } from './support/operation-site.ts'
+import { daysPass } from './support/operation-days.ts'
+import { changesOf, closeChanges } from './support/operation-site.ts'
 import { undone } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -97,6 +98,15 @@ describe(`an undo undone (${dialectUnderTest}, story 1119)`, () => {
     expect(new Set(versions.map(({ text }) => text))).toEqual(new Set([was, is]))
   })
 
+  /** The change that deletes from the bin what is in no change: by hand for media, or as its days pass. */
+  const deletedFromBin = async (act: () => Promise<unknown>) => {
+    const before = new Set(await changesOf(s))
+    await act()
+    const [change, ...more] = (await changesOf(s)).filter((id) => !before.has(id))
+    expect(more).toEqual([])
+    return change as string
+  }
+
   for (const [kind, called] of [
     ['media', 'a media item'],
     ['document', 'a page'],
@@ -105,34 +115,16 @@ describe(`an undo undone (${dialectUnderTest}, story 1119)`, () => {
     test(`${called} deleted from the bin: in the bin again, and out of it`, async () => {
       const top = await s.make(kind, s.fresh('Gone'), null)
       const below = kind === 'element' ? top : await s.make(kind, s.fresh('Below'), top)
-      await new DocumentRepository(s.db, { kind }).moveToRecycleBin(top)
       await closeChanges(s)
+      await new DocumentRepository(s.db, { kind }).moveToRecycleBin(top)
+      const act = () =>
+        kind === 'media' ? s.ok('DELETE', `/recycle-bin/media/${top}`) : daysPass(s)
       await thereAndBack(
         async () => {
           const [a, b] = [await at(top), await at(below)]
           return [a?.name, a?.trashed, b?.name, b?.trashed]
         },
-        async () => {
-          await s.ok('DELETE', `/recycle-bin/${kind}/${top}`)
-          await closeChanges(s)
-          return newest()
-        },
+        () => deletedFromBin(act),
       )
     })
-
-  test('a Library folder deleted from the bin: in the bin again, and out of it', async () => {
-    const answer = await s.ok('POST', '/element/folder', { name: s.fresh('Folder'), parent: null })
-    const folder = decodeURIComponent(answer.headers.get('umb-generated-resource') as string)
-    const inside = await s.make('element', s.fresh('Inside'), folder)
-    await s.ok('PUT', `/element/folder/${folder}/move-to-recycle-bin`, {})
-    await closeChanges(s)
-    await thereAndBack(
-      async () => [(await at(folder))?.trashed, (await at(inside))?.trashed],
-      async () => {
-        await s.ok('DELETE', `/recycle-bin/element/folder/${folder}`)
-        await closeChanges(s)
-        return newest()
-      },
-    )
-  })
 })
