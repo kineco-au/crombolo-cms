@@ -173,9 +173,15 @@ export async function movingSite(type: BrochureType, languages?: Languages) {
     expect(response.status, await response.clone().text()).toBe(200)
     return new Uint8Array(await response.arrayBuffer())
   }
-  const take = (change: Uint8Array, query = '') => remote(`changes${query}`, sent(change))
   const publish = async (workspace: string) =>
     s.done(await s.send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${workspace}/publish`, {}))
+  /** A change applied here, which makes one that waits, and that published. */
+  const take = async (change: Uint8Array, query = '') => {
+    const answer = await remote(`changes${query}`, sent(change))
+    const { workspace } = (await answer.clone().json()) as { workspace?: string | null }
+    if (answer.ok && workspace) await publish(workspace)
+    return answer
+  }
   /** A staged workspace opened to work in. */
   const editable = async (workspace: string) => {
     const workspaces = new WorkspaceRepository(s.db)

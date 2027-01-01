@@ -1011,13 +1011,15 @@ Management API's (above, "Moving a change without the remote").
   separately at the same address (below), a delete of a page edited or still used there, or a
   move of a page moved there since, is a conflict. Its address serves it (`379`), and its
   publish applies it, recording the change under its own key with every change it holds
-  in `applied_change` (migration 088), so a change is applied once. One reverted where it
-  was applied is held no longer, so staged again it applies again, under a run of its own
-  that `applied_change` then names: whether it is held is what its latest run left, and
-  reverting a revert puts the run it reverted back to `applied`. One
-  made here stays held once reverted, so it never comes back by another route. One whose undo
-  was published here (story `1119`) still stands, so it is held: staged or applied again it is skipped, and `notes` says so, with `item` `undone`:
-  *"Spring sale" is here already, and "Undo Spring sale" undid it. To have it back, undo "Undo Spring sale".* `workspace pull --from` and `workspace open --from` say the same. Several can be
+  in `applied_change` (migration 088), so a change is applied once. One undone where it
+  was applied is still held, as the undo is a change of its own that leaves it `applied` (story
+  `1119`), and `changes/held` says so of it in `undone`. Staged or applied again it is skipped, and
+  `notes` says so, with `item` `undone`:
+  *"Spring sale" is here already, and "Undo Spring sale" undid it. To have it back, undo "Undo Spring sale".* `workspace pull --from` and `workspace open --from` say the same.
+  Only one whose undo was done at once, as `crombolo site revert` and what no workspace can hold
+  are, is held no longer: staged again it applies again, under a run of its own that
+  `applied_change` then names. One made here stays held however it was undone, so it never comes
+  back by another route. Several can be
   staged into one (`&into=`) and applied together. Each is staged over what the ones
   before it left (story `421`): a change staged there counts as held for a later one's
   `depends`, a page is looked for in the workspace before Main, so one an earlier change
@@ -1220,7 +1222,7 @@ Management API's (above, "Moving a change without the remote").
   from elsewhere and undid, so it was offered before. One undone there that this site holds is named, *undone on <site>, still here*, with the `crombolo revert` line for it, and is left as it is. One that came with a copy of the whole site has no such line: reverting
   it would undo the copy.
   - Published again there, the later change is brought. One whose undo was itself undone stands again, and is brought.
-  - One undone there **in a workspace** still stands ([Undoing an undo](#undoing-an-undo-story-957)), so both it and the change that undid it are brought, in that order. The second one may ask for its deletions to be accepted.
+  - One undone there by a change that was published, as every undo but one done at once is (story `1119`), still stands ([Undoing an undo](#undoing-an-undo-story-957)), so both it and the change that undid it are brought, in that order. The second one may ask for its deletions to be accepted.
   - A site lists its newest 500 changes. Where it has more, and the oldest of those that stand isn't here, the command says that this site may lack older ones.
 - **What a copy holds is what the change's key says**, as its source held it when the copy was
   taken: a person's direct edits still gathering then (an `edit` change not yet closed) are held

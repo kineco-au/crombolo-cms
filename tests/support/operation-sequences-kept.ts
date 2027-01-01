@@ -1623,5 +1623,33 @@ export const KEPT: readonly Kept[] = [
       'Main: import Above',
     ],
   },
+  {
+    name: 'restored in Main, once a workspace has taken it out of its bin (1151)',
+    trees: ['pages'],
+    steps: [
+      'one workspace: move Members',
+      'Main: bin Members',
+      'one workspace: move Members',
+      'Main: restoreTo Members',
+    ],
+  },
+  {
+    name: 'carried: a restore undone',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: bin Before', 'Main: restore Before', 'Main: undo step 2'],
+  },
+  {
+    name: 'carried: a draft written over one both sites have, its page binned with a branch and that undone (1075)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: change Newer', 'Main: bin Item', 'Main: undo step 2'],
+  },
+  {
+    name: 'carried: the bin of a page with a newer draft undone (1075)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['one workspace: bin Newer', 'one workspace: go live', 'Main: undo step 2'],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

@@ -1,10 +1,13 @@
 /** Story 1017: what is done with something in the recycle bin is kept whole, or refused saying why. */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { asMainWriter, NodeRepository, type NodeRow } from '@crombolo/data'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
+import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { changedInTheBin } from './support/out-of-the-bin.ts'
+import { undone } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -35,12 +38,6 @@ const newest = async () =>
   (await s.read<{ items: Array<{ id: string }> }>(`${CHANGES}?skip=0&take=1`)).items[0]
     ?.id as string
 const undo = (id: string) => s.send('POST', `${CHANGES}/${id}/revert`, {})
-const undone = async (id: string) => {
-  const answer = await undo(id)
-  const text = await answer.text()
-  expect(`${answer.status} ${text}`).toMatch(/^200/)
-  return (JSON.parse(text) as { revertId: string }).revertId
-}
 const titled = async (key: string) =>
   (await s.read<{ values: Array<{ value: unknown }> }>(`/element/${key}`)).values[0]?.value
 
@@ -52,7 +49,8 @@ const shelved = async () => {
   return { shelf, box, winter }
 }
 const binned = async (key: string, kind = 'element/folder') => {
-  await s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`)
+  if (kind === 'element/folder') await folderBinnedWithItems(s.h, key)
+  else await s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`)
   return newest()
 }
 
@@ -81,7 +79,7 @@ describe(`the recycle bin and its undos (${dialectUnderTest}, story 1017)`, () =
     let last = await binned(shelf)
     expect(await places()).toEqual(['bin', shelf, box])
     for (const stands of [false, true, false, true]) {
-      last = await undone(last)
+      last = (await undone(s.h, last)).revertId
       expect(await places()).toEqual([stands ? 'bin' : null, shelf, box])
       const live = (await s.standing())[winter]?.served
       expect(live ? live.name : null).toBe(stands ? null : 'Winter')

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { contentImport, importStager } from '@crombolo/cli'
 import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
+import { asAnEarlierRelease } from './support/earlier-release.ts'
 import { closeSites, importingSite } from './support/import-ways.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
 
@@ -50,10 +51,20 @@ describe(`an import and its undo leave what was changed since (story 1022, ${dia
       await s.move(key, place)
       const refused = await undo(s, runId)
       expect(refused.runId).toBeUndefined()
-      expect(refused.check.outstanding).toHaveLength(1)
+      // A move is a change of its own, which is undone first.
+      expect(refused.check.outstanding.map((f) => f.code)).toContain('later-run')
       expect(await s.names(type, place)).toEqual(['Item'])
-      // A page's move is a change of its own, which is undone first.
+    })
+
+    test(`one an earlier release moved since is asked about, and left where it is (${type})`, async () => {
+      // Those releases kept a page's move as a change of its own too.
       if (type === 'plain') return
+      const { s, key, runId } = await brought()
+      const place = await s.place(type, 'Elsewhere')
+      await asAnEarlierRelease(s.h, () => s.move(key, place))
+      const refused = await undo(s, runId)
+      expect(refused.runId).toBeUndefined()
+      expect(refused.check.outstanding).toHaveLength(1)
       expect(refused.check.outstanding[0]?.message).toContain('"Item" was moved since the import')
       expect((await undo(s, runId, { resolutions: { [key]: 'skip' } })).runId).toBeTruthy()
       expect(await s.names(type, place)).toEqual(['Item'])
@@ -68,7 +79,9 @@ describe(`an import and its undo leave what was changed since (story 1022, ${dia
       await s.remove(inside)
       await s.remove(holder)
       const { runId } = await s.take(file)
-      await s.move(holder, await s.place(type, 'Elsewhere'))
+      const place = await s.place(type, 'Elsewhere')
+      // Media moved by hand was in no change before 0.118.0.
+      await asAnEarlierRelease(s.h, () => s.move(holder, place))
       const refused = await undo(s, runId)
       expect(refused.runId).toBeUndefined()
       if (type === 'plain') return

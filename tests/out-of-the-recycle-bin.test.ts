@@ -14,9 +14,11 @@ import {
 } from '@crombolo/data'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest, RESTORED_AS_DRAFTS_REWIND } from './support/db.ts'
+import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { V1 } from './support/harness.ts'
 import { type MediaLanguageSite, mediaLanguageSite } from './support/media-languages.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
+import { undone } from './support/undone.ts'
 import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(60_000)
@@ -134,7 +136,7 @@ async function languages(kind: Kind) {
     await bin(key, workspace)
     return go(workspace, ['page-deleted'])
   }
-  const undo = (change: string) => call('POST', `${API}/changes/${change}/revert`, {})
+  const undo = (change: string) => undone(s.admin, change)
   return {
     ...s,
     at,
@@ -309,7 +311,7 @@ describe(`out of the recycle bin with what is above it (${dialectUnderTest}, sto
     const s = await languages('element')
     const folder = await s.folder('Box')
     const key = await s.make('Winter', folder)
-    await s.call('PUT', `${V1}/element/folder/${folder}/move-to-recycle-bin`, {})
+    await folderBinnedWithItems(s.admin, folder)
     // As the revert of an import takes one out.
     await new FolderRepository(s.db, ObjectTypes.ElementContainer, ObjectTypes.Element).restore(
       folder,

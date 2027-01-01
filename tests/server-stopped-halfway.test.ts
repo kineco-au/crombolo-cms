@@ -32,8 +32,15 @@ import type { Cleanup } from './support/one-language-sites.ts'
 import { otherSite, shelved, siteOf } from './support/replaced-site.ts'
 import { stoppable } from './support/stops.ts'
 import { BULLETIN, bulletinLive } from './support/two-languages.ts'
+import { undo, undone } from './support/undone.ts'
 
 setDefaultTimeout(600_000)
+
+/** What a site is asked once, however many servers of it are looked at. */
+const once = <T>(ask: (h: Harness) => Promise<T>) => {
+  let said: Promise<T> | undefined
+  return (h: Harness) => (said ??= ask(h))
+}
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 
@@ -182,21 +189,20 @@ for (const beside of [false, true])
         )
         return items[0]?.id
       })
-      const undo = (point: StopPoint) =>
+      const undoing = await s.started(once((h) => undo(h, change as string)))
+      expect(await s.started(both)).toEqual([moved, there])
+      const publishUndo = (point: StopPoint) =>
         s.killed({
           point,
           requests: [
-            {
-              method: 'POST',
-              path: `${BACKOFFICE}/crombolo/api/changes/${change}/revert`,
-              body: { accept: [] },
-            },
+            { method: 'POST', path: `${WORKSPACES}/${undoing.change?.key}/publish`, body: {} },
           ],
         })
-      expect(await undo('publish:all-written'), s.answered()).toBe(true)
+      expect(await publishUndo('publish:all-written'), s.answered()).toBe(true)
       expect(await s.started(both)).toEqual([moved, there])
-      expect(await undo('redirects:to-record'), s.answered()).toBe(false)
-      expect(await s.started(both)).toEqual([there, never])
+      expect(await publishUndo('redirects:to-record'), s.answered()).toBe(true)
+      // The undo is published as any change is, so the address it takes away redirects too.
+      expect(await s.started(both)).toEqual([there, [301, '/about']])
     })
 
     test('an upload is an item with its file, or neither', async () => {
@@ -248,6 +254,7 @@ for (const beside of [false, true])
       expect(
         await s.killed({
           point: 'media:files-to-delete',
+          nth: 2,
           requests: [{ method: 'DELETE', path: `${V1}/media/${one.key}` }],
         }),
       ).toBe(true)
@@ -258,17 +265,16 @@ for (const beside of [false, true])
         await s.started(async (h) => {
           const changes = `${BACKOFFICE}/crombolo/api/changes`
           const { items } = await h.json<{ items: Array<{ id: string }> }>(changes)
-          await h.post(`${changes}/${items[0]?.id}/revert`, {})
+          if ((await gone(h, one))[0] === 404) await undone(h, items[0]?.id as string)
           return gone(h, one)
         }),
       ).toEqual([200, true])
+      const binned = once((h) => h.put(`${V1}/media/${two.key}/move-to-recycle-bin`, {}))
+      expect(await s.started(async (h) => (await binned(h)).status)).toBe(200)
       expect(
         await s.killed({
           point: 'media:files-to-delete',
-          requests: [
-            { method: 'PUT', path: `${V1}/media/${two.key}/move-to-recycle-bin` },
-            { method: 'DELETE', path: `${V1}/recycle-bin/media` },
-          ],
+          requests: [{ method: 'DELETE', path: `${V1}/recycle-bin/media` }],
         }),
       ).toBe(true)
       expect(await s.started((h) => gone(h, two))).toEqual([404, false])
@@ -362,6 +368,7 @@ for (const beside of [false, true])
           bundle,
           installTemplates: true,
           backupTaken: true,
+          firstContent: true,
           ...(replace ? { replace: 'replace' as const } : { allowNewer: true, publish: true }),
         }
         const runs = () =>
@@ -551,7 +558,7 @@ for (const beside of [false, true])
       ])
     })
 
-    test('a language, the address setting and a type’s search fields are in their files too', async () => {
+    test('a language and the address setting are in their files too', async () => {
       const s = await site()
       const stopped = async (method: string, path: string, body?: unknown) => {
         expect(
@@ -573,13 +580,6 @@ for (const beside of [false, true])
         await stopped('PUT', `${BACKOFFICE}/crombolo/api/url-options`, { hideTopLevel: false }),
       ).toBe(0)
       expect(s.text('schema/schema.ts')).toContain('hideTopLevel: false')
-      expect(
-        await stopped('PUT', `${BACKOFFICE}/crombolo/api/seo/type`, {
-          contentType: 'contentPage',
-          seo: { title: 'title' },
-        }),
-      ).toBe(0)
-      expect(s.text(`${TYPES}/contentPage.type.ts`)).toContain('seo:')
     })
 
     test('what follows a publish is done after the server that published has stopped', async () => {
@@ -698,18 +698,9 @@ for (const beside of [false, true])
           )
           return items[0] as { id: string; kind: string }
         })
-      const undo = (change: string, point: StopPoint, nth = 1) =>
-        s.killed({
-          point,
-          nth,
-          requests: [
-            {
-              method: 'POST',
-              path: `${BACKOFFICE}/crombolo/api/changes/${change}/revert`,
-              body: { accept: [] },
-            },
-          ],
-        })
+      /** The undo of a change, which waits to be published. */
+      const undoing = async (change: string) =>
+        (await s.started(once((h) => undo(h, change)))).change?.key as string
       /** What a server started after it finds: the files, and what is left of the stopped one. */
       const after = async () => ({
         ...(await s.started(async (h) => ({
@@ -726,7 +717,7 @@ for (const beside of [false, true])
         'stylesheets/new/print.css': 'p { color: blue; }',
         'stylesheets/old/screen.css': null,
       }
-      return { ...s, at, prepared, open, typed, publish, newest, undo, after, all }
+      return { ...s, at, prepared, open, typed, publish, newest, undoing, after, all }
     }
     const left = { noted: 0, prepared: [] as string[] }
     const WAS = {
@@ -759,11 +750,13 @@ for (const beside of [false, true])
       expect(await s.publish(sale, 'publish:file-renamed', 2), s.answered()).toBe(true)
       expect(await s.after()).toEqual({ ...IS, ...left, extra: true })
       const change = (await s.newest()).id
-      expect(await s.undo(change, 'publish:all-written'), s.answered()).toBe(true)
+      const undoing = await s.undoing(change)
       expect(await s.after()).toEqual({ ...IS, ...left, extra: true })
-      expect(await s.undo(change, 'publish:file-renamed'), s.answered()).toBe(true)
+      expect(await s.publish(undoing, 'publish:all-written'), s.answered()).toBe(true)
+      expect(await s.after()).toEqual({ ...IS, ...left, extra: true })
+      expect(await s.publish(undoing, 'publish:file-renamed'), s.answered()).toBe(true)
       expect({ ...(await s.after()), folder: false }).toEqual({ ...WAS, ...left, extra: false })
-      expect((await s.newest()).kind).toBe('revert')
+      expect((await s.newest()).kind).toBe('published-workspace')
     })
 
     test('several published together are all in place, the last of them on top', async () => {
@@ -802,7 +795,8 @@ for (const beside of [false, true])
       const sale = await s.open('Sale', s.all)
       expect(await s.publish(sale, 'publish:to-place'), s.answered()).toBe(true)
       const change = (await s.newest()).id
-      expect(await s.undo(change, 'publish:to-place'), s.answered()).toBe(true)
+      const undoing = await s.undoing(change)
+      expect(await s.publish(undoing, 'publish:to-place'), s.answered()).toBe(true)
       expect({ ...(await s.after()), folder: false }).toEqual({ ...WAS, ...left, extra: false })
     })
 

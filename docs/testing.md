@@ -1492,6 +1492,10 @@ One seed in three of the sequences below has each of its workspaces requested, w
 
 **The days of the recycle bin.** One seed in five of the sequences has them pass, halfway and at the end (`withDays`, story `1152`): what is in the bin goes, nothing else changes, and the second site's own days pass after it took the change. `tests/operation-days.test.ts` has the same step, `Main: the days pass`, among chosen ones.
 
+**An undo that waits** (story `1119`). An undo in Main is two operations: asking for it, which leaves Main as it is, and publishing the change that makes. A step `undo` does both, one after the other, and holds Main to what it was in between.
+`tests/operation-undo.test.ts` does every operation between the two, and has two undos wait at once. One seed in three of the sequences below leaves its first undo to be published one or two steps later (`leavesUndoIn`, `withUndoLeft`,
+`tests/support/operation-undo.ts`), as the steps `Main: ask to undo step 2` and `Main: publish the undo of step 2`.
+
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
 step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Three seeds in four are on pages, media or the Library. The
 fourth is on a `mixed` site (`tests/support/operation-mixed.ts`): two languages, items that use one another, words, times and types,

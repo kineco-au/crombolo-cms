@@ -44,6 +44,8 @@ import {
   type SequenceSite,
   sequenceSite,
   type Tree,
+  waitingPublished,
+  waitingUndo,
 } from './operation-site.ts'
 import { type Untils, withUntil } from './operation-until.ts'
 import {
@@ -292,12 +294,15 @@ function undoneThere(
       if (moved && main.has(each) && !below(main, key).includes(each))
         next.set(each, { ...own, binned: false, live: after.get(each)?.live ?? null })
     }
-  // Back in Main's bin, it takes what the workspace moved into it (1084), as it did when Main binned it.
+  // Back in Main's bin, what the workspace moved into it stands where Main has it (1247).
   if (is && !is.binned && binned)
     for (const each of below(now, key)) {
       const moved = chain(now, each).some((i) => s.movedThere.has(i.key) && i.key !== key)
-      if (moved && main.has(each) && !below(main, key).includes(each))
-        next.set(each, { ...(now.get(each) as Item), binned: true, live: null })
+      const mains = main.get(each)
+      if (moved && mains && !below(main, key).includes(each)) {
+        const { parent, at, binned, live } = mains
+        next.set(each, { ...(now.get(each) as Item), parent, at, binned, live })
+      }
     }
   if (!is || is.binned !== binned || (was.live && !is.live))
     for (const each of below(main, key)) {
@@ -346,13 +351,42 @@ export interface Step {
     /** Whether anything was done since. */
     followed?: boolean
   }
+  /** An undo asked for earlier, whose change is published now; or `leave`, to ask and not publish. */
+  undo?: Waiting | 'leave'
+}
+
+/** An undo that waits to be published: its change, and what was said as it was asked for. */
+export interface Waiting {
+  change: string
+  answer: Response
+}
+
+/** What a step made, the place as it found and left it, and the change Main has of it. */
+interface Did {
+  made: string | undefined
+  before: State
+  after: State
+  change: string | undefined
+  /** The change an undo made, left to be published. */
+  waiting?: Waiting
+}
+
+/** What came of publishing the change an undo made, once Main is seen to be as it was until then. */
+async function undoGoesLive(run: Run, { change }: Waiting, main: State): Promise<Response> {
+  run.faults.push(
+    ...quiet(run.s.labels, 'Main, before the undo is published', main, await stateOf(run.s)),
+  )
+  const answer = await waitingPublished(run.s, change)
+  // Refused, it is left out of what comes after, as whoever asked for it would discard it.
+  if (!answer.ok) await (await run.s.send('DELETE', `${run.s.workspaces}/${change}`)).text()
+  return answer
 }
 
 /** Does one operation and holds it to every rule there is before anything is published. */
 export async function step(
   run: Run,
-  { operation, key, kind, inWorkspace, undoes, mayRefuse }: Step,
-) {
+  { operation, key, kind, inWorkspace, undoes, mayRefuse, undo }: Step,
+): Promise<Did> {
   const { s, faults } = run
   const { labels } = s
   const name = labels.get(key) ?? key
@@ -379,8 +413,25 @@ export async function step(
     ...(inWorkspace ? { workspace: workspace ?? 'to be opened', main } : {}),
     ...(undoes?.change ? { change: undoes.change } : {}),
   }
-  const { answer, made } = await doing.run(aim)
+  const earlier = typeof undo === 'object' ? undo : undefined
+  const first = earlier ? { answer: earlier.answer, made: undefined } : await doing.run(aim)
+  const { made } = first
+  let { answer } = first
+  let publishes = false
   const copy = answer.clone()
+  if (operation === 'undo' && !inWorkspace) {
+    const change = earlier?.change ?? (await waitingUndo(answer))
+    if (change) {
+      const waiting = { change, answer: copy.clone() }
+      if (!earlier) say('done, and waits')
+      if (undo === 'leave') {
+        faults.push(...quiet(labels, 'Main, before the undo is published', now, await stateOf(s)))
+        return { made: undefined, before: now, after: now, change: undefined, waiting }
+      }
+      answer = await undoGoesLive(run, waiting, now)
+      publishes = true
+    }
+  }
   if (inWorkspace && operation === 'import' && answer.ok) {
     run.workspace = ((await copy.clone().json()) as { workspace: string }).workspace
     workspace = run.workspace
@@ -396,7 +447,7 @@ export async function step(
   }
   faults.push(...quiet(labels, 'another workspace', others, OTHERS(s, await stateOf(s, s.other))))
   await closeChanges(s)
-  say(whole.done ? 'done' : `refused: ${whole.reason}`)
+  say(`${publishes ? 'published: ' : ''}${whole.done ? 'done' : `refused: ${whole.reason}`}`)
 
   // What is in the bin already is not binned by itself (1163).
   const removes = operation === 'delete' || (operation === 'bin' && !now.get(key)?.binned)
@@ -449,12 +500,15 @@ export async function step(
         ? ((await copy.json()) as UndoSaid)
         : { notBack: [], left: [], drafts: [] }
       const [back, is] = undoes ? [should, after] : toCome(should, after, main, s.movedThere)
-      faults.push(...asUndone(labels, back, is, said))
+      // What was changed since it was asked for is asked about at its publish, and the undo chosen.
+      if (!(earlier && undoes && movedOn(undoes, now)))
+        faults.push(...asUndone(labels, back, is, said))
     } else if (
       undoes
         ? !(
             movedOn(undoes, now) ||
             AN_IMPORT.test(whole.reason) ||
+            (NOTHING_LEFT.test(whole.reason) && differs(labels, should, now).length === 0) ||
             (undoes.followed && LATER.test(whole.reason))
           )
         : differs(labels, should, now).length > 0 && !mayRefuse?.test(whole.reason)
@@ -485,13 +539,22 @@ export async function step(
           ),
         ),
       )
-    else if (!either && !isRefused(meant) && whole.faults.length === 0)
+    else if (
+      !either &&
+      !isRefused(meant) &&
+      whole.faults.length === 0 &&
+      !(RESTORES.has(operation) && RESTORED_ALREADY.test(whole.reason))
+    )
       faults.push({ rule: 'refused', says: `${operation} was refused: ${whole.reason}` })
   }
   return finish()
 }
 
+/** Main has it so already: nothing would be in the change an undo makes. */
+const NOTHING_LEFT = /^Nothing it changed is left to undo/
 const AN_IMPORT = /crombolo site revert/
+/** An open workspace has taken it out of Main's bin, and keeps it (story 1151). */
+const RESTORED_ALREADY = /^".*" is restored by .* already/
 /** An undo may wait for a later change of the same things. */
 const LATER =
   /^Something changed later touches the same things|^A page it changed was edited since|touched the same content afterwards|(saved|moved) since the import/
@@ -647,11 +710,23 @@ export async function publish(run: Run, alone: boolean, second?: SequenceSite): 
   if (differs(s.labels, main, after).length === 0) return
   const undone = await reverted(s, change as string)
   const copy = undone.clone()
-  const back = await wholeOrRefused(undone, s.labels, after, () => stateOf(s))
-  run.steps.push(`undo the publish: ${back.done ? 'done' : `refused: ${back.reason}`}`)
+  const waits = await waitingUndo(undone)
+  if (waits) run.steps.push('undo the publish: done, and waits')
+  const back = await wholeOrRefused(
+    waits ? await undoGoesLive(run, { change: waits, answer: undone }, after) : undone,
+    s.labels,
+    after,
+    () => stateOf(s),
+  )
+  run.steps.push(
+    `${waits ? 'publish the undo' : 'undo the publish'}: ${back.done ? 'done' : `refused: ${back.reason}`}`,
+  )
   faults.push(...back.faults)
   if (!back.done) {
-    if (back.faults.length === 0)
+    const none =
+      NOTHING_LEFT.test(back.reason) &&
+      differs(s.labels, putBack(main, after, after), after).length === 0
+    if (back.faults.length === 0 && !none)
       faults.push({ rule: 'refused', says: `undoing the publish was refused: ${back.reason}` })
     return
   }

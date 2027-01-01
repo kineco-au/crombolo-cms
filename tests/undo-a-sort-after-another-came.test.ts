@@ -5,6 +5,7 @@ import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { expectUndamaged } from './support/undamaged.ts'
+import { undo } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -29,13 +30,12 @@ const newest = async () =>
 const closed = () =>
   s.db.exec('UPDATE content_transfer_run SET closed_at = started_at WHERE closed_at IS NULL')
 
+const undoAndPublish = async (change: string) => {
+  const undoing = await undo(s.h, change)
+  await s.publishing(undoing.change?.key as string, ['in-recycle-bin'])
+}
 const UNDONE: Record<string, (change: string) => Promise<void>> = {
-  'in Main': async (change) => void (await s.ok('POST', `${CHANGES}/${change}/revert`, {})),
-  'in a workspace': async (change) => {
-    const answer = await s.ok('POST', `${CHANGES}/${change}/revert`, { inWorkspace: true })
-    const { undoWorkspace } = (await answer.json()) as { undoWorkspace: { key: string } }
-    await s.publishing(undoWorkspace.key, ['in-recycle-bin'])
-  },
+  'and published': undoAndPublish,
   'by `crombolo site revert`': async (change) => {
     const { nodeId, backOfficePath } = s.h.server.config
     const done = await revertRun(s.db, change, { nodeId, backOfficePath, mayOpen: 'everyone' })
@@ -87,7 +87,7 @@ async function letters(kind: Kind, names: string, atTop = false) {
 describe(`undoing a change of order (${dialectUnderTest}, story 1133)`, () => {
   for (const kind of KINDS)
     for (const atTop of [false, true])
-      for (const [where, undo] of Object.entries(UNDONE))
+      for (const [where, undoes] of Object.entries(UNDONE))
         test(`${kind}${atTop ? ' at the top level' : ''}, ${where}: one put first since stays first, and each undo can be undone`, async () => {
           const { make, keyOf, sort, shown, published } = await letters(kind, 'ABC', atTop)
           const change = await published(async (workspace) => {
@@ -97,89 +97,84 @@ describe(`undoing a change of order (${dialectUnderTest}, story 1133)`, () => {
           expect(await shown()).toBe('CAB')
           await make('D')
           await sort('DCAB')
-          await undo(change)
+          await undoes(change)
           expect(await shown()).toBe('DABC')
-          await undo(await newest())
+          await undoes(await newest())
           expect(await shown()).toBe('DCAB')
-          await undo(await newest())
+          await undoes(await newest())
           expect(await shown()).toBe('DABC')
         })
 
-  for (const where of ['in Main', 'in a workspace'])
-    test(`pages put in order by hand, ${where}: one put between since stays between`, async () => {
-      const { make, sort, shown } = await letters('document', 'ABC')
-      await closed()
-      await sort('CAB')
-      const change = await newest()
-      await closed()
-      await make('D')
-      await sort('CDAB')
-      await UNDONE[where]?.(change)
-      expect(await shown()).toBe('ADBC')
-      await UNDONE[where]?.(await newest())
-      expect(await shown()).toBe('CDAB')
+  test(`pages put in order by hand: one put between since stays between`, async () => {
+    const { make, sort, shown } = await letters('document', 'ABC')
+    await closed()
+    await sort('CAB')
+    const change = await newest()
+    await closed()
+    await make('D')
+    await sort('CDAB')
+    await undoAndPublish(change)
+    expect(await shown()).toBe('ADBC')
+    await undoAndPublish(await newest())
+    expect(await shown()).toBe('CDAB')
+  })
+
+  for (const kind of KINDS)
+    test(`${kind}: after another undo put one back among them`, async () => {
+      const { keyOf, sort, shown, published } = await letters(kind, 'AFBC')
+      const binned = await published((workspace) =>
+        s.ok('PUT', `/${kind}/${keyOf('F')}/move-to-recycle-bin`, undefined, workspace),
+      )
+      const sorted = await published((workspace) => sort('CAB', workspace))
+      await undoAndPublish(binned)
+      expect(await shown()).toBe('CFAB')
+      await undoAndPublish(sorted)
+      expect(await shown()).toBe('AFBC')
     })
 
   for (const kind of KINDS)
-    for (const where of ['in Main', 'in a workspace'])
-      test(`${kind}, ${where}: after another undo put one back among them`, async () => {
-        const { keyOf, sort, shown, published } = await letters(kind, 'AFBC')
-        const binned = await published((workspace) =>
-          s.ok('PUT', `/${kind}/${keyOf('F')}/move-to-recycle-bin`, undefined, workspace),
+    for (const how of ['moved away', 'binned', 'made'])
+      test(`${kind}: the change ${how === 'made' ? 'made' : 'also had'} one ${how} there`, async () => {
+        const { make, keyOf, sort, shown, published } = await letters(
+          kind,
+          how === 'made' ? 'ABC' : 'AXBC',
         )
-        const sorted = await published((workspace) => sort('CAB', workspace))
-        await UNDONE[where]?.(binned)
-        expect(await shown()).toBe('CFAB')
-        await UNDONE[where]?.(sorted)
-        expect(await shown()).toBe('AFBC')
-      })
-
-  for (const kind of KINDS)
-    for (const where of ['in Main', 'in a workspace'])
-      for (const how of ['moved away', 'binned', 'made'])
-        test(`${kind}, ${where}: the change ${how === 'made' ? 'made' : 'also had'} one ${how} there`, async () => {
-          const { make, keyOf, sort, shown, published } = await letters(
-            kind,
-            how === 'made' ? 'ABC' : 'AXBC',
-          )
-          const elsewhere = await s.make(kind, 'Elsewhere')
-          const change = await published(async (workspace) => {
-            if (how === 'made') {
-              await make('X', workspace)
-              return sort('CXAB', workspace)
-            }
-            if (how === 'binned')
-              await s.ok('PUT', `/${kind}/${keyOf('X')}/move-to-recycle-bin`, undefined, workspace)
-            else
-              await s.ok(
-                'PUT',
-                `/${kind}/${keyOf('X')}/move`,
-                { target: { id: elsewhere } },
-                workspace,
-              )
-            return sort('CAB', workspace)
-          })
-          expect(await shown()).toBe(how === 'made' ? 'CXAB' : 'CAB')
-          await make('D')
-          await sort(how === 'made' ? 'DCXAB' : 'DCAB')
-          await UNDONE[where]?.(change)
-          const back = await shown()
-          expect(back.replaceAll('D', '')).toBe(how === 'made' ? 'ABC' : 'AXBC')
-          if (how === 'made') expect(back).toBe('DABC')
+        const elsewhere = await s.make(kind, 'Elsewhere')
+        const change = await published(async (workspace) => {
+          if (how === 'made') {
+            await make('X', workspace)
+            return sort('CXAB', workspace)
+          }
+          if (how === 'binned')
+            await s.ok('PUT', `/${kind}/${keyOf('X')}/move-to-recycle-bin`, undefined, workspace)
+          else
+            await s.ok(
+              'PUT',
+              `/${kind}/${keyOf('X')}/move`,
+              { target: { id: elsewhere } },
+              workspace,
+            )
+          return sort('CAB', workspace)
         })
+        expect(await shown()).toBe(how === 'made' ? 'CXAB' : 'CAB')
+        await make('D')
+        await sort(how === 'made' ? 'DCXAB' : 'DCAB')
+        await undoAndPublish(change)
+        const back = await shown()
+        expect(back.replaceAll('D', '')).toBe(how === 'made' ? 'ABC' : 'AXBC')
+        if (how === 'made') expect(back).toBe('DABC')
+      })
 })
 
 describe(`an order given in a workspace, published after one came in Main (${dialectUnderTest}, story 1133)`, () => {
   for (const kind of KINDS)
     for (const undone of [false, true])
-      test(`${kind}, ${undone ? 'by an undo there' : 'by hand'}: no two have one place`, async () => {
+      test(`${kind}, ${undone ? 'by an undo' : 'by hand'}: no two have one place`, async () => {
         const { make, sort, shown, published } = await letters(kind, 'ABC')
         let workspace: string
         if (undone) {
           const change = await published((sorter) => sort('BCA', sorter))
-          const answer = await s.ok('POST', `${CHANGES}/${change}/revert`, { inWorkspace: true })
-          workspace = ((await answer.json()) as { undoWorkspace: { key: string } }).undoWorkspace
-            .key
+          workspace = (await undo(s.h, change)).change?.key as string
         } else {
           workspace = await s.opened()
           await sort('CAB', workspace)

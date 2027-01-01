@@ -23,6 +23,18 @@ export async function leftByAnEarlierRelease<T>(
   }
 }
 
+/** The same, where what `make` calls asks `h` itself: all it asks meanwhile goes to that server. */
+export const asAnEarlierRelease = <T>(h: Harness, make: () => Promise<T>): Promise<T> =>
+  leftByAnEarlierRelease(h, async (earlier) => {
+    const own = { ...h }
+    Object.assign(h, earlier, { server: h.server })
+    try {
+      return await make()
+    } finally {
+      Object.assign(h, own)
+    }
+  })
+
 /** Moves a Library folder to the recycle bin with the items in it, which Main refuses now. */
 export const folderBinnedWithItems = (h: Harness, key: string): Promise<void> =>
   leftByAnEarlierRelease(h, async (earlier) => {
