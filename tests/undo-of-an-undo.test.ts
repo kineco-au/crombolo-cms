@@ -127,4 +127,73 @@ describe(`an undo undone (${dialectUnderTest}, story 1119)`, () => {
         () => deletedFromBin(act),
       )
     })
+
+  // Its undo and the undo of that changed nothing between them, so neither is in the way.
+  for (const kind of ['document', 'media', 'element'] as const) {
+    const all = async (key: string) => {
+      const node = await at(key)
+      if (!node || node.trashed) return 'not on the site'
+      return [node, await s.read(`/${kind}/${key}`).then(said)]
+    }
+    const said = (one: unknown) => {
+      const { values, variants } = one as {
+        values: unknown
+        variants: Array<{ name: string; state?: string }>
+      }
+      return [values, variants.map(({ name, state }) => [name, state])]
+    }
+    const acts: Record<string, () => Promise<[string, () => Promise<string>]>> = {
+      made: async () => {
+        const key = crypto.randomUUID()
+        const make = () =>
+          changed(async (here) => {
+            keys.set(key, await s.make(kind, s.fresh('Made'), null, here))
+          })
+        return [key, make]
+      },
+      changed: async () => {
+        const key = await s.make(kind, s.fresh('Was'), null)
+        return [key, () => changed((here) => s.change(kind, key, s.fresh('Is'), here))]
+      },
+      binned: async () => {
+        const key = await s.make(kind, s.fresh('Binned'), null)
+        const bin = `/${kind}/${key}/move-to-recycle-bin`
+        return [key, () => changed((here) => s.ok('PUT', bin, undefined, here))]
+      },
+      ...(kind === 'element'
+        ? {}
+        : {
+            moved: async () => {
+              const [key, into] = [
+                await s.make(kind, s.fresh('Moved'), null),
+                await s.make(kind, s.fresh('Into'), null),
+              ]
+              const move = `/${kind}/${key}/move`
+              return [
+                key,
+                () => changed((here) => s.ok('PUT', move, { target: { id: into } }, here)),
+              ]
+            },
+          }),
+    }
+    const keys = new Map<string, string>()
+    for (const [did, begin] of Object.entries(acts))
+      test(`a ${kind} ${did}: once its undo is undone, it can be undone again`, async () => {
+        const [named, act] = await begin()
+        const state = async () => {
+          const key = keys.get(named) ?? named
+          return (await at(key)) ? all(key) : 'not on the site'
+        }
+        const before = await state()
+        const first = await act()
+        const after = await state()
+        expect(after).not.toEqual(before)
+        const undo = await undone(s.h, first)
+        expect(await state()).toEqual(before)
+        await undone(s.h, undo.revertId)
+        expect(await state()).toEqual(after)
+        await undone(s.h, first)
+        expect(await state()).toEqual(before)
+      })
+  }
 })
