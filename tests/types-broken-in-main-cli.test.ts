@@ -67,9 +67,11 @@ async function site({ unfiled = true } = {}) {
 test('what is said of one', () => {
   const one = { alias: 'left', name: 'Left', file: fileOf('left') }
   expect(typeWithNoFileLine(one, 'fixes')).toBe(
-    `  type     "Left" has no file, and stays as it is: \`--fix\` writes ${one.file}`,
+    `  type     "Left" has no file. Run again with \`--fix\` to write ${one.file}`,
   )
-  expect(typeWithNoFileLine(one, 'left')).toContain("the site's files have changed since")
+  expect(typeWithNoFileLine(one, 'left')).toBe(
+    '  type     "Left" has no file, and `--fix` can\'t write it because the site\'s files have changed. Save the type and publish it, or delete it.',
+  )
   expect(typeWithNoFileLine(one, 'written')).toBe(
     `  type     "Left" had no file: wrote ${one.file}`,
   )
@@ -88,7 +90,7 @@ describe('a type with no file (story 1285)', () => {
   test('upgrade check names it, and --fix writes its file', async () => {
     const s = await site()
     await s.leftBehind()
-    expect(s.ok('upgrade', 'check')).toContain(`"left" has no file, and stays as it is: \`--fix\``)
+    expect(s.ok('upgrade', 'check')).toContain(`"left" has no file. Run again with \`--fix\``)
     expect(existsSync(s.at(fileOf('left')))).toBe(false)
     expect(s.ok('upgrade', 'check', '--fix', '--backup-taken')).toContain(
       `"left" had no file: wrote ${fileOf('left')}`,

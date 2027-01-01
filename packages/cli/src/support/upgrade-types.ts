@@ -16,9 +16,9 @@ export function typeWithNoFileLine(
   if (how === 'written') return `  type     "${name}" had no file: wrote ${file}`
   const then =
     how === 'fixes'
-      ? `\`--fix\` writes ${file}`
-      : "the site's files have changed since, so `--fix` writes none: save the type and publish it, or delete it"
-  return `  type     "${name}" has no file, and stays as it is: ${then}`
+      ? `. Run again with \`--fix\` to write ${file}`
+      : ", and `--fix` can't write it because the site's files have changed. Save the type and publish it, or delete it."
+  return `  type     "${name}" has no file${then}`
 }
 
 /** Writes the files that are to be written, and says each type. */

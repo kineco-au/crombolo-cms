@@ -334,7 +334,7 @@ function asItWas(tree: DefinitionTree, change: DefinitionChange): DefinitionChan
 
 /** What is said where a file that can't be read is written over. */
 export const writtenAfresh = (file: string): string =>
-  `${file} couldn’t be read, so this workspace has it written again from what you saved. Comments in the file are not kept.`
+  `${file} couldn’t be read, so it was written again from what you saved. Any comments in it are gone.`
 
 /** The definitions a workspace has, laid out as the site's are, for `use`. */
 async function workspaceTree<T>(

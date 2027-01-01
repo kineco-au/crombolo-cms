@@ -62,3 +62,8 @@ On `1119`'s code, SQLite: beside a route file broken in Main, a type and a sound
 - A component with a `?` in its path stops no publish but the one that writes it, and is not warned of (story `1166`). Left.
 
 **The pairs of `938`:** none is added. They pair operations of the back office and the command line on a sound site, and a file broken on disk in Main is neither. The tests named here hold it.
+
+**The words,** approved by the maintainer on 2027-01-01:
+
+- *<file> was broken before this was published: <problem>*
+- *<file> is broken, so no code can be published until it's fixed: <problem> Fix it in this workspace, then publish.* The last sentence is left out where the change has no workspace to work in, where the reader may not change the site's code, and where a publish goes live by itself.

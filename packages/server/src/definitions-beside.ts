@@ -116,7 +116,7 @@ export function besideBroken(
 export const leftOutWords = (left: readonly KeyedProblem[]): string[] => [
   ...new Set(
     left.map(
-      ({ file, message }) => `${file} is broken in Main, so its type stays as it was: ${message}`,
+      ({ file, message }) => `${file} is broken, so the site keeps the type as it was: ${message}`,
     ),
   ),
 ]
