@@ -163,7 +163,13 @@ const notes = () => (existsSync(noted()) ? readFileSync(noted(), 'utf8').split('
 const mainFile = (path: string) => join(site.folder, 'components', path)
 
 /** Makes a module as the back office's *New route* and *New middleware* do, in Main or a workspace. */
-async function make(folder: string, name: string, content: string, workspace?: string) {
+async function make(
+  folder: string,
+  name: string,
+  content: string,
+  workspace?: string,
+): Promise<void> {
+  if (!workspace) return site.inMain((own) => make(folder, name, content, own))
   const made = await site.call(
     'POST',
     `${API}/partial-view`,

@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SAMPLE_CHECKOUT } from '@crombolo/commerce-sample'
+import { LIVE_NOT_CHANGED } from '@crombolo/content'
 import { ERROR_KINDS, OUTCOMES } from '../../packages/cli/src/errors.ts'
 import { API } from './support/back-office.ts'
 import { dropSiteDatabases } from './support/database.ts'
@@ -74,6 +75,7 @@ export default async function Page({ model, member }: PageProps) {
         <form action={account.rename}><input name="name" /></form>
         <form action={account.subscribe}><button>Subscribe</button></form>
         <form action={account.reprice}><input name="price" /></form>
+        <form action={account.list}><input name="name" /></form>
         <form action={account.point}><input name="member" /></form>
       </body>
     </html>
@@ -216,6 +218,17 @@ export const reprice = interceptable(async (form: FormData, { site }: any) => {
   const { content } = site()
   const changed = await content.update(text(form, 'key'), { values: { price: text(form, 'price') } })
   return changed.isOk() ? ok({ key: text(form, 'key') }) : changed
+})
+
+export const list = interceptable(async (form: FormData, { site }: any) => {
+  const made = await site().content.create({
+    parent: text(form, 'parent'),
+    contentType: 'contentPage',
+    name: text(form, 'name'),
+    values: { title: text(form, 'name'), price: text(form, 'price') },
+  })
+  const live = made.isOk() ? await site().content.publish(made.value.key) : made
+  return live.isOk() ? ok({ name: text(form, 'name') }) : live
 })
 
 /** Not wrapped: a real page pointed at a member. */
@@ -963,8 +976,20 @@ describe('the rest of the site, off the live site (stories 738, 755, 757)', () =
     const card = await holder.submit('/account', 'notes.send', { to: first })
     expect(card).toContain(CARD)
     expect(card).toContain(`To ${first}, Welcome`)
-    await holder.act('/cottage', 'account.reprice', { key: pages.cottage, price: '60' })
-    expect(await holder.text('/cottage')).toContain('Price: 60.')
+    const shed = { parent: pages.home, name: 'Shed', price: '60' }
+    const listed = await holder.act('/cottage', 'account.list', shed)
+    expect(listed.intercepted?.length).toBeGreaterThan(0)
+    expect(await holder.text('/shed')).toContain('Price: 60.')
+    expect((await site.visitor().fetch('/shed')).status).toBe(404)
+    // One that is live is refused as on the live site (story 1119).
+    const fields = { key: pages.cottage, price: '60' }
+    const drawn = await holder.drawn('/cottage', 'account.reprice')
+    const refused = await holder.send('account.reprice', { ...drawn, ...fields })
+    expect([refused.status, await refused.json()]).toMatchObject([
+      400,
+      { message: LIVE_NOT_CHANGED },
+    ])
+    expect(await holder.text('/cottage')).toContain('Price: 100.')
     expect(await site.visitor().text('/cottage')).not.toContain('Exit preview')
 
     const page =
@@ -977,9 +1002,8 @@ describe('the rest of the site, off the live site (stories 738, 755, 757)', () =
       headers: { 'sec-fetch-site': 'same-origin' },
     })
     expect([left.status, left.headers.get('location')]).toEqual([303, '/cottage'])
-    const now = await holder.text('/cottage')
-    expect(now).toContain('Price: 100.')
-    expect(now).not.toContain('Exit preview')
+    expect(await holder.text('/cottage')).not.toContain('Exit preview')
+    expect((await holder.fetch('/shed')).status).toBe(404)
     expect(await holder.submit('/cottage', 'notes.send', { to: second })).not.toContain(CARD)
     expect(sent()).toContain(second)
     expect(sent()).not.toContain(first)
