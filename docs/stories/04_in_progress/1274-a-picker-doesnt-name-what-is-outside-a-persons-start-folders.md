@@ -13,7 +13,7 @@ The back office asks for the name of what a picker holds by its id. The lookups 
 
 **Since which release, by the code:** every one of these addresses answered so in 0.3.0, the first release there is a tag of: `item/document`, `item/media`, `item/element`, `item/element/folder`, the `ancestors` of the first three and of the three trees, `document/urls`, `media/urls` and `imaging/resize/urls`. A run on 0.117.1 answered so for pages and media, in Main and in a workspace.
 
-**A file with *Who can see it* set to the back office only:** its address was given to somebody who starts elsewhere, and the file wasn't. Opening it there was *not found* for them and for a visitor, and it opened for an administrator.
+**A file with *Who can see it* set to the back office only:** its address was given to somebody who starts elsewhere, and the file wasn't. Opening it there was *not found* for them and for a visitor, and it opened for an administrator. Now `media/urls` and `imaging/resize/urls` leave it out of what they answer to somebody whose start folders don't hold it, as they do a file that is gone, and `item/media` says *An item you may not open*. Whoever starts at the top, or at a folder it is in, is given its address as before, and so is everybody where a media picker ignores start folders; the file itself opens for whom it did.
 
 **Decided 2026-12-31**
 
@@ -31,6 +31,10 @@ The back office asks for the name of what a picker holds by its id. The lookups 
 - **The screens** ask these lookups for every name they show, so nothing changed in the back office: a picker, the question when a link is removed, a block's label, and the user and group screens.
 - **A `crombolo` command:** none reads these lookups, so none is changed, and there is no new one.
 - **The pairs and sequences of `938`** try what is done to items. Nothing here does anything to one.
+
+## A possible later story
+
+A picker that ignores start folders names every item of its kind, not only what that picker holds. To name only those, the lookup has to know which picker asks. The back-office client already sends the picker's data type (`dataTypeId`) with the tree, `media/urls` and `imaging/resize/urls`. It would have to send it with `item/document`, `item/media`, `item/element` and their `ancestors` and with `document/urls` too, from each screen that shows a picked item: the picker, the question when a link is removed and a block's label. The lookups would then go by that one data type's setting. The data type is what the request says it is, so whoever writes their own requests could still name that picker for any item of its kind: the lookup would also have to check that a page they may open holds the item in such a field. It isn't planned, and has no number yet.
 
 ## Acceptance criteria
 
