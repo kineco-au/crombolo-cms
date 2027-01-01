@@ -271,6 +271,7 @@ files kept as the committed record nobody has to open.
 | `1288` | A webhook given a type that isn't there says so on Postgres as on SQLite (0.120.0) | could | S | backlog | — |
 | `1270` | What a site sealed with another site's secret is sealed again under its own, in one go (0.119.0) | should | M | ready | 1267 |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
+| `1348` | Start only starts, and a database is made by its own command (0.119.0) | should | L | backlog | 1278 |
 
 ### Epic R — Architecture and reliability
 
