@@ -544,7 +544,7 @@ Story 893:
   its section, start folder and *Read* permission. For anyone else the item is marked `hidden` and carries none, and
   `GET /{key}/changes/diff` is refused. Administrators, and whoever decides its request, are given all of it.
 - **What stops it being published** (story 1272) names the item to every member. Which field is empty or wrong, and why, is of its values, so
-  only who may open the item there is told it. Anyone else reads `“Secret” isn’t ready to be published. Someone who may open it can see why.`
+  only who may open the item there is told it. Anyone else reads `“Secret” isn’t ready to be published. Ask someone who can open it to see why.`
   (`blockersTold`, `packages/content/src/blockers-told.ts`). So it is with who may see the page, where that names a page Main no longer has; and an item the
   workspace doesn't hold is *a page you may not open*.
   A reason that is kept, as of a publish that failed at its time, is read by more than one person and says no more than that to any of them. It is the one

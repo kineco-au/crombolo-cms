@@ -990,7 +990,7 @@ function itsOwnDoing(
 }
 
 const madeUnderBinned = (name: string, parent: string) =>
-  `"${name}" is made under ${parent}, which was moved to the recycle bin in Main: move it somewhere else in the workspace first.`
+  `"${name}" is under ${parent} now in the recycle bin. Move "${name}" somewhere else in this workspace, then publish.`
 
 /**
  * What Main changed under a workspace's pages since: a parent it sent to the recycle
@@ -1019,8 +1019,8 @@ async function sharedNoLongerFits(
           key: page.key,
           name,
           blocking: true,
-          says: madeUnderBinned(name, `"${parent.text ?? page.parentKey}"`),
-          tells: { keys: [parent.key], untold: madeUnderBinned(name, 'a page you may not open') },
+          says: madeUnderBinned(name, `"${parent.text ?? page.parentKey}", which is`),
+          tells: { keys: [parent.key], untold: madeUnderBinned(name, 'a page that is') },
         })
     }
     const asked = new Set<string>()

@@ -16,7 +16,7 @@ export interface TellingBlocker extends Tells {
 /** Of something of a page's own: a field's value, or who may see it. */
 export const ofPage = (key: string, name: string): Tells => ({
   keys: [key],
-  untold: `“${name}” isn’t ready to be published. Someone who may open it can see why.`,
+  untold: `“${name}” isn’t ready to be published. Ask someone who can open it to see why.`,
 })
 
 /** Says blockers in a refusal's words, and keeps those that tell more than a name. */
