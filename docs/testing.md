@@ -1457,8 +1457,15 @@ from the start rather than porting later:
 
 ## Operations one after another
 
-Every pair of operations on pages, media, the Library and types is tried in Main, in a workspace then published, and across the two (story `938`,
-`tests/operation-pairs-*.test.ts`), and held to the rules in `tests/support/operation-rules.ts`.
+Every pair of operations on pages, media, the Library and types is tried in four places (stories `938` and `1124`, `tests/operation-pairs-*.test.ts`), and held to the rules in `tests/support/operation-rules.ts`:
+
+- *in one workspace*, which is then published and undone;
+- *published, then published*: each in a workspace of its own, published before the next;
+- *in a workspace, then published by another*: the first in a workspace still open as another publishes the second;
+- *published by another, then in a workspace*.
+
+**What is published at once** is done as a person would do it (`publishedAtOnce`, `publishedForPage`, `inItsOwnWorkspace`). Most is a request in a workspace that is then published. Taking a page down, bringing it back, restoring, undoing and importing make and publish a change by their own requests.
+Two things are still done in Main itself, as no workspace takes them: what is deleted from the recycle bin for good, and the Library's folders. Nothing is left as a draft in Main, so nothing tries one; a site an earlier release left with drafts is tried in `tests/change-same-live.test.ts`.
 
 **A pair that waits for a story** is in `tests/support/operation-pairs-waiting.ts`, under the story's number with the fault it must show. One that no longer
 shows it fails, so the fix takes it off:
@@ -1490,13 +1497,13 @@ One seed in four of the sequences below publishes each of its workspaces as such
 **Requested first.** `tests/operation-asked.test.ts` does each two of requesting a publish, withdrawing it, sending it back, publishing and deleting, on a workspace that is open and on one that is requested (story `1138`).
 One seed in three of the sequences below has each of its workspaces requested, withdrawn, sent back and requested again before it goes live (`askedOf`), and is kept with `asked: true`.
 
-**The days of the recycle bin.** One seed in five of the sequences has them pass, halfway and at the end (`withDays`, story `1152`): what is in the bin goes, but for what an open workspace has edited (story `1329`), nothing else changes, and the second site's own days pass after it took the change. `tests/operation-days.test.ts` has the same step, `Main: the days pass`, among chosen ones.
+**The days of the recycle bin.** One seed in five of the sequences has them pass, halfway and at the end (`withDays`, story `1152`): what is in the bin goes, but for what an open workspace has edited (story `1329`), nothing else changes, and the second site's own days pass after it took the change. `tests/operation-days.test.ts` has the same step, `published: the days pass`, among chosen ones.
 
-**An undo that waits** (story `1119`). An undo in Main is two operations: asking for it, which leaves Main as it is, and publishing the change that makes. A step `undo` does both, one after the other, and holds Main to what it was in between.
+**An undo that waits** (story `1119`). An undo of what is published is two operations: asking for it, which leaves Main as it is, and publishing the change that makes. A step `undo` does both, one after the other, and holds Main to what it was in between.
 `tests/operation-undo.test.ts` does every operation between the two, and has two undos wait at once. One seed in three of the sequences below leaves its first undo to be published one or two steps later (`leavesUndoIn`, `withUndoLeft`,
-`tests/support/operation-undo.ts`), as the steps `Main: ask to undo step 2` and `Main: publish the undo of step 2`.
+`tests/support/operation-undo.ts`), as the steps `published: ask to undo step 2` and `published: publish the undo of step 2`.
 
-**Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
+**Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, some published at once (`published: bin Item`) and some in two workspaces (`one workspace: …`, `another: …`), and holds each
 step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Three seeds in four are on pages, media or the Library. The
 fourth is on a `mixed` site (`tests/support/operation-mixed.ts`): two languages, items that use one another, words, times and types,
 and an import with files that is undone, with a file saved in between (story `1082`),
@@ -1516,7 +1523,7 @@ FOUND seed 604, 3 of 5 steps:
   on both databases. Fix the fault; or, where that is for later, add it to `operation-pairs-waiting.ts` under its story, as a pair is.
 - **A second site takes each change** (story `1049`, `tests/support/second-site.ts`), by the requests a person's site makes: the change is fetched, staged, and published
   there. The two are then compared whole (`whole-site.ts`): items, places, order, languages, what is live, drafts, rules, times, types, words, files and the bin.
-  What Main records in no change, such as media moved by hand, is done by hand on both.
+  What is recorded in no change, such as a Library folder renamed, is done by hand on both.
   - It isn't a perfect copy. Its items, types and languages have other ids and are read in another order, and it has things of its own in its bin.
     On Postgres, one seed in three goes from Postgres to SQLite and one from SQLite to Postgres (`betweenOf`).
   - One seed in five sends its workspaces while they are open, before the first site publishes them (`aheadOf`).
