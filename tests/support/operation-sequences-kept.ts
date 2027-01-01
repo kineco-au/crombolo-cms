@@ -1986,6 +1986,17 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'put in order beside one made there, one binned in Main, and the order undone (1159)',
+    trees: ['pages'],
+    once: true,
+    steps: [
+      'one workspace: import Item',
+      'published: bin Never',
+      'one workspace: sort Below',
+      'one workspace: undo Below',
+    ],
+  },
+  {
     name: 'put in order and binned, and another undone (1313)',
     trees: ['pages'],
     once: true,
