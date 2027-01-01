@@ -49,14 +49,14 @@ async function sentAs(
     state?: string
     detail?: string
     title?: string
-    workflows?: Array<{ name: string; state: string }>
+    workflows?: Array<{ workflow: { name: string }; state: string }>
   }
   const waiting = (alias: string) => new ApprovalRepository(s.db).waitingPartsUnder(alias)
   return { s, page, workspace, status: sent.status, said, waiting }
 }
 
-const asked = (said: { workflows?: Array<{ name: string; state: string }> }) =>
-  said.workflows?.map((w) => `${w.name} ${w.state}`).sort()
+const asked = (said: { workflows?: Array<{ workflow: { name: string }; state: string }> }) =>
+  said.workflows?.map((w) => `${w.workflow.name} ${w.state}`).sort()
 
 describe(`a workspace sent as the workflows change (${dialectUnderTest})`, () => {
   test('the one that covers it is removed: nothing waits, and it can be published', async () => {
