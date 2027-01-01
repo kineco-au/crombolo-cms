@@ -401,6 +401,7 @@ it.
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | in progress | 1114, 1120, 1121, 1122, 1126, 1149, 1151, 1222 |
 | `1273` | A Library folder is deleted in one step where nothing in it is in use (0.118.0) | must | M | in progress | 1119 |
 | `1302` | An undo made in a workspace leaves the bin, what the change made and the order as they were (0.118.0) | must | M | in progress | 1119 |
+| `1327` | What a publish warns of is shown in the back office (0.119.0) | should | S | backlog | 1302 |
 | `1293` | An import brings the folders that hold nothing (0.118.0) | must | M | in progress | 1119 |
 | `1291` | A deletion for good is not offered to another site (0.120.0) | could | S | ready | — |
 | `1308` | The site's own search settings are changed in Main (0.119.0) | should | S | ready | 1119 |
