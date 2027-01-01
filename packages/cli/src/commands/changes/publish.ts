@@ -30,7 +30,16 @@ export default class ChangesPublish extends BaseCommand {
     confirmationBypassArg: '--yes',
     outputFields: [changeField, ...publishFields],
     outcomes: ['conflicts_found', 'lossy_unaccepted'],
-    errors: ['usage', 'auth', 'not_found', 'refused', 'conflict', 'confirmation_required'],
+    errors: [
+      'usage',
+      'auth',
+      'not_found',
+      'refused',
+      'conflict',
+      'confirmation_required',
+      'timeout',
+      'unavailable',
+    ],
   } as const
 
   async run() {

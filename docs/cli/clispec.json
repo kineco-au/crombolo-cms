@@ -3719,6 +3719,12 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         },
         {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for a hosted site; it carries on after that"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, changing nothing"
@@ -3766,7 +3772,9 @@
         "not_found",
         "refused",
         "conflict",
-        "confirmation_required"
+        "confirmation_required",
+        "timeout",
+        "unavailable"
       ],
       "outcomes": [
         "conflicts_found",
@@ -4352,6 +4360,12 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         },
         {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for a hosted site; it carries on after that"
+        },
+        {
           "name": "--into",
           "type": "string",
           "required": true,
@@ -4390,7 +4404,8 @@
         "auth",
         "not_found",
         "refused",
-        "unavailable"
+        "unavailable",
+        "timeout"
       ],
       "outcomes": [
         "conflicts_found"
@@ -14734,6 +14749,7 @@
                   "queued",
                   "running",
                   "succeeded",
+                  "refused",
                   "failed"
                 ]
               },
@@ -14788,6 +14804,18 @@
                 "name": "finishedAt",
                 "type": "string",
                 "nullable": true
+              },
+              {
+                "name": "change",
+                "type": "string",
+                "nullable": true,
+                "description": "of a change published or undone on a hosted site, that change's id"
+              },
+              {
+                "name": "workspace",
+                "type": "string",
+                "nullable": true,
+                "description": "of a change made there, the workspace it is in"
               }
             ]
           }
@@ -14895,6 +14923,7 @@
             "queued",
             "running",
             "succeeded",
+            "refused",
             "failed"
           ]
         },
@@ -14949,6 +14978,18 @@
           "name": "finishedAt",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "change",
+          "type": "string",
+          "nullable": true,
+          "description": "of a change published or undone on a hosted site, that change's id"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "of a change made there, the workspace it is in"
         }
       ],
       "args": [
@@ -15004,6 +15045,7 @@
             "queued",
             "running",
             "succeeded",
+            "refused",
             "failed"
           ]
         },
@@ -15058,6 +15100,18 @@
           "name": "finishedAt",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "change",
+          "type": "string",
+          "nullable": true,
+          "description": "of a change published or undone on a hosted site, that change's id"
+        },
+        {
+          "name": "workspace",
+          "type": "string",
+          "nullable": true,
+          "description": "of a change made there, the workspace it is in"
         }
       ],
       "args": [
@@ -20732,6 +20786,12 @@
           "description": "the hosted site’s environment, named whenever --profile is"
         },
         {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for a hosted site; it carries on after that"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, changing nothing"
@@ -20764,7 +20824,9 @@
         "not_found",
         "refused",
         "conflict",
-        "confirmation_required"
+        "confirmation_required",
+        "timeout",
+        "unavailable"
       ],
       "outcomes": [
         "conflicts_found",
@@ -21736,6 +21798,12 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         },
         {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for a hosted site; it carries on after that"
+        },
+        {
           "name": "--yes",
           "type": "boolean",
           "description": "make the undo, rather than only saying what would change"
@@ -21747,7 +21815,9 @@
         "auth",
         "not_found",
         "conflict",
-        "confirmation_required"
+        "confirmation_required",
+        "timeout",
+        "unavailable"
       ]
     },
     {
@@ -23665,6 +23735,22 @@
         {
           "name": "counts",
           "type": "object"
+        },
+        {
+          "name": "findings",
+          "type": "array",
+          "description": "what its check found, each with its kind, code and message",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "problems",
+          "type": "array",
+          "description": "why the site can’t be taken as it is",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "confirmation_bypass_arg": "--yes",
@@ -38277,6 +38363,12 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         },
         {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for a hosted site; it carries on after that"
+        },
+        {
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what it would do, changing nothing"
@@ -38324,7 +38416,9 @@
         "not_found",
         "refused",
         "conflict",
-        "confirmation_required"
+        "confirmation_required",
+        "timeout",
+        "unavailable"
       ],
       "outcomes": [
         "conflicts_found",

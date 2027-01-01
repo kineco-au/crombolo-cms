@@ -10,6 +10,7 @@ import {
   mediaFiles,
   normaliseUuid,
   ObjectTypes,
+  reached,
   SITE_SETTINGS_FILE,
   SystemNodes,
   sameButVersion,
@@ -50,6 +51,7 @@ import {
   leavingDown,
   limitsBack,
   MediaAccessRepository,
+  type Named,
   NodeRepository,
   type NodeRow,
   type NodeSchemaState,
@@ -100,6 +102,7 @@ import {
   whatComesBack,
 } from './change-undo-below.ts'
 import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
+import { openToFill } from './filling-workspaces.ts'
 import {
   folderStands,
   foldersBackInBin,
@@ -109,6 +112,7 @@ import {
   type UndoFolder,
 } from './library-folder-change.ts'
 import { versionAlone } from './mains-version.ts'
+import { namesBack } from './names-back.ts'
 import { problemsTold } from './openable.ts'
 import { unfiledAt, unfiledNotBack } from './unfiled-types.ts'
 import { languagesPutBack } from './workspace-language-removal.ts'
@@ -159,6 +163,8 @@ interface UndoPage {
   wasInBin: boolean
   /** What it was in there, in the bin still (story 1023). */
   binnedIn?: string
+  /** The names it goes back there with, where the restore gave it others (story 1312). */
+  names?: Named[]
   /** The change left its text and what is served as they were (story 1023). */
   asItWas?: true
   /** Made by the change, and left as a draft for someone who may not delete it (story 840). */
@@ -496,6 +502,29 @@ async function sayLimits(db: Db, change: string, pages: UndoPage[], left: Left[]
   }
 }
 
+/** Marks the pages that go back to the bin under the name they had there, and says so. */
+async function markNames(
+  documents: DocumentRepository,
+  pages: readonly UndoPage[],
+  left: Left[],
+): Promise<void> {
+  for (const page of pages) {
+    const { key, kind, node, doc, row, wasInBin } = page
+    if (!wasInBin || kind !== 'document' || row.action !== 'update' || !doc || node?.trashed)
+      continue
+    if (row.beforeEventId === null || row.beforeEventId === row.eventId) continue
+    const before = await documents.atVersion(String(row.beforeEventId))
+    const names = before && namesBack(before.document.variants, doc.variants)
+    if (!names) continue
+    page.names = names
+    left.push({
+      key,
+      name: nameOfDocument({ key, variants: before.document.variants }),
+      why: 'nameBack',
+    })
+  }
+}
+
 /** Reads a recorded change as what undoing it does, for the person who would. */
 export async function readUndo(
   db: Db,
@@ -711,6 +740,7 @@ export async function readUndo(
       !stays && (!made || !drafts.some((path) => path.split(',').includes(String(node?.id)))),
   )
   await sayLimits(db, change.id, pages, left)
+  await markNames(documents, pages, left)
   for (const page of pages) {
     const { key, kind, name, node, row, backTo, wasInBin } = page
     if (!node?.trashed || row.action !== 'update' || backTo || wasInBin || page.asItWas) continue
@@ -1127,6 +1157,7 @@ export const besideRevert = ({ pages }: ChangeUndo): NonNullable<RevertOptions['
     ),
   ),
   files: true,
+  toBin: new Set(pages.flatMap(({ key, wasInBin }) => (wasInBin ? [key] : []))),
 })
 
 /** What was changed again since, or stands where something goes back to. */
@@ -1739,7 +1770,9 @@ export async function undoInWorkspace(
   const store = new WorkspaceFileRepository(db)
   const opened =
     into ??
-    (await workspaces.open({ name: undoName(undo.change).slice(0, 255), ownerKey: principal.id }))
+    (await openToFill(db, (on) =>
+      on.open({ name: undoName(undo.change).slice(0, 255), ownerKey: principal.id }),
+    ))
   const losing = await losingDrafts(db, undo)
   const notBack = losing.map(({ name }) => ({ name, what: 'draft' as const }))
   try {
@@ -1760,6 +1793,7 @@ export async function undoInWorkspace(
     for (const page of takenAway(going, undo.places)) {
       if (!page.node || (page.node.trashed && !page.forGood)) continue
       const repo = own.ofKind(page.kind)
+      if (page.names) await repo.rename(page.key, page.names, { publishName: false })
       if (page.kind === 'blueprint' || page.forGood)
         await repo.delete(page.key, { accessChecked: true })
       else await repo.moveToRecycleBin(page.key, { accessChecked: true })
@@ -1784,6 +1818,7 @@ export async function undoInWorkspace(
       await pageBack(own.ofKind(page.kind), page)
       if (page.back?.access) await own.setWorkspaceAccess(page.key, page.back.access)
       if (page.back?.media) await putMediaLimits(media, page.key, page.back.media)
+      await reached('staging:part-written')
     }
     for (const page of undo.pages) {
       if (!page.staysDraft) continue

@@ -1527,6 +1527,7 @@ FOUND seed 604, 3 of 5 steps:
   - `-e CROMBOLO_SEQUENCES_ALONE=true` goes without the second site, to tell a fault of one site from one of the two. `-e CROMBOLO_SEQUENCES_TREE=mixed` tries one kind.
 - **What the rules remember of an undo and a refused publish** (story `1051`): undoing a step on an item leaves what is below it as its own steps left it, and a
   conflict answered at a publish that was then refused isn't expected again while Main has what was chosen over (`1248`).
+- **A move into the page it is already in** is no move, in Main as in a workspace (story `627`): the item keeps its place in the order.
 - **What is below an item in the bin** (story `1065`): one that a workspace moves again after Main has binned it takes what is below it out with it, and a copy
   made from the bin is for those its page was for where it was.
 - **A fault that waits** ends a sequence and isn't reported, so a night isn't spent on what is already known. `after` in the list says after which steps it is
@@ -1568,6 +1569,15 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
 - `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, alone and with another server running (`tests/support/server-beside.ts`),
   `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.
+
+- `tests/staging-stopped.test.ts` does it to a staging into a new workspace and an undo made in one, at `staging:part-written`, and `tests/change-jobs-stopped.test.ts`
+  to a publish, an undo and a staging that are waited for as jobs (story 1257).
+- A look at a job is answered during a publish on SQLite only where the database is a file (`docs/data-model.md`,
+  "Looking on"). In memory, as most tests are, it waits until the publish has ended: a test of what is said meanwhile
+  gives its site a `sqliteFile`, as `change-jobs-look` does.
+
+**With every change as a job.** `CROMBOLO_CHANGES_AS_JOBS=1` has the tests' client ask for each publish, undo and staging as a job and wait for it
+(`tests/support/as-jobs.ts`), so any test, and `test:stops`, can be run that way.
 
 **To add a stop:** name the point in `StopPoint` where a stop would leave one place written and another not, call `reached` there, and kill a server at it in the first of
 those files. What the site is afterwards is the work done, or not begun.

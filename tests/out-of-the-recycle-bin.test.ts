@@ -268,6 +268,7 @@ for (const kind of ['document', 'element'] as const)
         'AddUnfinishedWork',
         'AddServerPlace',
         'AddPublicBlobs',
+        'AddChangeJobs',
         'AddKeptPlaces',
       ])
       expect(await s.states(restored)).toEqual(DRAFT)

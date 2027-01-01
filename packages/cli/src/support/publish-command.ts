@@ -2,6 +2,7 @@
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { acceptFlag } from './accept.ts'
+import { jobTimeoutFlag } from './change-jobs.ts'
 import { type LosingPages, losingLines, withPages } from './losses.ts'
 import { timesRequested } from './publish-requests.ts'
 import type { Io } from './site.ts'
@@ -38,6 +39,7 @@ import {
 export const publishFlags = {
   accept: acceptFlag,
   ...siteFlags,
+  ...jobTimeoutFlag,
   'dry-run': Flags.boolean({ summary: 'say what it would do, changing nothing' }),
   yes: Flags.boolean({ summary: 'publish, rather than only saying what would' }),
   at: Flags.string({

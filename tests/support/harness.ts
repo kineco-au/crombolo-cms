@@ -25,6 +25,7 @@ import {
 import { writeMainDirectly } from '../../packages/server/src/main-written.ts'
 import { isAboutMain, mainWritten } from './about-main.ts'
 import { watchChange, watchServer } from './answers.ts'
+import { answeredBy } from './as-jobs.ts'
 import { migratedSqlite, resetPostgresSchema } from './db.ts'
 import { publishedAlone, undoPublished } from './in-main.ts'
 import { writeToMain } from './main-writes.ts'
@@ -308,7 +309,8 @@ function clientOf(server: ServerHandle, jar: Jar): Harness {
   const send = async (path: string, init: RequestInit = {}): Promise<Response> => {
     const headers = new Headers(init.headers)
     if (jar.header) headers.set('cookie', jar.header)
-    const response = await server.fetch(
+    const response = await answeredBy(
+      server,
       new Request(`${ORIGIN}${path}`, { ...init, headers, redirect: 'manual' }),
     )
     jar.absorb(response)
