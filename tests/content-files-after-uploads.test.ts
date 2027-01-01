@@ -135,12 +135,64 @@ describe(`content files after an upload (story 1108, ${dialectUnderTest})`, () =
     expect((await other.apply()).check.counts).toMatchObject({ create: 0, update: 0 })
   })
 
-  test('a file that isn’t the one here is refused, naming it, whatever its size', async () => {
+  const notes = (text: string) => new TextEncoder().encode(text)
+  const fileIn = async (s: ContentFilesSite, name: string) => {
+    const [, , values] = (await media(s, true)).find(([of]) => of === name) as unknown as [
+      string,
+      string,
+      unknown[][],
+    ]
+    return values.find(([alias]) => alias === 'umbracoFile')
+  }
+
+  test('a file that isn’t the one here is named, whatever its size, and the one here is kept', async () => {
     const s = await contentFilesSite()
-    const notes = (text: string) => new TextEncoder().encode(text)
     await uploaded(s, 'File', 'notes.txt', notes('Some notes'))
     await uploaded(s, 'File', 'other.txt', notes('Others'))
     await s.writeOut()
+    const [was, other, files] = [
+      await fileIn(s, 'notes.txt'),
+      await fileIn(s, 'other.txt'),
+      stored(s),
+    ]
+    s.write('media/notes.txt', 'Same notes')
+    const { check } = await s.applying()
+    expect(check.findings.filter((f) => f.code === 'replaced-here').map((f) => f.message)).toEqual([
+      expect.stringMatching(/"notes\.txt".*umbracoFile/),
+    ])
+
+    // Put beside the one here, which a revert goes back to.
+    const now = await fileIn(s, 'notes.txt')
+    expect(now?.[1]).toBe(Bun.hash(notes('Same notes')).toString(16))
+    expect(now?.[3]).not.toBe(was?.[3])
+    expect(stored(s)).toEqual(expect.arrayContaining(files))
+    const here = await new MediaFileStore(await mediaStoreFor(s.h.server.config)).open(
+      was?.[3] as string,
+    )
+    expect(new TextDecoder().decode(await here?.bytes())).toBe('Some notes')
+    expect(await fileIn(s, 'other.txt')).toEqual(other)
+  })
+
+  test('one changed here and in the files since it was applied is refused, naming it', async () => {
+    const s = await contentFilesSite()
+    const key = await uploaded(s, 'File', 'notes.txt', notes('Some notes'))
+    await uploaded(s, 'File', 'other.txt', notes('Others'))
+    await s.writeOut()
+    await s.apply()
+    const id = crypto.randomUUID()
+    const form = new FormData()
+    form.set('Id', id)
+    form.set('File', new File([notes('Here notes') as BlobPart], 'notes.txt'))
+    expect((await s.h.call(`${V1}/temporary-file`, { method: 'POST', body: form })).status).toBe(
+      201,
+    )
+    const put = await s.h.put(`${V1}/media/${key}`, {
+      values: [
+        { alias: 'umbracoFile', culture: null, segment: null, value: { temporaryFileId: id } },
+      ],
+      variants: [{ culture: null, segment: null, name: 'notes.txt' }],
+    })
+    expect(put.status, await put.clone().text()).toBe(200)
     const was = [await media(s, true), stored(s)]
     s.write('media/notes.txt', 'Same notes')
     const refused = await s.applying()
