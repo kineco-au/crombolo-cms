@@ -3,7 +3,7 @@
  * pages, by stage and in the order it runs, with the way a request goes; or the module, or the
  * new one, the address names (`middleware-module.js`).
  */
-import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
+import { css, html, live, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { editButton } from './main-own-screens.js'
 import { middlewareFiles, moveMiddleware, turnMiddleware } from './middleware-client.js'
 import {
@@ -18,6 +18,7 @@ import {
 import './middleware-module.js'
 import { url } from './module-editor.js'
 import { CromboloModuleOverviewElement } from './module-overview.js'
+import { SwitchPresses } from './switch-presses.js'
 
 const FIXED = html`<uui-icon class="fixed" role="img" aria-label="Fixed" name="icon-lock"></uui-icon>`
 
@@ -47,10 +48,23 @@ export default class CromboloMiddlewareOverviewElement extends CromboloModuleOve
 
   /** One change at a time; nothing is drawn as disabled meanwhile, which would lose the keyboard's place. */
   #busy = false
+  #sent = Promise.resolve()
+
+  #presses = new SwitchPresses(
+    async (name, on) => {
+      await this.#sent.catch(() => {})
+      await this.#send(() => turnMiddleware(name, on))
+    },
+    () => this.requestUpdate(),
+  )
 
   /** A change to one; what is shown is what the site says after it, made or not. */
-  async #send(change) {
-    if (this.#busy) return
+  #send(change) {
+    if (!this.#busy) this.#sent = this.#make(change)
+    return this.#sent
+  }
+
+  async #make(change) {
     this.#busy = true
     this._problem = undefined
     try {
@@ -61,13 +75,6 @@ export default class CromboloMiddlewareOverviewElement extends CromboloModuleOve
     } finally {
       this.#busy = false
     }
-  }
-
-  async #turn(event, one) {
-    const toggle = event.target
-    await this.#send(() => turnMiddleware(one.name, toggle.checked))
-    // Refused, the list is as it was, so nothing else draws the switch back.
-    toggle.checked = this._list.middleware.find(({ name }) => name === one.name)?.on ?? one.on
   }
 
   #move(one, direction) {
@@ -106,9 +113,9 @@ export default class CromboloMiddlewareOverviewElement extends CromboloModuleOve
             ? html`${saysNotRun(one) ? html`<uui-tag color="warning">Not run</uui-tag>` : nothing}
                 <uui-toggle
                   aria-label=${one.name}
-                  .checked=${one.on}
+                  .checked=${live(this.#presses.shown(one.name, one.on))}
                   ?disabled=${!this._list.switchable && !one.offInMain}
-                  @change=${(event) => this.#turn(event, one)}
+                  @change=${(event) => this.#presses.press(one.name, event.target.checked)}
                 ></uui-toggle>
                 ${this._list.editable && !this._main?.readOnly ? [this.#move(one, 'up'), this.#move(one, 'down')] : nothing}`
             : FIXED

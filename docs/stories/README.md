@@ -171,7 +171,6 @@ requests, only server-side and build-time front ends can call it.
 | `1034` | Every route is tried as every kind of person (0.118.0) | must | L | backlog | 1091 |
 | `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
 | `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.118.0) | must | M | backlog | — |
-| `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | ready | — |
 
 ### Epic J — Forms
 
