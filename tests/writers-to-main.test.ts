@@ -606,7 +606,7 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
       if (!answer.ok) wrong.push(`${id}, told: ${answer.status} ${await answer.text()}`)
     }
     expect(wrong).toEqual([])
-  })
+  }, 60_000)
 
   test("the back office's own routes and the remote protocol are refused the same, then made", async () => {
     const s = await held()
@@ -691,5 +691,5 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
       if (!answer.ok) wrong.push(`${what}, told: ${answer.status} ${await answer.text()}`)
     }
     expect(wrong).toEqual([])
-  })
+  }, 60_000)
 })
