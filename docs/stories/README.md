@@ -174,7 +174,6 @@ requests, only server-side and build-time front ends can call it.
 | `1091` | Every route says what it asks of the person (0.119.0) | must | L | backlog | 1119, 1120, 1123 |
 | `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.119.0) | must | M | backlog | — |
 | `1305` | A setting an extension can't start with is not published without a word (0.120.0) | should | M | ready | — |
-| `1314` | No file is read or written in the store while a transaction is open (0.118.0) | must | L | in progress | — |
 | `1315` | Housekeeping of media files holds no transaction while it deletes (0.119.0) | should | S | ready | — |
 | `1316` | Applying or importing a package of pages says what it will do to the pages (0.119.0) | should | S | ready | — |
 | `1318` | A staging that a stopped server cut short is said before its workspace is published (0.119.0) | should | S | ready | 1257, 1314 |
