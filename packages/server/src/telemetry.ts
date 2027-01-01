@@ -11,6 +11,7 @@
  * `tests/telemetry.test.ts` holds every attribute to its allow-list.
  */
 
+import { inJob } from '@crombolo/data'
 import { type Db, queryFor } from '@crombolo/data/store'
 import type { Sink } from '@logtape/logtape'
 import {
@@ -398,7 +399,9 @@ export function tracedJob<A extends unknown[], R>(
     const started = performance.now()
     let outcome = 'succeeded'
     try {
-      return await inSpan(`job ${name}`, { 'crombolo.job.name': name }, () => fn(...args))
+      return await inJob(`The job ${name}`, () =>
+        inSpan(`job ${name}`, { 'crombolo.job.name': name }, () => fn(...args)),
+      )
     } catch (error) {
       outcome = 'failed'
       throw error

@@ -6,8 +6,9 @@
  * docs/content-transfer.md, "Cut short".
  */
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
+  classifyContention,
   currentSchemaState,
   type Db,
   deleteKeyValue,
@@ -22,6 +23,7 @@ import { type CodeFile, type CodeInstall, installCode } from './bundle-code-inst
 import { restoreMedia } from './bundle-media-files.ts'
 import { announceFiles, promoteStaged, RUN_BACKUP_DIR, swapStaged } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
+import { failedAfter, whoFinishes } from './cut-short-words.ts'
 import { syncDomainsFile } from './domains.ts'
 import { logger } from './logging.ts'
 import { mediaStoreFor } from './media-files.ts'
@@ -33,7 +35,7 @@ import { openSecret, sealSecret } from './secrets.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
 import { cancelExpected, markRunPending, reconcileSiteFiles } from './site-files.ts'
-import { stillAtWork, type WorkMark, workMark } from './work-mark.ts'
+import { isThisProcess, stillAtWork, type WorkMark, workMark } from './work-mark.ts'
 
 const log = logger('transfer')
 
@@ -89,6 +91,12 @@ export function planImport(
   }
   writePlan(dir, { ...plan, by: workMark(), siteData: siteData !== undefined })
 }
+
+export const importCutShort = (run: string, here = true): string =>
+  `The import ${run} was cut short: its content is in, and not all of its files. ${whoFinishes(here, run)}`
+
+const importLeft = (run: string, folder: string): string =>
+  `The import ${run} was cut short: its content is in, and not all of its files. Keep the folder .crombolo/transfer/${folder}: a server started with it finishes the import.`
 
 export interface ImportToFinish {
   run: string
@@ -191,7 +199,8 @@ export async function finishImport(
 export function leaveImport(config: CromboloConfig, toFinish: ImportToFinish): void {
   const dir = folderOf(config, toFinish)
   const plan = dir && readPlan(dir)
-  if (!dir || !plan) return
+  // Another took it up where this one's lock was lost.
+  if (!dir || !plan || (plan.by && !isThisProcess(plan.by))) return
   const { by: _, ...rest } = plan
   writePlan(dir, rest)
 }
@@ -210,6 +219,64 @@ async function takeBack(
   }
   await restoreMedia(store, dir)
   rmSync(dir, { recursive: true, force: true })
+}
+
+/** Puts an import's files in under a lock taken anew, unless another has, or is at it. */
+const takeUp = (db: Db, config: CromboloConfig, toFinish: ImportToFinish, own = false) =>
+  db.locks.withLock(Locks.Schema, async () => {
+    // Another may have finished it while this waited for the lock.
+    if (!(await importsToFinish(db)).some((one) => one.run === toFinish.run)) return undefined
+    const at = folderOf(config, toFinish)
+    const plan = at && readPlan(at)
+    if (!at || !plan) return undefined
+    if (plan.by && stillAtWork(plan.by) && !(own && isThisProcess(plan.by))) return undefined
+    const held = plan.sections.length > 0 ? filesHeldBack(config) : undefined
+    if (held) throw new FilesHeldBackError(held, await currentSchemaState(db))
+    writePlan(at, { ...plan, by: workMark() })
+    return swapImport(db, config, toFinish)
+  })
+
+export interface FailedImport {
+  /** The database hasn't got its content: what it placed can go. */
+  tidy?: true
+  /** Its content is in, and now its files are. */
+  swapped?: Awaited<ReturnType<typeof swapImport>>
+  error: unknown
+}
+
+/**
+ * What became of an import that failed. Where its content is in all the same, as when its lock or
+ * its connection was lost, it is finished here: only this process may have its folder. Failing
+ * that, or where the database can't be asked, its folder and its media are left for a server that
+ * starts with them.
+ */
+export async function afterFailure(
+  db: Db,
+  config: CromboloConfig,
+  { dir, committed }: { dir: string; committed: boolean },
+  error: unknown,
+): Promise<FailedImport> {
+  let noted: ImportToFinish | undefined
+  try {
+    noted = (await importsToFinish(db)).find((one) => one.dir === dir)
+  } catch {
+    leaveImport(config, { run: '', dir, at: '' })
+    return { error }
+  }
+  if (!noted) return committed ? { error } : { tidy: true, error }
+  if (!committed || classifyContention(error) === 'heldTooLong')
+    try {
+      const swapped = await takeUp(db, config, noted, true)
+      if (swapped) return { swapped, error }
+    } catch (again) {
+      log.error('The import {run} could not be finished: {error}', {
+        run: noted.run,
+        error: String(again),
+      })
+    }
+  leaveImport(config, noted)
+  const folder = basename(folderOf(config, noted) ?? noted.run)
+  return { error: failedAfter(error, importLeft(noted.run, folder)) }
 }
 
 /**
@@ -231,17 +298,7 @@ export async function finishImports(db: Db, config: CromboloConfig): Promise<str
     }
     if (plan.by && stillAtWork(plan.by)) continue
     const there = plan.schemaDir ? { ...config, schemaDir: plan.schemaDir } : config
-    const swapped = await db.locks.withLock(Locks.Schema, async () => {
-      // Another may have finished it while this waited for the lock.
-      if (!(await importsToFinish(db)).some((one) => one.run === run)) return undefined
-      const at = folderOf(config, toFinish)
-      const now = at && readPlan(at)
-      if (!at || !now || (now.by && stillAtWork(now.by))) return undefined
-      const held = now.sections.length > 0 ? filesHeldBack(there) : undefined
-      if (held) throw new FilesHeldBackError(held, await currentSchemaState(db))
-      writePlan(at, { ...now, by: workMark() })
-      return swapImport(db, there, toFinish)
-    })
+    const swapped = await takeUp(db, there, toFinish)
     if (!swapped) continue
     await finishImport(db, there, run, swapped)
     log.warning('The import {run}, which was cut short, is finished.', { run })
