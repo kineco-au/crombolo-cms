@@ -438,6 +438,7 @@ it.
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | ready | — |
 | `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.118.0) | should | S | ready | — |
 | `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
+| `1329` | The recycle bin doesn't clear what an open workspace has edited (0.118.0) | must | S | in progress | 1152 |
 
 ### Epic T — Types and templates
 
