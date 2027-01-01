@@ -2139,7 +2139,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
     const inBin = await binnedAfter(
       change,
-      rows.flatMap((row) => (row.action === 'update' ? [row.nodeKey] : [])),
+      rows.flatMap((row) =>
+        row.action === 'update' || (row.action === 'create' && how.undoes) ? [row.nodeKey] : [],
+      ),
     )
     for (const row of rows) {
       if (!isPageKind(row.kind)) continue
@@ -4176,7 +4178,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
     // Story 430: an earlier change staged here that bins it is undone by one that brings it back.
     const own = await held.nodes.byKey(page.key)
-    const comesOut = page.restored === true || page.action === 'create' || !page.binned
+    const comesOut = page.restored === true || !page.binned
     let takenOut = false
     if (comesOut)
       for (const id of new Set([node, own].flatMap((each) => each?.id ?? [])))

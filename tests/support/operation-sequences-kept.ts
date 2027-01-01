@@ -1804,6 +1804,18 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'carried: deleted for good from the bin by a workspace, and that undone (1018)',
+    trees: ['library', 'pages', 'media'],
+    carried: true,
+    steps: [
+      'published: make Item',
+      'one workspace: delete what step 1 made',
+      'published: bin what step 1 made',
+      'one workspace: go live',
+      'published: undo step 4',
+    ],
+  },
+  {
     name: 'a folder deleted from before a file, another come there while its undo waits, and that published (1302)',
     trees: ['media'],
     steps: [

@@ -1131,6 +1131,7 @@ Management API's (above, "Moving a change without the remote").
 - **An edit to something in the recycle bin,** made on 0.117.0 or before, leaves it in the bin on the other site (story `1045`). The change says so of each item, as `binned`: whether it was in the bin, by itself or
   in something else, once the change was done, whatever became of it since. What only the other site has in its bin is taken out by an edit carried to it (story `430`). A change with no such mark, from a release before
   0.117.0, is treated as before, and an older site ignores the mark, so upgrade both. A change that edits an item and then bins it carries the deletion: the other site's bin keeps the item as it was there.
+  What a revert made again in the bin (story `1018`) is marked `binned` too, and stays in the other site's bin. One that site has deleted for good is made there, not live.
 - **Moved and taken down by one change,** an item is moved and down on the other site too, for all its languages or for one (story `1043`). A change published by an earlier release kept the item's place twice; it is read right
   when it is taken from a site on 0.117.0.
 - **What is live is told as the change left it** (story `1076`), not as it is when the change is taken: from what each language served when the next change to the page found it. So a change says that it publishes only the languages it
