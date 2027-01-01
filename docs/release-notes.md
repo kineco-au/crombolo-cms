@@ -652,7 +652,7 @@ point at `docs/stories/`.
   - A publish that waits for another of the same page is refused with the conflict, however long the other took.
   - Where a server loses its lock all the same, as when its connection to the database breaks, what it had not finished is undone and it says so. An import whose content is in by then takes the lock again and puts its files in. Before, it deleted the files and media it had brought, though its content went in.
   - A lock held for ten minutes is in the log once, with what holds it.
-- **An import that was cut short is cleared by importing the same package again (1295).** An import killed once its content was in, with the folder that held its files gone, as in a container of its own, was named by `crombolo health` for good, even after the same package had been imported again. That import now clears it and says so, and so does one that replaces the whole site. An older import is never finished over it. An import run in a container of its own should still keep `.crombolo/transfer` until it has ended.
+- **An import that was cut short is cleared by importing the same package again (1295).** If an import stopped halfway and its files were lost, `crombolo health` kept warning about it for good, even after you’d imported the same package again. Importing it again now clears the warning, and so does an import that replaces the whole site. If you run imports in a container of their own, keep `.crombolo/transfer` until the import has ended.
 
   **Affected:** sites on Postgres, from 0.100.0. SQLite isn't. No migration and no new command. `docs/architecture.md`, "Bounded holds and waits".
 
