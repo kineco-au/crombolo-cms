@@ -1539,6 +1539,16 @@ FOUND seed 604, 3 of 5 steps:
 
 **On an ordinary push** CI runs the pairs on SQLite alone: `CROMBOLO_TEST_PAIRS` is false for its Postgres jobs, but for a release.
 
+## The recycle bin's contract
+
+`tests/bin-contract.test.ts` (story `1155`) makes each request of the recycle bin that 0.117.1's back office and command line make, for pages, media,
+Library items and Library folders, and holds that what 0.117.1 answered is answered still: the status, and each field with the same kind of value. A new
+field is no fault. It holds the webhooks raised, the capabilities, the commands with their flags and output, and the rights in the same way.
+
+`tests/fixtures/bin-contract.json` was written by that release, not by hand: the test was copied into a checkout of `v0.117.1` and run with
+`CROMBOLO_RECORD_BIN_CONTRACT=1`. It is not written again from a newer release. `tests/bin-after-upgrade.test.ts` has what 0.117 could leave in the bin and
+nothing can since.
+
 ## A server stopped at a point
 
 `reached('<point>')` (`packages/core/src/stop-points.ts`, story `960`) names a place where a server stopping matters. On a real site it does nothing. A test gives
