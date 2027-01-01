@@ -13,6 +13,7 @@ import {
 import {
   beforehand,
   ContentBusyError,
+  ContentTypeRepository,
   type Db,
   insideTransaction,
   Locks,
@@ -31,6 +32,12 @@ const closing: Array<() => unknown> = []
 afterEach(async () => {
   while (closing.length > 0) await closing.pop()?.()
 })
+
+const LEAFLET = {
+  'components/content-types/leaflet.type.ts': `import { blockType, upload } from '@crombolo/crombolo/schema'
+export const leaflet = blockType({ name: 'Leaflet', allowInLibrary: true, properties: { body: { type: upload, name: 'Body' } } })
+`,
+}
 
 /** A site whose store answers a placed file only once it is let. */
 async function site() {
@@ -65,7 +72,7 @@ async function site() {
       await store.put(key, body, options)
     },
   }
-  const { h, close } = await contentSite({ mediaStore, mediaDir: dir })
+  const { h, close } = await contentSite({ mediaStore, mediaDir: dir }, LEAFLET)
   closing.push(close)
   db = () => h.server.db
   const upload = async () => {
@@ -86,6 +93,9 @@ async function site() {
   const FILE = { mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.File } }
   const FOLDER = { mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder } }
   const BODY = { documentType: { id: FILE_CONTENT_TYPE_KEY } }
+  const leaflet = async () => ({
+    documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('leaflet'))?.key },
+  })
   const media = async (body: unknown) =>
     h.post(`${V1}/media`, made('Notes', FILE, 'umbracoFile', body))
   const under = (parent: string | null, body: object) => ({
@@ -111,6 +121,8 @@ async function site() {
       ),
     folder: () => h.post(`${V1}/media`, made('Folder', FOLDER)),
     page: async (body: unknown) => h.post(`${V1}/document`, made('notes.pdf', BODY, 'body', body)),
+    item: async (body: unknown) =>
+      h.post(`${V1}/element`, made('Leaflet', await leaflet(), 'body', body)),
     tree: () => h.call(`${V1}/tree/media/root?skip=0&take=10`),
     /** What `write` answers, once `meanwhile` has been answered while the store copies. */
     async while<T>(write: () => Promise<Response>, meanwhile: () => Promise<T>) {
@@ -146,21 +158,25 @@ describe(`a save whose file takes long to copy (${dialectUnderTest}, story 1314)
     expect((await done.written()).status).toBe(201)
   })
 
-  test('on a page: the same', async () => {
-    const s = await site()
-    const body = await s.upload()
-    const done = await s.while(
-      () => s.page(body),
-      async () => [(await s.tree()).status, (await s.folder()).status],
-    )
-    expect(done.beside).toEqual([200, 201])
-    const written = await done.written()
-    expect(written.status, await written.clone().text()).toBe(201)
-  })
+  for (const [on, write] of [
+    ['a page', 'page'],
+    ['a Library item', 'item'],
+  ] as const)
+    test(`on ${on}: the same`, async () => {
+      const s = await site()
+      const body = await s.upload()
+      const done = await s.while(
+        () => s[write](body),
+        async () => [(await s.tree()).status, (await s.folder()).status],
+      )
+      expect(done.beside).toEqual([200, 201])
+      const written = await done.written()
+      expect(written.status, await written.clone().text()).toBe(201)
+    })
 
   test('the store is asked nothing inside a transaction or under a lock', async () => {
     const s = await site()
-    for (const write of [s.media, s.page]) {
+    for (const write of [s.media, s.page, s.item]) {
       const body = await s.upload()
       s.inside.length = 0
       const written = await write(body)
