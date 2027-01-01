@@ -879,7 +879,7 @@ point at `docs/stories/`.
 
 ### Known faults, not fixed in this release
 
-- **Some imports can still stop halfway (1350).** A site’s first content, an extension’s own content, an import that replaces the whole site, and some parts of a deploy are written straight to the live site. If the server stops during one, `crombolo health` says so and tells you what to do. From 0.119.0, every import will go in completely or not at all.
+- **Some imports can still stop halfway (1350).** A site’s first content, an extension’s own content, an import that replaces the whole site, and some parts of a deploy are written straight to the live site. If the server stops during one, `crombolo health` says so and tells you what to do. From 0.119.0, every import will go in completely or not at all. If this happens while a new site’s first content goes in and the import’s files are lost, start again with a new, empty database, or revert the import with `crombolo site revert <run>`. The revert is refused on a hosted site that takes its types only from its deployed files. An import that brings the site’s own code, such as `routes/`, and is finished later replaces what was published to those files meanwhile.
 
 ## v0.117.1 — 2026-12-31
 

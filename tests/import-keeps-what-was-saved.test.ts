@@ -1,7 +1,7 @@
 /** Story 1284: what is saved to a site's files while an import runs, or before it is finished, is kept. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { atStopPoints } from '@crombolo/core'
 import {
@@ -62,17 +62,35 @@ const THEIRS = {
   'components/parts/deleted.tsx': shown('Theirs'),
 }
 
+const says = (path: string, by: string) =>
+  path.endsWith('.tsx')
+    ? shown(by)
+    : path.endsWith('.ts')
+      ? `export const at = '${by}'\n`
+      : `/* ${by} */\n`
+
 type Ready = Awaited<ReturnType<typeof ready>>
 
-async function ready({ whole = false, raised = true } = {}) {
-  const { h, root, close } = await contentSite({ schemaWritable: true }, OURS)
+interface Given {
+  whole?: boolean
+  raised?: boolean
+  /** Files that the site and the package both have, besides the usual ones. */
+  both?: string[]
+}
+
+async function ready({ whole = false, raised = true, both = [] }: Given = {}) {
+  const each = (by: string) => Object.fromEntries(both.map((path) => [path, says(path, by)]))
+  const files = { ...OURS, ...each('Ours') }
+  const { h, root, close } = await contentSite({ schemaWritable: true }, files)
   closing.push(close)
   const { db, config } = h.server
   const page = crypto.randomUUID()
   const { bundle, gone } = await bundleOfNow(
     db,
     Object.fromEntries(
-      Object.entries(THEIRS).filter(([path]) => raised || path !== 'schema/schema.ts'),
+      Object.entries({ ...THEIRS, ...each('Theirs') }).filter(
+        ([path]) => raised || path !== 'schema/schema.ts',
+      ),
     ),
     {
       whole,
@@ -153,7 +171,20 @@ async function ready({ whole = false, raised = true } = {}) {
       const begun = await h.post(`${API}/workspaces`, { name: 'Mine' })
       const { key } = (await begun.json()) as { key: string }
       const { id } = (await new WorkspaceRepository(db).byKey(key)) as { id: number }
-      await new WorkspaceFileRepository(db).write(id, path, says, null)
+      if (path.startsWith('public/')) {
+        const at = encodeURIComponent(path.slice('public/'.length))
+        const put = await h.call(`${API}/workspaces/${key}/public-files?path=${at}`, {
+          ...{ method: 'PUT', body: new Blob([says]) },
+          headers: {
+            'content-type': 'application/octet-stream',
+            'crombolo-sha256': new Bun.CryptoHasher('sha256').update(says).digest('hex'),
+          },
+        })
+        if (put.status !== 200) throw new Error(await put.text())
+      } else {
+        const at = path.replace(/^css\//, 'stylesheets/')
+        await new WorkspaceFileRepository(db).write(id, at, says, null)
+      }
       const done = await h.post(`${API}/workspaces/${key}/publish`, {})
       if (done.status !== 200) throw new Error(await done.text())
     },
@@ -367,6 +398,35 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
     s.writes('changed')
     await finishImports(s.db, s.config)
     expect(['changed', 'same', 'here'].map(s.by)).toEqual(['Theirs', 'Theirs', 'Ours'])
+  })
+
+  describe('a file published meanwhile stays', () => {
+    const KINDS = {
+      'a template': 'components/content-types/contentPage.tsx',
+      'a component': 'components/parts/both.tsx',
+      'a stylesheet': 'css/both.css',
+      'a script': 'scripts/both.js',
+      'a public file': 'public/both.txt',
+    }
+    for (const [kind, path] of Object.entries(KINDS))
+      for (const folder of ['here', 'on another server'])
+        test(`${kind}, with the import’s folder ${folder}`, async () => {
+          const s = await ready({ raised: false, both: [path] })
+          const run = await s.killed()
+          const away = `${s.transfers}-away`
+          if (folder !== 'here') renameSync(s.transfers, away)
+          await s.publishes(path, says(path, 'Mine'))
+          if (folder !== 'here') {
+            rmSync(s.transfers, { recursive: true, force: true })
+            renameSync(away, s.transfers)
+          }
+          await finishImports(s.db, s.config)
+          expect(await importsToFinish(s.db)).toEqual([])
+          expect(s.text(path)).toBe(says(path, 'Mine'))
+          expect(s.by('same')).toBe('Theirs')
+          expect((await s.types()).files.brought).toBe(true)
+          if (folder !== 'here') expect(await s.stayed(run)).toHaveLength(1)
+        })
   })
 
   const REFUSED =

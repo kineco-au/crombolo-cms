@@ -87,6 +87,7 @@ Both:
 Shown by `tests/import-keeps-what-was-saved.test.ts`. The language's test failed first: its row was there and its file gone.
 
 - **Which text a file has afterwards** is `sinceCopied` (`since-copied.ts`), a function of three hashes. `settleStaged` and `settleDefinitions` (`bundle-sections.ts`) use it, before the content goes in and at the swap.
+- **Published before the finish,** a template, a component, a stylesheet, a script and a public file each stay, with the import's folder here or on another server (“a file published meanwhile stays”). The site's own code doesn't: that is a known fault of 0.118.0, and `1350`'s.
 - **Whether the files may be read while an import is unfinished** is `beforeFilesRead` (`import-first.ts`). `wholeFolders` (`import-finish.ts`, with `1322`) asks it and is the one way an earlier import is finished.
 - **The import's note holds the state its definitions replaced** (`definitionsOut`, `import-notes.ts`) until its files are in. So a server that has moved on to the import's version can tell that its files are the earlier ones, and importing again, undoing and finishing aren't refused there.
 - **An undo of an import whose types never got to the files** takes them out of the database, in `filesAndWordsBack`. Before that, both ways out of `1295` left such a server refusing every change of a type.

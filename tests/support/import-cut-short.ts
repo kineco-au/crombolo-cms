@@ -51,12 +51,27 @@ export async function bundleOfNow(
   })
   if (page) set.nodes.push(page)
   if (whole) set.manifest.scope = 'site'
-  const files = Object.entries(brings).map(([path, text]) => ({
-    path: path.startsWith('lib/') ? `code/${path}` : path,
-    text,
-  }))
   const bundle = mkdtempSync(join(tmpdir(), 'crombolo-cut-short-'))
-  for (const file of writeBundlePackage(writeBundle(set, undefined, files), {
+  const put = (path: string, bytes: Uint8Array | string) => {
+    mkdirSync(dirname(join(bundle, path)), { recursive: true })
+    writeFileSync(join(bundle, path), bytes)
+    return join(bundle, path)
+  }
+  const isPublic = (path: string) => path.startsWith('public/')
+  const all = Object.entries(brings)
+  const files = all
+    .filter(([path]) => !isPublic(path))
+    .map(([path, text]) => ({
+      path: path.startsWith('lib/') ? `code/${path}` : path.replace(/^css\//, 'styles/'),
+      text,
+    }))
+  const open = all
+    .filter(([path]) => isPublic(path))
+    .map(([path, text]) => ({
+      ...{ path, source: put(path, text), size: Buffer.byteLength(text) },
+      sha256: new Bun.CryptoHasher('sha256').update(text).digest('hex'),
+    }))
+  for (const file of writeBundlePackage(writeBundle(set, undefined, files, { public: open }), {
     name: '@acme/cut',
     version: '1.0.0',
     id: 'acme-cut',
@@ -64,11 +79,8 @@ export async function bundleOfNow(
     peerRange: `^${VERSION}`,
     bundleType: 'site',
     private: true,
-  })) {
-    const path = join(bundle, file.path)
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, file.bytes ?? (file.text as string))
-  }
+  }))
+    if (!isPublic(file.path)) put(file.path, file.bytes ?? (file.text as string))
   return { bundle, gone: () => rmSync(bundle, { recursive: true, force: true }) }
 }
 
