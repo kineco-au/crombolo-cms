@@ -409,7 +409,6 @@ it.
 | `1327` | What a publish warns of is shown in the back office (0.119.0) | should | S | ready | 1302 |
 | `1333` | A change with no workspace has its conflicts settled on its own page (0.118.0) | must | S | in progress | 1148, 1149, 1302 |
 | `1341` | Conflicts are resolved, and not settled, wherever people read of them (0.119.0) | should | S | backlog | 1333 |
-| `1293` | An import brings the folders that hold nothing (0.118.0) | must | M | in progress | 1119 |
 | `1291` | A deletion for good is not offered to another site (0.120.0) | could | S | ready | — |
 | `1308` | The site's own search settings are changed in Main (0.119.0) | should | S | ready | 1119 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
@@ -443,6 +442,7 @@ it.
 | `1258` | A new site is set up from a file of its own (0.119.0) | must | L | backlog | 1098, 1255, 1256 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 | `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.119.0) | should | S | ready | — |
+| `1345` | A workspace’s page lists everything it changes (0.119.0) | should | M | ready | — |
 | `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
 
 ### Epic T — Types and templates
@@ -480,12 +480,14 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1231` | A field’s editor and settings are a value in its type’s file, not a thing of their own (0.119.0) | should | L | backlog | 1119, 1142, 1183, 1190 |
 | `1307` | A type’s groups keep the ids they were made with when the workspace is published (0.120.0) | should | M | ready | — |
 | `1285` | A type that is broken in Main can be mended, and stops no other type being saved (0.118.0) | must | — | backlog | 1119 |
+| `1337` | A field in a group or tab its type doesn’t have is refused by name (0.118.0) | must | S | in progress | — |
 
 ### Epic U — The Components tab
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `761` | A component saved in Main is taken at once, on every server | should | S | ready | — |
+| `1344` | The code editor knows the types of the workspace it is in (0.119.0) | should | M | ready | — |
 
 ### Epic V — Commerce
 
