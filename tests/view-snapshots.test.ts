@@ -413,10 +413,18 @@ describe('a snapshot directory', () => {
     left('.partial-new00000', 60_000)
     left('deadbeefdeadbeef', UNUSED_MS + 60_000)
     left('beefbeefbeefbeef', 60_000)
+    left('site', UNUSED_MS + 60_000)
+    writeFileSync(join(where.cacheDir, 'place'), '')
 
     const { taken } = await snapshots(where, { keep: 0 }, clock(Date.now()))
     expect(readdirSync(where.cacheDir).sort()).toEqual(
-      ['.partial-new00000', 'beefbeefbeefbeef', taken.status().hash as string].sort(),
+      [
+        '.partial-new00000',
+        'beefbeefbeefbeef',
+        'place',
+        'site',
+        taken.status().hash as string,
+      ].sort(),
     )
   })
 
@@ -477,29 +485,35 @@ describe('a snapshot directory', () => {
   test('what may go from it', () => {
     const now = 10 * UNUSED_MS
     const gone = now - UNUSED_MS
+    const [a, b, c, current] = ['a', 'b', 'c', 'd'].map((one) => one.repeat(16)) as [
+      string,
+      string,
+      string,
+      string,
+    ]
     const cases: Array<[string, Array<[string, number]>, number, string[]]> = [
       ['nothing there', [], 0, []],
-      ['the one in use stays, however old', [['cur', 0]], 0, []],
-      ['one marked lately stays', [['a', gone + 1]], 0, []],
-      ['one left alone goes', [['a', gone]], 0, ['a']],
+      ['the one in use stays, however old', [[current, 0]], 0, []],
+      ['one marked lately stays', [[a, gone + 1]], 0, []],
+      ['one left alone goes', [[a, gone]], 0, [a]],
       [
         'the newest kept',
         [
-          ['a', 1],
-          ['b', 2],
-          ['c', 3],
+          [a, 1],
+          [b, 2],
+          [c, 3],
         ],
         2,
-        ['a'],
+        [a],
       ],
       [
         'those in use count among the kept',
         [
-          ['a', 1],
-          ['b', now],
+          [a, 1],
+          [b, now],
         ],
         1,
-        ['a'],
+        [a],
       ],
       ['a copy being made stays', [['.partial-a', now - PARTIAL_MS + 1]], 0, []],
       [
@@ -508,12 +522,32 @@ describe('a snapshot directory', () => {
         3,
         ['.partial-a'],
       ],
+      ['nor is one only tried', [['.trial-a', 0]], 3, ['.trial-a']],
+      [
+        'what else is there stays, and is not one of the kept',
+        [
+          ['site', 9],
+          [a, 1],
+        ],
+        1,
+        [],
+      ],
+      [
+        'whatever it is',
+        [
+          ['site', 0],
+          ['.git', 0],
+          [`${a}0`, 0],
+        ],
+        0,
+        [],
+      ],
     ]
     for (const [what, found, keep, goes] of cases)
       expect(
         goesFrom(
           found.map(([name, at]) => ({ name, at })),
-          { current: 'cur', keep, now },
+          { current, keep, now },
         ),
         what,
       ).toEqual(goes)

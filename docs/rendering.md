@@ -204,7 +204,8 @@ is taken, once all of these hold:
 - no server has drawn from it for an hour. Each marks its own, in the file `.in-use` of the
   generation, as it takes it and then every ten minutes or so, with visitors or without.
 
-A copy cut short (`.partial-…`) goes after an hour too, and is never drawn from.
+A copy cut short (`.partial-…`) goes after an hour too, and is never drawn from. Nothing else in the folder is
+touched, whoever put it there.
 
 A generation that is there already is used where the views are the same. Each file in it is compared
 first, and one that isn't as this release writes it is replaced, whole. Its islands' browser code is

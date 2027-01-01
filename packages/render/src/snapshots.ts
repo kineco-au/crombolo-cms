@@ -188,9 +188,10 @@ export function goesFrom(
   found: ReadonlyArray<{ name: string; at: number }>,
   { current, keep, now }: { current: string | undefined; keep: number; now: number },
 ): string[] {
-  const partial = ({ name }: { name: string }) => name.startsWith(PARTIAL)
+  const partial = ({ name }: { name: string }) => /^\.(partial|trial)-/.test(name)
   const unused = found
-    .filter((one) => !partial(one) && one.name !== current)
+    // Anything else in the folder is not a server's copy of its views.
+    .filter(({ name }) => /^[0-9a-f]{16}$/.test(name) && name !== current)
     .sort((a, b) => b.at - a.at)
     .slice(keep)
     .filter(({ at }) => now - at >= UNUSED_MS)
@@ -731,9 +732,10 @@ export class ViewSnapshots {
   #clear(keep: number): void {
     const found = readdirSync(this.#cacheDir).flatMap((name) => {
       const dir = join(this.#cacheDir, name)
-      const mark = statSync(join(dir, IN_USE), { throwIfNoEntry: false })
-      const at = (mark ?? statSync(dir, { throwIfNoEntry: false }))?.mtimeMs
-      return at === undefined ? [] : [{ name, at }]
+      const stat = statSync(dir, { throwIfNoEntry: false })
+      if (!stat?.isDirectory()) return []
+      const at = (statSync(join(dir, IN_USE), { throwIfNoEntry: false }) ?? stat).mtimeMs
+      return [{ name, at }]
     })
     for (const name of goesFrom(found, { current: this.#current?.hash, keep, now: this.#now() }))
       rmSync(join(this.#cacheDir, name), { recursive: true, force: true })
