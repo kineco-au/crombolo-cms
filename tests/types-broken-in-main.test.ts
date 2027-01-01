@@ -284,6 +284,7 @@ describe(`a type with no file (${dialectUnderTest}, story 1285)`, () => {
     test(`${used ? 'in use' : 'that nothing uses'}: another is saved and published, and it stays`, async () => {
       const s = await unfiled(used)
       const key = await s.keyOf('story')
+      expect(key).toBeString()
       const cards = await s.opened()
       await ok(cards.make('elsewhere'))
       const { status, said } = await cards.publish()
