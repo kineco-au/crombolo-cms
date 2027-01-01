@@ -105,6 +105,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1269` | A save that went through is not reported as somebody else’s change (0.119.0) | should | S | backlog | 1263 |
 | `1321` | Health warnings are shown in the back office without being looked for (0.119.0) | should | M | backlog | 1285 |
 | `1331` | A page's row in the tree is read out in the language it is shown in (0.119.0) | should | S | ready | — |
+| `1336` | Every link in the back office has a colour of its own (0.119.0) | could | S | ready | — |
 | `826` | The preview follows as you type | should | L | ready | 582 |
 
 ### Epic D — Members and identity
