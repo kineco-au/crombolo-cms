@@ -1,6 +1,6 @@
 ---
 title: Trabajar en un espacio de trabajo en el panel
-summary: Cambia el sitio sin afectar a los demás, mantente al día con Main e incorpora tus cambios cuando estén listos.
+summary: Cambia el sitio aparte de los demás y publícalo cuando esté listo.
 ---
 
 Un espacio de trabajo es tu propia copia del sitio para hacer cambios. Ni los visitantes ni los demás editores ven nada hasta que se publica. Aquí todo se hace en el panel, en <http://localhost:8080/crombolo>.
@@ -37,37 +37,17 @@ Elige **Share this workspace** y después los **Groups** o las **People** que pu
 
 > Verás cada uno que elijas en **Shared with**.
 
-## Mantente al día con Main
-
-### Cambia también Main
-
-Otra persona cambia el mismo título en Main mientras trabajas. Haz tú su papel: abre el menú con el nombre del espacio de trabajo y elige **Main**. Cambia el título de la página de inicio a *Baked every morning* y elige **Save and publish**.
-
-> Verás que el sitio dice *Baked every morning*.
-
-### Mira qué ha cambiado Main
-
-Vuelve a *Visit us* desde el mismo menú y abre **Home**.
-
-> Verás **Changed in Main** en la parte superior de la página, con **Update from Main**.
-
-### Resuélvelo
-
-Elige **Update from Main**. El título ha cambiado en los dos, así que muestra el tuyo y el de Main lado a lado. Elige **Keep mine** y después **Update**.
-
-> Verás la página con tu título y con los cambios de Main.
-
 ## Incorpóralo al sitio
 
 ### Mira qué cambia
 
 Abre el menú con el nombre del espacio de trabajo y elige **Changes (1)**.
 
-> Verás *Visit us · Changes*: cada cambio a la izquierda y el que elijas junto al de Main. **Undo change** devuelve uno a como está en Main.
+> Verás *Visit us · Changes*: cada cambio a la izquierda y el que elijas junto al de Main. **Undo change** devuelve uno a como está en Main. Elige **Close**.
 
 ### Publícalo
 
-Elige **Publish** al final del menú y después **Publish** en la página que se abre. Elige **Publish** otra vez para confirmar.
+Elige **Publish** junto al nombre del espacio de trabajo y después **Publish** en la página que se abre.
 
 > Verás *Published*. El sitio dice *Fresh every morning* y la pestaña vuelve a estar en Main.
 

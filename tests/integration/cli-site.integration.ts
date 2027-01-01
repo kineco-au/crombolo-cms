@@ -618,10 +618,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
 
   test('Work in a workspace: visitors see the change once it is merged, and not before', async () => {
     const site = await bakery('workspace')
-    await follow('work-in-a-workspace', site, [], {
-      vars: { '<the item it named>': /(\S+#title\|\|)/ },
-      fails: ['workspace conflicts Visit us'],
-    })
+    await follow('work-in-a-workspace', site, [])
     const merged = await serve(site)
     expect(await page(merged, '/')).toContain('<h1>Fresh every morning</h1>')
     await merged.stop()
@@ -669,7 +666,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     expect(existsSync(join(copy, 'bread', 'rye.jpg'))).toBe(true)
   }, 300_000)
 
-  test('Undo a published workspace: the page reads as it did before (story 873)', async () => {
+  test('Revert a published workspace: the page reads as it did before (story 873)', async () => {
     const site = await bakery('undo')
     await follow('undo-a-published-workspace', site, [], {
       vars: { '<the id>': /published-workspace\s+Winter hours\s.*?([0-9a-f-]{36})/ },

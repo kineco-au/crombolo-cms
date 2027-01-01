@@ -14,13 +14,13 @@ You will change a page, send it for approval, and see it come back with a note.
 
 ### Change a page
 
-Open the home page and change its title to *Spring at the bakery*. Open the arrow beside **Save** and choose **Save as new workspace**. Name the workspace *Spring update* and choose **Save**.
+Open **Site**. At the end of the menu under it, choose the plus, **New workspace**. Name it *Spring update* and choose **Create**. Open the home page, change its title to *Spring at the bakery*, and choose **Save**.
 
 > You'll see the change saved in *Spring update*, and the tab in it.
 
 ### Send it
 
-Choose **Send for approval**. Add a note for the approvers. Under **Go live**, select **When approved**. To choose a date and time instead, first turn on **Requests can say when to publish** in the workflow's **Settings**, then select **At a scheduled time**. Choose **Send**.
+Choose **Send for approval** beside the workspace's name. Add a **Note** for the approvers, leave **Now** selected, and choose **Send for approval**. It goes live once it is approved. To choose a date and time instead, first turn on **Requests can say when to publish** in the workflow's **Settings**, then select **At a time**.
 
 > You'll see *Spring update · Waiting for approval*. Its pages are read only until it is approved or sent back.
 

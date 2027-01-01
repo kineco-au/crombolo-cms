@@ -9,13 +9,13 @@ Cambiarás una página, la enviarás a aprobación y verás cómo vuelve con una
 
 ### Cambia una página
 
-Abre la página de inicio y cambia su título a *Spring at the bakery*. Abre la flecha que hay junto a **Save** y elige **Save as new workspace**. Llama *Spring update* al espacio de trabajo y elige **Save**.
+Abre **Site**. Al final del menú que hay debajo, elige el signo más, **New workspace**. Llámalo *Spring update* y elige **Create**. Abre la página de inicio, cambia su título a *Spring at the bakery* y elige **Save**.
 
 > Verás el cambio guardado en *Spring update* y la pestaña dentro de él.
 
 ### Envíalo
 
-Elige **Send for approval**. Añade una nota para quienes aprueban. En **Go live**, selecciona **When approved**. Para elegir una fecha y una hora, activa primero **Requests can say when to publish** en los **Settings** del flujo de trabajo y después selecciona **At a scheduled time**. Elige **Send**.
+Elige **Send for approval** junto al nombre del espacio de trabajo. Añade una nota para quienes aprueban en **Note**, deja **Now** seleccionado y elige **Send for approval**. Se publica en cuanto se aprueba. Para elegir una fecha y una hora, activa primero **Requests can say when to publish** en los **Settings** del flujo de trabajo y después selecciona **At a time**.
 
 > Verás *Spring update · Waiting for approval*. Sus páginas son de solo lectura hasta que se apruebe o se devuelva.
 

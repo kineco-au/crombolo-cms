@@ -9,7 +9,7 @@ Una versión (*release*) es un conjunto de espacios de trabajo que se publican j
 
 ### Permite páginas debajo de Home
 
-Permite que haya una página debajo de otra. Abre **Site**, después **Components**, y elige **Page** en **Content types**. En **Settings**, elige **Choose** en **Allowed child node types**, marca **Page** y elige **Choose** otra vez. Después elige **Save**.
+Permite que haya una página debajo de otra. Abre **Site**, después **Components**, y elige **Page** en **Content types**. Elige **Edit in workspace**. En **Settings**, elige **Choose** en **Allowed child node types**, marca **Page** y elige **Choose** otra vez. Elige **Save**. Elige **Publish** junto al nombre del espacio de trabajo y después **Publish** en la página que se abre.
 
 > Verás **Page** en la lista.
 
@@ -41,7 +41,7 @@ Abre **Releases**, la última pestaña de arriba, y elige **New release**. Llám
 
 Hay un conflicto cuando dos espacios de trabajo cambian lo mismo de forma distinta, como el título de una página. Puede surgir al reunirlos en una versión, o más tarde si alguien cambia uno de ellos. Los cambios en partes distintas de una página no entran en conflicto.
 
-Los dos cambian el título de la página de inicio, así que la versión indica **1 conflict**. Elige **Settle** y después el título de *Spring menu*.
+Los dos cambian el título de la página de inicio, así que la versión indica **1 conflict**. Elige **Resolve**, después el título de *Spring menu*, y elige **Resolve**.
 
 > Verás que la versión está **Ready**. *Opening hours* tiene ahora el título que elegiste. Si ya estaba aprobado, necesitaría aprobación de nuevo.
 
@@ -49,13 +49,13 @@ Los dos cambian el título de la página de inicio, así que la versión indica 
 
 ### Prográmala
 
-Elige **Schedule**, indica una fecha y una hora, y elige **Schedule** otra vez.
+Selecciona **At a time**, indica una fecha y una hora y elige **Schedule**.
 
 > Verás **Scheduled** y cuándo se publicará. Mientras espera, ninguno de los dos espacios de trabajo se puede cambiar.
 
 ### Publícala ahora
 
-Elige **Unschedule**. Después elige **Publish**, deja **Now** seleccionado y elige **Publish** otra vez.
+Elige **Unschedule**. Después deja **Now** seleccionado y elige **Publish**.
 
 > Verás el título nuevo y la página *Opening hours* en el sitio, publicados a la vez. La versión está en **Published**.
 

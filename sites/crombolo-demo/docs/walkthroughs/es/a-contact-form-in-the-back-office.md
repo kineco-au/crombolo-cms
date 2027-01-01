@@ -43,7 +43,7 @@ bun start
 
 ### Indica qué pregunta
 
-Abre **Site** y después **Components**. En las acciones junto a **Content types**, elige **New content type…**, luego **Form**, y llámalo *Contact message*.
+Abre **Site**. Al final del menú que hay debajo, elige el signo más, **New workspace**. Llámalo *Contact form* y elige **Create**. Después abre **Components**. En las acciones junto a **Content types**, elige **New content type…**, luego **Form**, y llámalo *Contact message*.
 
 Elige **Add a field** para cada pregunta: *Name*, con el tipo de datos **Textstring**; *Email*, con **Email address**; y *Message*, con **Textarea**. Marca **Mandatory** en cada una y elige **Submit**. Después elige **Save**.
 
@@ -65,7 +65,7 @@ En el código, cambia *Thank you.* por *Thank you. We'll write back once the bre
 
 ### Ponlo en la página
 
-Abre **Content** y después **Home**. En **Contact form**, elige *Contact us* y elige **Save and publish**.
+Abre **Content** y después **Home**. En **Contact form**, elige *Contact us* y elige **Save**. Elige **Publish** junto al nombre del espacio de trabajo y después **Publish** en la página que se abre: el formulario y la página se publican a la vez.
 
 > Verás el formulario en <http://localhost:8080/>. Rellénalo y envíalo, y la página muestra tu agradecimiento.
 

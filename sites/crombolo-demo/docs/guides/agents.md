@@ -49,6 +49,8 @@ Nothing is offered over the web that reads or writes a file on the site's own ma
 | **Look only** | read what you can see, change nothing |
 | **Everything you can do** | also content types, settings, users and workspaces |
 
+An agent changes things in a workspace, and nothing it does is live until that is published. With *Pages and media* it can send the workspace for approval or ask for it to be published; publishing it is in *Everything you can do*.
+
 On your machine, choose with `--tools`: `read`, `content` or `all`.
 
 ```sh

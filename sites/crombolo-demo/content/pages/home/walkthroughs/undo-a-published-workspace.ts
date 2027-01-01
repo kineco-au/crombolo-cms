@@ -4,8 +4,8 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: {
-    'en-US': 'Undo a published workspace',
-    'es-ES': 'Deshacer un espacio de trabajo publicado',
+    'en-US': 'Revert a published workspace',
+    'es-ES': 'Revertir un espacio de trabajo publicado',
   },
   order: 41,
   values: {
@@ -16,7 +16,7 @@ export default page(walkthroughPage, {
     pair: '/home/walkthroughs/undo-a-published-workspace-in-the-back-office',
     features: ['/home/features/workspaces'],
     'en-US': {
-      title: 'Undo a published workspace',
+      title: 'Revert a published workspace',
       intro: 'Take back everything a workspace published, in one step.',
       body: html`<p>You will publish a workspace, then take it back.</p>
 <h2 id="publish-something">Publish something</h2>
@@ -34,38 +34,38 @@ bunx crombolo workspace publish &quot;Winter hours&quot; --yes
 <blockquote>
 <p>You&#39;ll see what was published, newest first, each with its id. <em>Winter hours</em> is at the top.</p>
 </blockquote>
-<h3 id="see-what-undoing-it-would-do">See what undoing it would do</h3>
+<h3 id="see-what-reverting-it-would-do">See what reverting it would do</h3>
 <pre><code class="language-sh">bunx crombolo revert &lt;the id&gt;
 </code></pre>
 <blockquote>
 <p>You&#39;ll see <code>Home  goes back</code>, then <code>Nothing was reverted: --yes reverts it.</code></p>
 </blockquote>
-<h3 id="undo-it">Undo it</h3>
+<h3 id="revert-it">Revert it</h3>
 <pre><code class="language-sh">bunx crombolo revert &lt;the id&gt; --yes
 </code></pre>
 <blockquote>
-<p>You&#39;ll see <code>made the change &quot;Undo Winter hours&quot;</code>, and the command that publishes it. The home page is as it was until then.</p>
+<p>You&#39;ll see <code>made the change &quot;Revert of Winter hours&quot;</code>, and the command that publishes it. The home page is as it was until then.</p>
 </blockquote>
-<h3 id="publish-the-undo">Publish the undo</h3>
-<pre><code class="language-sh">bunx crombolo changes publish &quot;Undo Winter hours&quot; --yes
+<h3 id="publish-the-revert">Publish the revert</h3>
+<pre><code class="language-sh">bunx crombolo changes publish &quot;Revert of Winter hours&quot; --yes
 </code></pre>
 <blockquote>
 <p>The home page reads as it did before.</p>
 </blockquote>
 <blockquote>
-<p><strong>Changed again since?</strong> If someone has changed one of the same pages after the workspace was published, nothing is undone and the page is named. Go back on that page alone with <code>content rollback</code>.</p>
+<p><strong>Changed again since?</strong> If someone has changed one of the same pages after the workspace was published, nothing is reverted and the page is named. Go back on that page alone with <code>content rollback</code>.</p>
 </blockquote>
 <blockquote>
-<p><strong>Want the work back?</strong> Undo the undo: it is in <code>crombolo changes</code> too, as <em>Undo Winter hours</em>. To carry on with it before it goes live, make that undo a workspace with <code>crombolo changes edit</code>, and publish the workspace when it is ready.</p>
+<p><strong>Want the work back?</strong> Revert the revert, by its id: it is in <code>crombolo changes</code> too, as <em>Revert of Winter hours</em>. To carry on with it before it goes live, make that change a workspace with <code>crombolo changes edit</code>, and publish the workspace when it is ready.</p>
 </blockquote>
 <h3 id="where-next">Where next</h3>
 <p><a href="/walkthroughs/work-on-pages-from-the-command-line">Work on pages from the command line</a> covers one page at a time.</p>`,
-      walkthrough: `{"intro":"<p>You will publish a workspace, then take it back.</p>","stages":[{"id":"publish-something","title":"Publish something","steps":[{"id":"change-the-title-in-a-workspace","title":"Change the title in a workspace","text":"","code":[{"lang":"sh","text":"bunx crombolo content update /Home --workspace \\"Winter hours\\" --new --set title=\\"Winter hours\\"\\nbunx crombolo workspace publish \\"Winter hours\\" --yes"}],"see":"<p>You&#39;ll see <code>goes live   Home</code>, then <code>published</code>. The home page at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> reads <em>Winter hours</em>.</p>"}]},{"id":"take-it-back","title":"Take it back","steps":[{"id":"find-the-change","title":"Find the change","text":"","code":[{"lang":"sh","text":"bunx crombolo changes"}],"see":"<p>You&#39;ll see what was published, newest first, each with its id. <em>Winter hours</em> is at the top.</p>"},{"id":"see-what-undoing-it-would-do","title":"See what undoing it would do","text":"","code":[{"lang":"sh","text":"bunx crombolo revert <the id>"}],"see":"<p>You&#39;ll see <code>Home  goes back</code>, then <code>Nothing was reverted: --yes reverts it.</code></p>"},{"id":"undo-it","title":"Undo it","text":"","code":[{"lang":"sh","text":"bunx crombolo revert <the id> --yes"}],"see":"<p>You&#39;ll see <code>made the change &quot;Undo Winter hours&quot;</code>, and the command that publishes it. The home page is as it was until then.</p>"},{"id":"publish-the-undo","title":"Publish the undo","text":"","code":[{"lang":"sh","text":"bunx crombolo changes publish \\"Undo Winter hours\\" --yes"}],"see":"<p>The home page reads as it did before.</p>","note":"<p><strong>Changed again since?</strong> If someone has changed one of the same pages after the workspace was published, nothing is undone and the page is named. Go back on that page alone with <code>content rollback</code>.</p>\\n<p><strong>Want the work back?</strong> Undo the undo: it is in <code>crombolo changes</code> too, as <em>Undo Winter hours</em>. To carry on with it before it goes live, make that undo a workspace with <code>crombolo changes edit</code>, and publish the workspace when it is ready.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/walkthroughs/work-on-pages-from-the-command-line\\">Work on pages from the command line</a> covers one page at a time.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>You will publish a workspace, then take it back.</p>","stages":[{"id":"publish-something","title":"Publish something","steps":[{"id":"change-the-title-in-a-workspace","title":"Change the title in a workspace","text":"","code":[{"lang":"sh","text":"bunx crombolo content update /Home --workspace \\"Winter hours\\" --new --set title=\\"Winter hours\\"\\nbunx crombolo workspace publish \\"Winter hours\\" --yes"}],"see":"<p>You&#39;ll see <code>goes live   Home</code>, then <code>published</code>. The home page at <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> reads <em>Winter hours</em>.</p>"}]},{"id":"take-it-back","title":"Take it back","steps":[{"id":"find-the-change","title":"Find the change","text":"","code":[{"lang":"sh","text":"bunx crombolo changes"}],"see":"<p>You&#39;ll see what was published, newest first, each with its id. <em>Winter hours</em> is at the top.</p>"},{"id":"see-what-reverting-it-would-do","title":"See what reverting it would do","text":"","code":[{"lang":"sh","text":"bunx crombolo revert <the id>"}],"see":"<p>You&#39;ll see <code>Home  goes back</code>, then <code>Nothing was reverted: --yes reverts it.</code></p>"},{"id":"revert-it","title":"Revert it","text":"","code":[{"lang":"sh","text":"bunx crombolo revert <the id> --yes"}],"see":"<p>You&#39;ll see <code>made the change &quot;Revert of Winter hours&quot;</code>, and the command that publishes it. The home page is as it was until then.</p>"},{"id":"publish-the-revert","title":"Publish the revert","text":"","code":[{"lang":"sh","text":"bunx crombolo changes publish \\"Revert of Winter hours\\" --yes"}],"see":"<p>The home page reads as it did before.</p>","note":"<p><strong>Changed again since?</strong> If someone has changed one of the same pages after the workspace was published, nothing is reverted and the page is named. Go back on that page alone with <code>content rollback</code>.</p>\\n<p><strong>Want the work back?</strong> Revert the revert, by its id: it is in <code>crombolo changes</code> too, as <em>Revert of Winter hours</em>. To carry on with it before it goes live, make that change a workspace with <code>crombolo changes edit</code>, and publish the workspace when it is ready.</p>"},{"id":"where-next","title":"Where next","text":"<p><a href=\\"/walkthroughs/work-on-pages-from-the-command-line\\">Work on pages from the command line</a> covers one page at a time.</p>","code":[]}]}]}`,
     },
     'es-ES': {
-      title: 'Deshacer un espacio de trabajo publicado',
+      title: 'Revertir un espacio de trabajo publicado',
       intro: 'Retira en un solo paso todo lo que publicó un espacio de trabajo.',
-      body: html`<p>Publicarás un espacio de trabajo y después lo desharás.</p>
+      body: html`<p>Publicarás un espacio de trabajo y después lo retirarás.</p>
 <h2 id="publica-algo">Publica algo</h2>
 <h3 id="cambia-el-titulo-en-un-espacio-de-trabajo">Cambia el título en un espacio de trabajo</h3>
 <pre><code class="language-sh">bunx crombolo content update /Home --workspace &quot;Winter hours&quot; --new --set title=&quot;Winter hours&quot;
@@ -74,40 +74,40 @@ bunx crombolo workspace publish &quot;Winter hours&quot; --yes
 <blockquote>
 <p>Verás <code>goes live   Home</code> y después <code>published</code>. La página de inicio en <a href="http://localhost:8080/">http://localhost:8080/</a> dice <em>Winter hours</em>.</p>
 </blockquote>
-<h2 id="deshazlo">Deshazlo</h2>
+<h2 id="retiralo">Retíralo</h2>
 <h3 id="encuentra-el-cambio">Encuentra el cambio</h3>
 <pre><code class="language-sh">bunx crombolo changes
 </code></pre>
 <blockquote>
 <p>Verás lo que se ha publicado, lo más reciente primero, cada cosa con su identificador. <em>Winter hours</em> está arriba.</p>
 </blockquote>
-<h3 id="mira-que-haria-deshacerlo">Mira qué haría deshacerlo</h3>
+<h3 id="mira-que-haria-revertirlo">Mira qué haría revertirlo</h3>
 <pre><code class="language-sh">bunx crombolo revert &lt;the id&gt;
 </code></pre>
 <blockquote>
 <p>Verás <code>Home  goes back</code> y después <code>Nothing was reverted: --yes reverts it.</code></p>
 </blockquote>
-<h3 id="deshaz-el-cambio">Deshaz el cambio</h3>
+<h3 id="revierte-el-cambio">Revierte el cambio</h3>
 <pre><code class="language-sh">bunx crombolo revert &lt;the id&gt; --yes
 </code></pre>
 <blockquote>
-<p>Verás <code>made the change &quot;Undo Winter hours&quot;</code> y el comando que lo publica. La página de inicio no cambia hasta entonces.</p>
+<p>Verás <code>made the change &quot;Revert of Winter hours&quot;</code> y el comando que lo publica. La página de inicio no cambia hasta entonces.</p>
 </blockquote>
-<h3 id="publica-lo-deshecho">Publica lo deshecho</h3>
-<pre><code class="language-sh">bunx crombolo changes publish &quot;Undo Winter hours&quot; --yes
+<h3 id="publica-la-reversion">Publica la reversión</h3>
+<pre><code class="language-sh">bunx crombolo changes publish &quot;Revert of Winter hours&quot; --yes
 </code></pre>
 <blockquote>
 <p>La página de inicio dice lo mismo que antes.</p>
 </blockquote>
 <blockquote>
-<p><strong>¿Ha vuelto a cambiar desde entonces?</strong> Si alguien ha cambiado una de esas páginas después de publicar el espacio de trabajo, no se deshace nada y se nombra la página. Devuelve solo esa página a una versión anterior con <code>content rollback</code>.</p>
+<p><strong>¿Ha vuelto a cambiar desde entonces?</strong> Si alguien ha cambiado una de esas páginas después de publicar el espacio de trabajo, no se revierte nada y se nombra la página. Devuelve solo esa página a una versión anterior con <code>content rollback</code>.</p>
 </blockquote>
 <blockquote>
-<p><strong>¿Quieres recuperar el trabajo?</strong> Deshaz lo que deshizo: también está en <code>crombolo changes</code>, como <em>Undo Winter hours</em>. Para seguir con él antes de publicarlo, conviértelo en un espacio de trabajo con <code>crombolo changes edit</code>, y publícalo cuando esté listo.</p>
+<p><strong>¿Quieres recuperar el trabajo?</strong> Revierte la reversión, por su identificador: también está en <code>crombolo changes</code>, como <em>Revert of Winter hours</em>. Para seguir con ella antes de publicarla, convierte ese cambio en un espacio de trabajo con <code>crombolo changes edit</code>, y publica ese espacio cuando esté listo.</p>
 </blockquote>
 <h3 id="y-ahora-que">Y ahora qué</h3>
 <p><a href="/es/tutoriales/work-on-pages-from-the-command-line">Trabajar con páginas desde la línea de comandos</a> trata las páginas de una en una.</p>`,
-      walkthrough: `{"intro":"<p>Publicarás un espacio de trabajo y después lo desharás.</p>","stages":[{"id":"publica-algo","title":"Publica algo","steps":[{"id":"cambia-el-titulo-en-un-espacio-de-trabajo","title":"Cambia el título en un espacio de trabajo","text":"","code":[{"lang":"sh","text":"bunx crombolo content update /Home --workspace \\"Winter hours\\" --new --set title=\\"Winter hours\\"\\nbunx crombolo workspace publish \\"Winter hours\\" --yes"}],"see":"<p>Verás <code>goes live   Home</code> y después <code>published</code>. La página de inicio en <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> dice <em>Winter hours</em>.</p>"}]},{"id":"deshazlo","title":"Deshazlo","steps":[{"id":"encuentra-el-cambio","title":"Encuentra el cambio","text":"","code":[{"lang":"sh","text":"bunx crombolo changes"}],"see":"<p>Verás lo que se ha publicado, lo más reciente primero, cada cosa con su identificador. <em>Winter hours</em> está arriba.</p>"},{"id":"mira-que-haria-deshacerlo","title":"Mira qué haría deshacerlo","text":"","code":[{"lang":"sh","text":"bunx crombolo revert <the id>"}],"see":"<p>Verás <code>Home  goes back</code> y después <code>Nothing was reverted: --yes reverts it.</code></p>"},{"id":"deshaz-el-cambio","title":"Deshaz el cambio","text":"","code":[{"lang":"sh","text":"bunx crombolo revert <the id> --yes"}],"see":"<p>Verás <code>made the change &quot;Undo Winter hours&quot;</code> y el comando que lo publica. La página de inicio no cambia hasta entonces.</p>"},{"id":"publica-lo-deshecho","title":"Publica lo deshecho","text":"","code":[{"lang":"sh","text":"bunx crombolo changes publish \\"Undo Winter hours\\" --yes"}],"see":"<p>La página de inicio dice lo mismo que antes.</p>","note":"<p><strong>¿Ha vuelto a cambiar desde entonces?</strong> Si alguien ha cambiado una de esas páginas después de publicar el espacio de trabajo, no se deshace nada y se nombra la página. Devuelve solo esa página a una versión anterior con <code>content rollback</code>.</p>\\n<p><strong>¿Quieres recuperar el trabajo?</strong> Deshaz lo que deshizo: también está en <code>crombolo changes</code>, como <em>Undo Winter hours</em>. Para seguir con él antes de publicarlo, conviértelo en un espacio de trabajo con <code>crombolo changes edit</code>, y publícalo cuando esté listo.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/tutoriales/work-on-pages-from-the-command-line\\">Trabajar con páginas desde la línea de comandos</a> trata las páginas de una en una.</p>","code":[]}]}]}`,
+      walkthrough: `{"intro":"<p>Publicarás un espacio de trabajo y después lo retirarás.</p>","stages":[{"id":"publica-algo","title":"Publica algo","steps":[{"id":"cambia-el-titulo-en-un-espacio-de-trabajo","title":"Cambia el título en un espacio de trabajo","text":"","code":[{"lang":"sh","text":"bunx crombolo content update /Home --workspace \\"Winter hours\\" --new --set title=\\"Winter hours\\"\\nbunx crombolo workspace publish \\"Winter hours\\" --yes"}],"see":"<p>Verás <code>goes live   Home</code> y después <code>published</code>. La página de inicio en <a href=\\"http://localhost:8080/\\">http://localhost:8080/</a> dice <em>Winter hours</em>.</p>"}]},{"id":"retiralo","title":"Retíralo","steps":[{"id":"encuentra-el-cambio","title":"Encuentra el cambio","text":"","code":[{"lang":"sh","text":"bunx crombolo changes"}],"see":"<p>Verás lo que se ha publicado, lo más reciente primero, cada cosa con su identificador. <em>Winter hours</em> está arriba.</p>"},{"id":"mira-que-haria-revertirlo","title":"Mira qué haría revertirlo","text":"","code":[{"lang":"sh","text":"bunx crombolo revert <the id>"}],"see":"<p>Verás <code>Home  goes back</code> y después <code>Nothing was reverted: --yes reverts it.</code></p>"},{"id":"revierte-el-cambio","title":"Revierte el cambio","text":"","code":[{"lang":"sh","text":"bunx crombolo revert <the id> --yes"}],"see":"<p>Verás <code>made the change &quot;Revert of Winter hours&quot;</code> y el comando que lo publica. La página de inicio no cambia hasta entonces.</p>"},{"id":"publica-la-reversion","title":"Publica la reversión","text":"","code":[{"lang":"sh","text":"bunx crombolo changes publish \\"Revert of Winter hours\\" --yes"}],"see":"<p>La página de inicio dice lo mismo que antes.</p>","note":"<p><strong>¿Ha vuelto a cambiar desde entonces?</strong> Si alguien ha cambiado una de esas páginas después de publicar el espacio de trabajo, no se revierte nada y se nombra la página. Devuelve solo esa página a una versión anterior con <code>content rollback</code>.</p>\\n<p><strong>¿Quieres recuperar el trabajo?</strong> Revierte la reversión, por su identificador: también está en <code>crombolo changes</code>, como <em>Revert of Winter hours</em>. Para seguir con ella antes de publicarla, convierte ese cambio en un espacio de trabajo con <code>crombolo changes edit</code>, y publica ese espacio cuando esté listo.</p>"},{"id":"y-ahora-que","title":"Y ahora qué","text":"<p><a href=\\"/es/tutoriales/work-on-pages-from-the-command-line\\">Trabajar con páginas desde la línea de comandos</a> trata las páginas de una en una.</p>","code":[]}]}]}`,
     },
   },
 })

@@ -106,7 +106,7 @@ bun start
 
 ### Add a block and a page
 
-In the back office, open **Home**. Under **Blocks**, choose **Add Highlight**, then **Highlight**, write the heading *Sourdough, baked daily* and choose **Create**. Choose **Save and publish**. Then open the actions beside **Home** in the tree, choose **Create**, then **Page**. Name it *Visit us*, give it the title *Visit us*, and choose **Save and publish**.
+In the back office, open **Home** and choose **Edit in workspace**. Under **Blocks**, choose **Add Highlight**, then **Highlight**, write the heading *Sourdough, baked daily* and choose **Create**. Choose **Save**. Then open the actions beside **Home** in the tree, choose **Create**, then **Page**. Name it *Visit us*, give it the title *Visit us*, and choose **Save**. Choose **Publish** beside the workspace's name, then **Publish** on the page that opens: both go live together.
 
 > You'll see the home page at <http://localhost:8080/> with its highlight, and the new page at <http://localhost:8080/visit-us>. `bunx crombolo site show` lists everything the site holds.
 

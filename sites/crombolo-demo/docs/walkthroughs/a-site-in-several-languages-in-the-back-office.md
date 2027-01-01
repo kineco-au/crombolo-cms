@@ -73,7 +73,7 @@ bun start
 
 ### Write the home page in French
 
-Open **Site**, then **Content**, then **Home**. Switch the page to French in the menu at the end of its name, name it *Accueil*, give it the title *Accueil*, and choose **Save and publish…**, then **Save and publish** with French chosen.
+Open **Site**, then **Content**, then **Home**. Choose **Edit in workspace**. Switch the page to French in the menu at the end of its name, name it *Accueil*, give it the title *Accueil*, and choose **Save**, then **Save** with French chosen. Choose **Publish** beside the workspace's name, then **Publish** on the page that opens.
 
 > You'll see the French page published. The English page is left as it was.
 
@@ -81,7 +81,7 @@ Open **Site**, then **Content**, then **Home**. Switch the page to French in the
 
 ### Send the home page
 
-From the actions beside **Home**, choose **New translation job**. Under **Languages** tick German, and choose **Send**.
+From the actions beside the home page, choose **New translation job**. Under **Languages** tick German, and choose **Send**.
 
 > You'll see the job in **Translations**, waiting for its translation.
 
@@ -105,7 +105,7 @@ Open the job again, choose **Upload translation**, and pick the file.
 
 ### Look it over and publish it
 
-Choose **In review** to open the job's workspace, then **Publish**. Look at what the translation changes, choose **Publish**, then **Publish** again to confirm.
+Choose **In review** to open the job's workspace. Choose **View all changes** to see what the translation changes, then **Back**, and **Publish** under **Scheduling**.
 
 > You'll see the home page's German name and title published.
 
