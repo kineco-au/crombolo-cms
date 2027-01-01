@@ -122,9 +122,10 @@ export function leftSays(goesAt, now = Date.now()) {
   return days === 1 ? '1 day left' : `${days} days left`
 }
 
+const EDITED = 'Edited in a workspace'
 const tagsOf = ({ restoring, edited, place, typeGone }) => [
   ...(restoring ? [{ says: 'Being restored', ...BLUE }] : []),
-  ...(edited ? [{ says: 'Edited in a workspace', ...BLUE }] : []),
+  ...(edited ? [{ says: EDITED, ...BLUE }] : []),
   ...(place.gone ? [{ says: 'Its place is gone', ...AMBER }] : []),
   ...(typeGone ? [{ says: 'Its type is gone', ...AMBER }] : []),
 ]
@@ -263,7 +264,11 @@ export function restoreAsk(name, plan) {
 export const restoredSays = (names) =>
   `Restored to ${names.length === 0 ? 'the top level' : placeSays(names)}`
 
-export const deleteAsk = (item) => ({ title: `Delete ${item.name}?`, ...wentRows(item) })
+export const deleteAsk = (item) => ({
+  title: `Delete ${item.name}?`,
+  ...(item.edited ? { note: EDITED } : {}),
+  ...wentRows(item),
+})
 
 /** `held` are of the total, and stay as one below isn’t theirs to delete. */
 export const emptyAsk = (kind, { total, hidden, held = 0 }) => ({

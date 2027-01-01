@@ -230,6 +230,8 @@ describe('what is asked', () => {
       rows: [{ name: 'Ropes', noun: 'Page' }],
       more: '',
     })
+    expect(deleteAsk(item()).note).toBeUndefined()
+    expect(deleteAsk(item({ edited: true })).note).toBe('Edited in a workspace')
     const title = 'Empty the recycle bin?'
     expect(emptyAsk('content', { total: 22, hidden: 0 })).toEqual({
       title,
