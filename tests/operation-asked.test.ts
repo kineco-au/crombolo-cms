@@ -114,7 +114,7 @@ describe(`sequences with their workspaces requested first (${dialectUnderTest}, 
     'one workspace: change Spare',
     'one workspace: change Item',
     'one workspace: go live',
-    'Main: undo step 3',
+    'published: undo step 3',
   ])
   holds('two workspaces, one after the other', 'pages', [
     'one workspace: change Item',
@@ -123,7 +123,7 @@ describe(`sequences with their workspaces requested first (${dialectUnderTest}, 
     'another: go live',
   ])
   holds('one language of a page', 'mixed', [
-    'Main: unpublishDanish About',
+    'published: unpublishDanish About',
     'one workspace: publish About',
     'one workspace: go live',
   ])

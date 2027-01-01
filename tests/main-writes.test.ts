@@ -20,8 +20,8 @@ import { writeToMain } from './support/main-writes.ts'
 import { countSecondAsk, testFileIn } from './support/second-asks.ts'
 
 const ROOT = join(import.meta.dir, '..')
-/** The stories that take away a change made straight to Main, or what is done with a draft there. */
-const TAKEN_ON = ['1123', '1124']
+/** The story that takes away what is done with a draft in Main. */
+const TAKEN_ON = ['1123']
 
 const open: Harness[] = []
 afterEach(async () => {
@@ -135,7 +135,7 @@ test('the ways a test has round the rule are used by no more files than they wer
     ['eachPublished', /eachPublished: true/, 330, 'story 1126'],
     ['undoesPublished', /undoesPublished: true/, 0, 'story 1126'],
     ['setUpPublished', /setUpPublished: true/, 49, 'story 1126'],
-    ['aboutMain or writesMain', /(?:writesMain: |aboutMain\()'\d+'/, 88, 'stories 1123 and 1124'],
+    ['aboutMain or writesMain', /(?:writesMain: |aboutMain\()'\d+'/, 83, 'story 1123'],
   ] as const)
     expect(
       uses(pattern),

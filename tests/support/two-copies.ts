@@ -2,18 +2,31 @@
  * Two copies of one site, each change of the first taken by the second as a person's site takes
  * it. The bundle may be rewritten on its way, as an older release would have made it.
  */
+import { ChangeRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
-import type { ChangeBundle } from '@crombolo/transfer'
+import { type ChangeBundle, revertRun } from '@crombolo/transfer'
+import { besideRevert, placesBack, readUndo } from '../../packages/server/src/change-undo.ts'
 import { packChange } from '../../packages/server/src/remote-changes.ts'
+import { someone } from './content-site.ts'
 import { type Harness, ORIGIN } from './harness.ts'
 import { DA, EN, startOn } from './operation-mixed.ts'
-import { CHANGES, CONFIG, changesOf, closeChanges, startOf } from './operation-site.ts'
+import {
+  CONFIG,
+  changesOf,
+  closeChanges,
+  reverted,
+  savedStart,
+  startOf,
+  waitingPublished,
+  waitingUndo,
+} from './operation-site.ts'
 import { untar } from './tar.ts'
 import {
   ACCEPT,
   type ContentKind,
   type OperationsSite,
   operationsSite,
+  type SavedSite,
   WORKSPACES,
 } from './workspace-operations.ts'
 
@@ -79,7 +92,23 @@ export async function publishedThere(s: OperationsSite, workspace: string) {
   return s.send('POST', at, { accept: [...ACCEPT, ...plan.findings.map(({ id }) => id)] })
 }
 
-export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
+type Start = 'mixed' | 'pages' | 'library'
+
+/** The same site as an earlier release left it, on `pages` with a newer draft and a page never published. */
+const withDrafts = (site: Start, saved: SavedSite, keys: ReadonlyMap<string, string>) =>
+  savedStart(`${site} with drafts in Main`, async () => {
+    const s = await operationsSite({ writesMain: '1123', from: saved, config: CONFIG })
+    const more = new Map(keys)
+    if (site === 'pages') {
+      await s.change('document', keys.get('Newer') as string, 'Newer draft')
+      more.set('Never', await s.make('document', 'Never made', keys.get('Item') as string))
+    }
+    await closeChanges(s)
+    return { s, more }
+  })
+
+/** With `drafts`, what is asked of either's Main is written there and may be left unpublished. */
+export async function twoCopies(site: Start = 'mixed', { drafts = false } = {}) {
   const begun = async () => {
     if (site === 'mixed') {
       const { saved, more } = await startOn()
@@ -88,9 +117,12 @@ export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
     const { saved, more } = await startOf(site)
     return { saved, keys: new Map([...more.labels].map(([key, name]) => [name, key])) }
   }
-  const { saved, keys } = await begun()
-  const first = await operationsSite({ writesMain: '1124', from: saved, config: CONFIG })
-  const second = await operationsSite({ writesMain: '1124', from: saved, config: CONFIG })
+  const start = await begun()
+  const left = drafts ? await withDrafts(site, start.saved, start.keys) : undefined
+  const { saved, keys } = left ? { saved: left.saved, keys: left.more } : start
+  const writes = drafts ? { writesMain: '1123' } : {}
+  const first = await operationsSite({ ...writes, from: saved, config: CONFIG })
+  const second = await operationsSite({ ...writes, from: saved, config: CONFIG })
 
   const given = async (from: string) => {
     const response = await remote(first, from)
@@ -197,9 +229,38 @@ export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
         out.push((await given(`changes/${id}/bundle`)).change)
       return out
     },
+    /** Undoes one of the first site's changes, and publishes what that makes. */
     async undone(n = 0) {
-      const id = (await changesOf(first))[n]
-      return first.send('POST', `${CHANGES}/${id}/revert`, {})
+      const undone = await reverted(first, (await changesOf(first))[n] as string)
+      const waits = await waitingUndo(undone)
+      return waits ? waitingPublished(first, waits) : undone
+    },
+    /** Undoes its last change in one step, as a release before 0.118.0 did: with the draft beside it. */
+    async undoneAtOnce() {
+      const key = (await changesOf(first))[0] as string
+      const { id } = await first.read<{ id: string }>('/user/current')
+      await first.db.transaction(async (tx) => {
+        const record = new ChangeRepository(tx)
+        const change = await record.byId(key)
+        if (!change) throw new Error(`There is no change ${key}`)
+        const undo = await readUndo(
+          tx,
+          change,
+          { ...someone({ id }), isAdmin: true },
+          async () => true,
+        )
+        const places = placesBack(tx, undo)
+        await places.out()
+        const { runId, check } = await revertRun(tx, key, { beside: besideRevert(undo) })
+        if (!runId) throw new Error(check.outstanding.map(({ message }) => message).join(' '))
+        await tx.q
+          .updateTable('content_transfer_run')
+          .set({ change_kind: 'revert', name: 'Revert', change_key: runId })
+          .where('id', '=', runId)
+          .execute()
+        await record.items(runId, await places.rest(runId))
+      })
+      await first.h.server.poll()
     },
     async close() {
       await first.close()

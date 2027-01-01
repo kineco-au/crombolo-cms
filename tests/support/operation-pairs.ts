@@ -1,6 +1,6 @@
 /**
  * Story 938: every pair of operations: one, then another on the same item, on what it is in or on
- * what is below it, in Main, in a workspace that is then published, and across the two.
+ * what is below it: each published at once, in one workspace, and across the two (story 1124).
  */
 import { describe, expect, test } from 'bun:test'
 import { settleAnswers } from './answers.ts'
@@ -40,6 +40,7 @@ import {
   changesOf,
   closeChanges,
   noteBinned,
+  publishedAtOnce,
   reverted,
   type SequenceSite,
   sequenceSite,
@@ -50,10 +51,12 @@ import {
 import { type Untils, withUntil } from './operation-until.ts'
 import {
   type Aim,
+  type Done,
   goesTo,
+  inItsOwnWorkspace,
   isRefused,
   mayBe,
-  NOT_RECORDED,
+  notRecorded,
   OPERATIONS,
   type Operation,
   type Place,
@@ -65,10 +68,10 @@ import { expectUndamaged } from './undamaged.ts'
 import { ACCEPT } from './workspace-operations.ts'
 
 export const PLACES = [
-  'in Main',
-  'in a workspace',
-  'in a workspace then in Main',
-  'in Main then in a workspace',
+  'published, then published',
+  'in one workspace',
+  'in a workspace, then published by another',
+  'published by another, then in a workspace',
 ] as const
 export type Where = (typeof PLACES)[number]
 export const ON = ['it', 'what it is in', 'what is below it'] as const
@@ -104,14 +107,14 @@ export const kindOf = (tree: Tree, what: 'branch' | 'leaf'): ItemKind =>
         ? 'folder'
         : 'element'
 
-const placesOf = (where: Where): readonly [Place, Place] =>
-  where === 'in Main'
-    ? ['Main', 'Main']
-    : where === 'in a workspace'
+export const placesOf = (where: Where): readonly [Place, Place] =>
+  where === 'published, then published'
+    ? ['published', 'published']
+    : where === 'in one workspace'
       ? ['a workspace', 'a workspace']
-      : where === 'in a workspace then in Main'
-        ? ['a workspace', 'Main']
-        : ['Main', 'a workspace']
+      : where === 'in a workspace, then published by another'
+        ? ['a workspace', 'published']
+        : ['published', 'a workspace']
 
 /** Why a pair isn't tried; undefined for one that is. */
 export function whyNot({ tree, where, subject, first, then, on }: Pair): string | undefined {
@@ -143,11 +146,10 @@ export function whyNot({ tree, where, subject, first, then, on }: Pair): string 
     const into = on === 'it' && [first, then].find((each) => each === 'make' || each === 'import')
     if (into || first === 'make' || first === 'import') return 'a picture holds nothing'
   }
-  if (then === 'undo' && two === 'Main' && !across && on === 'it' && first !== 'undo') {
-    const why = NOT_RECORDED[tree][first]
+  if (then === 'undo' && two === 'published' && !across && on === 'it' && first !== 'undo') {
+    const why = first === 'make' ? undefined : notRecorded(first, kind)
     if (why) return why
-  } else if ((then === 'undo' && two === 'Main') || (first === 'undo' && one === 'Main'))
-    if (tree === 'media') return NOT_RECORDED.media.change
+  }
   if (tree === 'library' && subject === 'branch' && first === 'import' && one === 'a workspace')
     if (on !== 'what it is in' || across)
       return 'the folders an import brings are made by the publish (616)'
@@ -160,7 +162,7 @@ export function whyNot({ tree, where, subject, first, then, on }: Pair): string 
     return 'what is below it is in the bin with it, so nothing was done to it'
   if (makes && !across && RESTORES.has(then) && on !== 'what it is in')
     return 'what was just made is not in the bin'
-  if (makes && then === 'undo' && on === 'what is below it' && two === 'Main')
+  if (makes && then === 'undo' && on === 'what is below it' && two === 'published')
     return 'it was made by the change that made what it is in'
   return undefined
 }
@@ -393,7 +395,9 @@ export async function step(
   const now = workspace ? await stateOf(s, workspace) : main
   const recorded = await changesOf(s)
   const say = (says: string) =>
-    run.steps.push(`${inWorkspace ? 'in the workspace' : 'in Main'}, ${operation} ${name}: ${says}`)
+    run.steps.push(
+      `${inWorkspace ? 'in the workspace' : 'published'}, ${operation} ${name}: ${says}`,
+    )
   if (operation === 'undo' && !inWorkspace && !undoes?.change) {
     say('nothing was recorded to undo')
     if (undoes && differs(labels, undoes.before, undoes.after).length === 0)
@@ -410,7 +414,11 @@ export async function step(
     ...(undoes?.change ? { change: undoes.change } : {}),
   }
   const earlier = typeof undo === 'object' ? undo : undefined
-  const first = earlier ? { answer: earlier.answer, made: undefined } : await doing.run(aim)
+  const first: Done = earlier
+    ? { answer: earlier.answer }
+    : !inWorkspace && inItsOwnWorkspace(operation, kind, now.get(key))
+      ? await publishedAtOnce(s, (own) => doing.run({ ...aim, workspace: own }))
+      : await doing.run(aim)
   const { made } = first
   let { answer } = first
   let publishes = false
@@ -483,7 +491,7 @@ export async function step(
     if (!inWorkspace) noteBinned(s, now, after)
     const change = (await changesOf(s)).find((each) => !recorded.includes(each))
     const wrote = !inWorkspace && whole.done && differs(labels, now, after).length > 0
-    if (wrote && !change && !unrecorded(s.tree, operation, now.get(key)))
+    if (wrote && !change && !unrecorded(operation, kind, now.get(key)))
       faults.push({ rule: 'recorded', says: `${operation} is in no change` })
     return { made, before: now, after, change }
   }
@@ -688,7 +696,7 @@ export async function goLive(
     ).filter(({ says }) => !run.mixed || !/^in .* the order is /.test(says)),
   )
   await visited(run, after)
-  noteBinned(s, main, after, false)
+  noteBinned(s, main, after)
   const change = (await changesOf(s)).find((each) => !recorded.includes(each))
   return { change, before: main, after }
 }
@@ -734,7 +742,7 @@ export async function publish(run: Run, alone: boolean, second?: SequenceSite): 
 
 /** Whether what a pair publishes is taken on a second site: what one workspace did to one item. */
 export const isCarried = ({ where, on }: Pick<Pair, 'where' | 'on'>) =>
-  where === 'in a workspace' && on === 'it'
+  where === 'in one workspace' && on === 'it'
 
 export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: string[] }> {
   const s = await sequenceSite(pair.tree)
@@ -780,18 +788,18 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
     const prepare = async (operation: string, key: string, place: Place, isFirst: boolean) => {
       const its = kindAt(key)
       if (operation === 'publish' && PUBLISHED.has(its)) {
-        if (place === 'Main') await s.change(its as never, key, s.fresh('Draft'))
-        else
-          for (const each of sites)
-            await each.ok('PUT', `/${its}/${key}/unpublish`, { cultures: null })
+        for (const each of sites)
+          await each.ok('PUT', `/${its}/${key}/unpublish`, { cultures: null })
       }
       if (RESTORES.has(operation) && (isFirst || !(first === 'bin' && key === focus))) {
         const before = await stateOf(s)
+        // It is there already, by itself or with what it is in.
+        if (before.get(key)?.binned) return
         const path = its === 'folder' ? 'element/folder' : its
         await s.ok('PUT', `/${path}/${key}/move-to-recycle-bin`)
         noteBinned(s, before, await stateOf(s))
       }
-      if (operation === 'undo' && place === 'Main' && (isFirst || !ofFirst)) {
+      if (operation === 'undo' && place === 'published' && (isFirst || !ofFirst)) {
         const before = await stateOf(s)
         const had = await changesOf(s)
         if (tree === 'library') {
@@ -809,7 +817,8 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
       needs.push([then, second, two, false])
     // What puts something in the bin is done last: nothing changes it there (story 1150).
     const bins = ([operation, , place]: Parameters<typeof prepare>) =>
-      RESTORES.has(operation) || (operation === 'undo' && place === 'Main' && tree === 'library')
+      RESTORES.has(operation) ||
+      (operation === 'undo' && place === 'published' && tree === 'library')
     const binned = needs.filter(bins)
     for (const need of needs.filter((each) => !bins(each))) await prepare(...need)
 
@@ -820,7 +829,7 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
     if (edits.length === 0) for (const need of binned) await prepare(...need)
     if (one === 'a workspace' || two === 'a workspace') {
       run.began = await stateOf(s)
-      if (first !== 'import' || one === 'Main') run.workspace = await s.opened('Here')
+      if (first !== 'import' || one === 'published') run.workspace = await s.opened('Here')
     }
     if (edits.length > 0) {
       if (run.workspace) for (const each of edits) await edited(kindAt(each), each, run.workspace)
@@ -833,10 +842,10 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
       key: focus,
       kind,
       inWorkspace: one === 'a workspace',
-      ...(first === 'undo' && one === 'Main' ? { undoes: earlier.get(focus) } : {}),
+      ...(first === 'undo' && one === 'published' ? { undoes: earlier.get(focus) } : {}),
     })
     // What the workspace does next, it does to Main as it is now.
-    if (one === 'Main' && two === 'a workspace') run.began = await stateOf(s)
+    if (one === 'published' && two === 'a workspace') run.began = await stateOf(s)
     let key: string | undefined = focus
     if (!across) {
       const { made, after } = did
@@ -852,7 +861,7 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
         key,
         kind: its,
         inWorkspace: two === 'a workspace',
-        ...(then === 'undo' && two === 'Main'
+        ...(then === 'undo' && two === 'published'
           ? {
               undoes: ofFirst
                 ? { change: did.change, before: did.before, after: did.after }

@@ -42,7 +42,7 @@ A store that serves its files itself, such as a public bucket, serves a held one
 
 ## Implementation
 
-**The fault first.** `tests/media-deleted-for-good.test.ts` failed throughout: the deletion was in no change, and the publish left the file at its address. The pairs of `tests/operation-pairs-media-main.test.ts` failed once they were off the waiting list, with *delete is in no change*. `WAITING` is empty now.
+**The fault first.** `tests/media-deleted-for-good.test.ts` failed throughout: the deletion was in no change, and the publish left the file at its address. The pairs of `tests/operation-pairs-media-published.test.ts` failed once they were off the waiting list, with *delete is in no change*. `WAITING` is empty now.
 
 - **Recorded** by the media operations inside the deletion's own transaction (`removed` of `createMediaEventSink`), so the back office, the Management API, a background job and `crombolo` all do it. Emptying the bin in parts keeps one change open until the last part.
   What a change had moved to the bin is kept in that change, as a page is, and not in a second one. What a member, an extension or the site's own code deletes is in none, and its files go at once.

@@ -36,6 +36,7 @@ function harmed(asked: Asked, harm: (answer: Response) => Promise<Response | und
 }
 const inIt = (method: string) => (m: string, path: string) =>
   m === method && path.includes(s.keys.item)
+const PUBLISH: Asked = (method, path) => method === 'POST' && path.endsWith('/publish')
 const change = (inWorkspace = false) =>
   step(run, { operation: 'change', key: s.keys.item, kind: 'document', inWorkspace })
 const rules = () => new Set(run.faults.map((f) => f.rule))
@@ -71,7 +72,7 @@ const FAULTS: Record<Rule, { fault: string; says: string; does(harm: boolean): P
     fault: 'a save refused, and made all the same',
     says: 'refused, and Item has “Changed',
     async does(harm) {
-      if (harm) harmed(inIt('PUT'), async () => Response.json({ message: 'No.' }, { status: 409 }))
+      if (harm) harmed(PUBLISH, async () => Response.json({ message: 'No.' }, { status: 409 }))
       await change()
     },
   },
@@ -108,7 +109,7 @@ const FAULTS: Record<Rule, { fault: string; says: string; does(harm: boolean): P
       await change(true)
       if (harm)
         harmed(
-          (method, path) => method === 'POST' && path.endsWith('/publish'),
+          PUBLISH,
           async () => void (await s.change('document', s.keys.item, 'Something else')),
         )
       await publish(run, true)
@@ -163,10 +164,7 @@ const FAULTS: Record<Rule, { fault: string; says: string; does(harm: boolean): P
     async does(harm) {
       const did = await change()
       if (harm)
-        harmed(
-          (method, path) => method === 'POST' && path.endsWith('/publish'),
-          async () => void (await s.change('document', s.keys.item, 'Not put back')),
-        )
+        harmed(PUBLISH, async () => void (await s.change('document', s.keys.item, 'Not put back')))
       await step(run, {
         operation: 'undo',
         key: s.keys.item,
@@ -181,8 +179,8 @@ const FAULTS: Record<Rule, { fault: string; says: string; does(harm: boolean): P
     says: 'change is in no change',
     async does(harm) {
       if (harm)
-        harmed(inIt('PUT'), async () => {
-          await s.db.exec("DELETE FROM content_transfer_run WHERE change_kind = 'edit'")
+        harmed(PUBLISH, async () => {
+          await s.db.exec("DELETE FROM content_transfer_run WHERE change_kind = 'merge'")
           return undefined
         })
       await change()

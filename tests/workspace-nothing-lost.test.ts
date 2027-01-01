@@ -112,7 +112,8 @@ describe(`what a workspace holds is not lost with what it was in (${dialectUnder
           using(tree, async ({ there, main, isIn, changes, listed, publish, refusal, here }) => {
             const made = await there.make('Made', 'spare')
             if (last !== 'deletes') await main.bin('spare')
-            if (last !== 'bins') await main.remove('spare')
+            if (last === 'bins, then deletes') await main.removeBinned('spare')
+            if (last === 'deletes') await main.remove('spare')
             expect(await isIn(made, here)).toBe('top')
             expect(await listed(made, null)).toBe(true)
             expect(await changes()).toContainEqual(

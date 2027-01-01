@@ -146,7 +146,7 @@ export interface Done {
 export interface MixedOperation {
   kinds: readonly MixedKind[]
   /** Where alone it is done; both without. */
-  only?: 'Main' | 'a workspace'
+  only?: 'published' | 'a workspace'
   makes?: boolean
   run(doing: Doing): Promise<Done | Response>
 }
@@ -360,7 +360,7 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
   }),
   publishDanish: {
     kinds: PUBLISHED,
-    only: 'Main',
+    only: 'published',
     run: ({ s, key, kind }) => s.send('PUT', `/${kind}/${key}/publish`, schedules([DA])),
   },
   unpublish: asItem(PUBLISHED, ({ s, key, kind, workspace }) =>
@@ -456,7 +456,7 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
   ),
   restore: {
     kinds: ITEMS,
-    only: 'Main',
+    only: 'published',
     run: ({ s, key, kind }) =>
       s.send('PUT', `/recycle-bin/${kind}/${key}/restore`, { target: null }),
   },
@@ -500,7 +500,7 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
   /** Both gather in one change of Main, as they are made within its time (story 1204). */
   addFieldBesideMemberType: {
     kinds: ['type'],
-    only: 'Main',
+    only: 'published',
     async run(doing) {
       const set = await memberTypeSet(doing.s)
       if (!set.ok) return set
@@ -518,10 +518,10 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
       if (own) own.name = doing.s.fresh('Field')
     }),
   ),
-  importFiles: { kinds: ['file'], only: 'Main', run: ({ s }) => filesImported(s) },
+  importFiles: { kinds: ['file'], only: 'published', run: ({ s }) => filesImported(s) },
   importCutShortAndUndone: {
     kinds: ['file'],
-    only: 'Main',
+    only: 'published',
     run: ({ s }) => cutShortAndUndone(s),
   },
   saveFile: asItem(['file'], ({ s, key, workspace }) =>
@@ -688,7 +688,6 @@ async function filled(s: OperationsSite) {
 export const startOn = (dialect?: DialectName) =>
   savedStart(`mixed on ${dialect}`, async () => {
     const s = await operationsSite({
-      writesMain: '1124',
       config: CONFIG,
       files: FILES,
       ...(dialect ? { dialect } : {}),
@@ -760,7 +759,7 @@ export function mixedSteps(next: () => number, places: readonly SequencePlace[])
   const things: Thing[] = Object.entries(MIXED_THINGS).map(([on, kind]) => ({
     on,
     kind,
-    place: 'Main',
+    place: 'published',
   }))
   const touched: Thing[] = []
   const steps: Planned[] = []
@@ -769,10 +768,10 @@ export function mixedSteps(next: () => number, places: readonly SequencePlace[])
   while (steps.length < length) {
     const id = steps.length + 1
     const place = one([...places, 'one workspace', 'one workspace'] as const)
-    const inWorkspace = place !== 'Main'
+    const inWorkspace = place !== 'published'
     if (inWorkspace && steps.some((s) => s.place === place) && next() < 0.15) {
       steps.push({ id, place, operation: 'go live' })
-      for (const thing of things) if (thing.place === place) thing.place = 'Main'
+      for (const thing of things) if (thing.place === place) thing.place = 'published'
       continue
     }
     if (!inWorkspace && next() < 0.15) {
@@ -780,7 +779,7 @@ export function mixedSteps(next: () => number, places: readonly SequencePlace[])
         (s) =>
           !undone.has(s.id) &&
           s.operation !== 'undo' &&
-          (s.operation === 'go live' || s.place === 'Main'),
+          (s.operation === 'go live' || s.place === 'published'),
       )
       if (can.length === 0) continue
       const { id: undoes } = one(can)
@@ -788,13 +787,13 @@ export function mixedSteps(next: () => number, places: readonly SequencePlace[])
       steps.push({ id, place, operation: 'undo', undoes })
       continue
     }
-    const found = (thing: Thing) => thing.place === 'Main' || thing.place === place
+    const found = (thing: Thing) => thing.place === 'published' || thing.place === place
     const near = touched.filter(found)
     const to = near.length > 0 && next() < 0.6 ? one(near) : one(things.filter(found))
     const can = Object.entries(MIXED_OPERATIONS).filter(
       ([name, { kinds, only }]) =>
         kinds.includes(to.kind) &&
-        (!only || (only === 'Main') !== inWorkspace) &&
+        (!only || (only === 'published') !== inWorkspace) &&
         (name !== 'undo' || inWorkspace),
     )
     const [operation, { makes }] = one(can)
@@ -833,7 +832,7 @@ export async function playedMixed(
 ): Promise<{ steps: string[]; faults: Fault[] }> {
   const { saved, more } = await startOn(between?.[0])
   const on = between ? { dialect: between[0] } : {}
-  const s = await operationsSite({ writesMain: '1124', from: saved, config: CONFIG, ...on })
+  const s = await operationsSite({ from: saved, config: CONFIG, ...on })
   const labels = new Map([...more.keys].map(([name, key]) => [key, name]))
   const writes = writesOf(s)
   const second = alone ? undefined : await beside(s, more.keys, more.writes, labels, between?.[1])
@@ -965,7 +964,7 @@ export async function playedMixed(
     const kind = typeof on === 'string' ? MIXED_THINGS[on] : own?.kind
     if (!key || !kind) return void said.push(`${says}: what it is done to was never made`)
     const doing = MIXED_OPERATIONS[operation] as MixedOperation
-    const inWorkspace = place !== 'Main'
+    const inWorkspace = place !== 'published'
     if (inWorkspace && !open.has(place)) open.set(place, await s.opened(place))
     const workspace = open.get(place)
     let made: string | undefined

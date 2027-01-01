@@ -905,6 +905,7 @@ Users, groups, members, member types, languages, the dictionary, hostnames, webh
 ### Known faults, not fixed in this release
 
 - **Some imports can still stop halfway (1350).** A site’s first content, an extension’s own content, an import that replaces the whole site, and some parts of a deploy are written straight to the live site. If the server stops during one, `crombolo health` says so and tells you what to do. From 0.119.0, every import will go in completely or not at all. If this happens while a new site’s first content goes in and the import’s files are lost, start again with a new, empty database, or revert the import with `crombolo site revert <run>`. The revert is refused on a hosted site that takes its types only from its deployed files. An import that brings the site’s own code, such as `routes/`, and is finished later replaces what was published to those files meanwhile.
+- **Media can stand in another order on a second site after a revert (1079).** This can happen where that site took a workspace while it was still open, and the workspace had deleted media. Every file and folder is there. Put them in order by hand on that site.
 - **A page saved while a file in one of its fields is still uploading is saved without it (1356).** The file shows in the field once it has arrived. Save again to keep it.
 
 ## v0.117.1 — 2026-12-31

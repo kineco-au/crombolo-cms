@@ -15,6 +15,7 @@ import { breaks, type Fault, type Rule, readOnce, reasonOf } from './operation-r
 import {
   changesOf,
   closeChanges,
+  publishedAtOnce,
   reverted,
   savedStart,
   waitingPublished,
@@ -504,13 +505,13 @@ export function whyNotTyped({ of, where, first, then }: TypePair): string | unde
   if (of !== 'with a start-up file' && coded.includes(true))
     return 'the site’s own code is changed alike whatever is beside it'
   if (of === 'with a start-up file') {
-    if (where !== 'in a workspace') return 'the site’s own code is changed in a workspace alone'
+    if (where !== 'in one workspace') return 'the site’s own code is changed in a workspace alone'
     if (!coded.includes(true) || [first, then].some((n, i) => !coded[i] && n !== 'undo'))
       return 'the rest is tried on a type without'
   }
   if ([first, then].includes('another editor') && of !== 'page' && of !== 'composition')
     return 'what a field holds is converted alike for each, so a page’s own and one it is built with'
-  const across = where !== 'in Main' && where !== 'in a workspace'
+  const across = where !== 'published, then published' && where !== 'in one workspace'
   if (first === 'make again' && of !== 'unused') return 'a type with items is not deleted'
   if (then === 'make again' && of !== 'unused') return 'a type with items is not deleted'
   if (first === 'delete' && of !== 'unused' && then !== 'undo')
@@ -559,7 +560,7 @@ async function pageWithBlock(s: OperationsSite, block: string): Promise<void> {
 
 export async function typeSite(of: Of): Promise<TypeSite> {
   const saved = await savedStart(`type ${of}`, async () => {
-    const s = await operationsSite({ writesMain: '1124' })
+    const s = await operationsSite()
     const kind = TYPES[of]
     await s.ok('POST', '/data-type', {
       id: AS_LINES,
@@ -591,7 +592,7 @@ export async function typeSite(of: Of): Promise<TypeSite> {
     await closeChanges(s)
     return { s, more: { type, made, items, other } }
   })
-  const s = await operationsSite({ writesMain: '1124', from: saved.saved })
+  const s = await operationsSite({ from: saved.saved })
   return {
     s,
     of,
@@ -677,7 +678,7 @@ async function step(
   const now = workspace ? await linesOf(t, workspace) : main
   const had = await changesOf(s)
   const operation = TYPE_OPERATIONS[name] as TypeOperation
-  const where = workspace ? 'in the workspace' : 'in Main'
+  const where = workspace ? 'in the workspace' : 'published'
   const expected =
     name === 'undo'
       ? undoes
@@ -698,7 +699,11 @@ async function step(
     return { before: now, after: now }
   }
   let answer: Response
-  if (name !== 'undo') answer = await operation.run(t, now, workspace)
+  if (name !== 'undo' && workspace) answer = await operation.run(t, now, workspace)
+  else if (name !== 'undo')
+    answer = (
+      await publishedAtOnce(s, async (own) => ({ answer: await operation.run(t, now, own) }))
+    ).answer
   else if (workspace) {
     const path = await changedThere(t, workspace)
     if (!path) {
@@ -900,10 +905,10 @@ export async function triedTypes(pair: TypePair): Promise<{ faults: Fault[]; ste
   const t = await typeSite(pair.of)
   const { s } = t
   const [one, two] = {
-    'in Main': [false, false],
-    'in a workspace': [true, true],
-    'in a workspace then in Main': [true, false],
-    'in Main then in a workspace': [false, true],
+    'published, then published': [false, false],
+    'in one workspace': [true, true],
+    'in a workspace, then published by another': [true, false],
+    'published by another, then in a workspace': [false, true],
   }[pair.where] as [boolean, boolean]
   try {
     const kept = await linesOf(t)

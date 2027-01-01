@@ -9,6 +9,7 @@ interface Carried {
   story: number
   fault: RegExp
   follows?: RegExp
+  at?: RegExp
   after: readonly RegExp[]
   kept: readonly Kept[]
 }
@@ -27,6 +28,29 @@ export const CARRIED: readonly Carried[] = [
         trees: ['pages', 'media'],
         ahead: true,
         steps: ['one workspace: sort Above'],
+      },
+    ],
+  },
+  {
+    // Media that a workspace taken while open binned with what they were in come back by an undo in another order.
+    story: 1079,
+    fault: /^carried: in .* the order is /,
+    at: /^(undo|publish the undo of)$/,
+    after: [/^media in a workspace: bin, taken while open$/],
+    kept: [
+      {
+        name: 'carried: binned in a workspace taken while open, then what it is in, and that undone',
+        trees: ['media'],
+        ahead: true,
+        asked: true,
+        steps: [
+          'one workspace: bin Before',
+          'published: import Above',
+          'one workspace: bin Above',
+          'published: bin Item',
+          'one workspace: go live',
+          'published: undo step 5',
+        ],
       },
     ],
   },
@@ -54,14 +78,14 @@ export const CARRIED: readonly Carried[] = [
       {
         name: 'carried: changed and binned by a workspace, what it is in binned in Main',
         trees: ['media'],
-        steps: ['one workspace: change Deep', 'one workspace: bin Deep', 'Main: bin Below'],
+        steps: ['one workspace: change Deep', 'one workspace: bin Deep', 'published: bin Below'],
       },
       {
         name: 'carried: its file replaced and binned by a workspace, what uses it deleted in Main',
         trees: ['mixed'],
         steps: [
           'one workspace: replaceFile Photo',
-          'Main: delete Uses',
+          'published: delete Uses',
           'one workspace: bin Photo',
         ],
       },
@@ -77,13 +101,17 @@ export const CARRIED: readonly Carried[] = [
     story: 1081,
     fault: /^carried: it has a conflict: .* was made here too, as ".*", at the same address/,
     follows: ITS,
-    after: [/^(library|mixed) in .*: copy/],
+    after: [/^(library|mixed) .*: copy/],
     kept: [
-      { name: 'carried: a Library item copied', trees: ['mixed'], steps: ['Main: copy Saying'] },
+      {
+        name: 'carried: a Library item copied',
+        trees: ['mixed'],
+        steps: ['published: copy Saying'],
+      },
       {
         name: 'carried: copied by a workspace and in Main',
         trees: ['library'],
-        steps: ['one workspace: copy Never', 'Main: copy Never'],
+        steps: ['one workspace: copy Never', 'published: copy Never'],
       },
     ],
   },
@@ -155,131 +183,20 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // A move or a copy is refused on the other site for a name something beside it has.
-    story: 1081,
-    fault:
-      /^carried: it has a conflict: .* (is at the address of another page here|was made here too, as ".*", at the same address)/,
-    follows: ITS,
-    after: [/^pages in .*: copy/, /: (move|undo|change)/],
-    kept: [
-      {
-        name: 'carried: renamed in a draft, then moved beside a copy',
-        trees: ['pages'],
-        steps: ['Main: copy Below', 'Main: change Below', 'Main: move Below'],
-      },
-      {
-        name: 'carried: copied by two workspaces, one copy renamed in a draft',
-        trees: ['pages'],
-        steps: [
-          'another: copy Below',
-          'one workspace: copy Below',
-          'one workspace: go live',
-          'Main: change what step 2 made',
-        ],
-      },
-    ],
-  },
-  {
-    // The undo of a deletion isn't taken where a draft was beside what was live.
-    story: 1326,
-    fault: /^carried: it has a conflict, over what was left there: .* was changed here since/,
-    follows: ITS,
-    after: [/ in Main: delete/, / in Main: undo/],
-    kept: [
-      {
-        name: 'carried: a page with a newer draft deleted, and that undone (1075)',
-        trees: ['pages'],
-        steps: ['Main: delete Newer', 'Main: undo step 1'],
-      },
-      {
-        name: 'carried: a deletion of one with a newer draft undone (1075)',
-        trees: ['library'],
-        steps: ['Main: delete Newer', 'Main: undo step 1'],
-      },
-    ],
-  },
-  {
-    // A page with a draft in Main that the other site was never sent asks for that draft.
-    story: 1145,
-    fault: /^carried: it has a conflict, .* needs ".*", which this site does not have/,
-    follows: ITS,
-    after: [/^(pages|mixed) in Main: (change|note|write|writeDanish)/],
-    kept: [
-      {
-        name: 'carried: a draft in Main, copied and moved by a workspace, taken down in Main',
-        trees: ['pages'],
-        steps: [
-          'Main: change Within',
-          'one workspace: copy Within',
-          'Main: unpublish Within',
-          'one workspace: move Within',
-        ],
-      },
-      {
-        name: 'carried: a draft in Main, then taken down and noted by a workspace',
-        trees: ['mixed'],
-        steps: ['Main: note Home', 'one workspace: unpublish Home', 'one workspace: note Home'],
-      },
-      {
-        name: 'carried: a draft in Main over a page a workspace changed, then taken down',
-        trees: ['pages'],
-        steps: ['one workspace: change Item', 'Main: change Item', 'Main: unpublish Item'],
-      },
-      {
-        name: 'carried: a draft in Main, taken down there, then changed by a workspace',
-        trees: ['pages'],
-        steps: ['Main: change Deep', 'Main: unpublish Deep', 'another: change Deep'],
-      },
-      {
-        name: 'carried: a draft in Main, binned, restored and changed again',
-        trees: ['pages'],
-        once: true,
-        steps: [
-          'Main: change Within',
-          'Main: bin Within',
-          'Main: restore Within',
-          'Main: change Within',
-        ],
-      },
-      {
-        name: 'carried: a draft in Main in one language, taken down by a workspace and written by another',
-        trees: ['mixed'],
-        steps: [
-          'Main: writeDanish Uses',
-          'one workspace: unpublish Uses',
-          'another: writeDanish Uses',
-        ],
-      },
-      {
-        name: 'carried: a draft in Main, then changed and taken down by a workspace',
-        trees: ['pages'],
-        between: ['postgres', 'sqlite'],
-        once: true,
-        steps: ['Main: change Deep', 'another: change Deep', 'another: unpublish Deep'],
-      },
-      {
-        name: 'carried: a draft in Main over a page a workspace changed, what it is in binned',
-        trees: ['pages'],
-        between: ['sqlite', 'postgres'],
-        steps: ['one workspace: bin Item', 'another: change Deep', 'Main: change Deep'],
-      },
-    ],
-  },
-  {
     // The same: what the undo couldn't put back here, a workspace having it, comes out of the bin there.
     story: 1078,
     fault: /^carried: .* is there, out of the bin$/,
-    after: [/ in Main: import/, / in Main: (bin|delete)/, / in Main: undo/],
+    after: [/ published: import/, / published: (bin|delete)/, / published: undo/],
     kept: [
       {
         name: 'carried: an import deleted, and that undone after a workspace imported',
         trees: ['pages'],
         asked: true,
         steps: [
-          'Main: import Deep',
-          'Main: delete Deep',
+          'published: import Deep',
+          'published: delete Deep',
           'another: import Down',
-          'Main: undo step 2',
+          'published: undo step 2',
         ],
       },
     ],
@@ -288,7 +205,7 @@ export const CARRIED: readonly Carried[] = [
     // What was deleted before what it was in comes out of the bin with it there.
     story: 1078,
     fault: /^carried: .* is there, out of the bin$/,
-    after: [/ in a workspace: (bin|delete)/, / in Main: (bin|delete)/, / in Main: restore/],
+    after: [/ in a workspace: (bin|delete)/, / published: (bin|delete)/, / published: restore/],
     kept: [
       {
         name: 'carried: deleted by a workspace, what it was in binned in Main and restored',
@@ -296,29 +213,9 @@ export const CARRIED: readonly Carried[] = [
         once: true,
         steps: [
           'one workspace: delete Below',
-          'Main: bin Item',
+          'published: bin Item',
           'one workspace: go live',
-          'Main: restoreTo Item',
-        ],
-      },
-    ],
-  },
-  {
-    // The same, where a workspace’s publish has given the other site the page since: no change is asked for.
-    story: 1145,
-    fault:
-      /^carried: it has a conflict, over what was left there: .* was changed here since\. Choose /,
-    follows: ITS,
-    after: [/^(pages|mixed) in Main: (change|note|writeDanish)/, / in a workspace: unpublish/],
-    kept: [
-      {
-        name: 'carried: a draft in Main in one language, taken down and renamed by a workspace and written by another',
-        trees: ['mixed'],
-        steps: [
-          'Main: writeDanish Uses',
-          'one workspace: unpublish Uses',
-          'one workspace: rename Uses',
-          'another: writeDanish Uses',
+          'published: restoreTo Item',
         ],
       },
     ],

@@ -6,7 +6,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { connect, type DialectName, NodeRepository } from '@crombolo/data'
+import { connect, type Db, type DialectName, NodeRepository } from '@crombolo/data'
 import { encodePng, installBundleContent, revertImport, VERSION } from '@crombolo/server'
 import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
 import { someone } from './content-site.ts'
@@ -182,7 +182,7 @@ export const closeChanges = (s: OperationsSite) =>
 
 /**
  * Above holds Before, Item and After. Item holds Below, with Deep in it, and one in each standing
- * an item has: live with a newer draft, never published, taken down, and for members only.
+ * an item has: live, taken down, and for members only.
  */
 export async function fill(s: OperationsSite, tree: Tree) {
   const labels = new Map<string, string>()
@@ -223,10 +223,8 @@ export async function fill(s: OperationsSite, tree: Tree) {
   const deep = await leaf('Deep', below)
   if (tree !== 'media') {
     const of = tree === 'pages' ? 'document' : 'element'
-    const newer = await leaf('Newer', item)
-    await s.change(of, newer, 'Newer draft')
-    const never = await s.make(of, 'Never', item)
-    labels.set(never, 'Never')
+    await leaf('Newer', item)
+    await leaf('Never', item)
     const down = await leaf('Down', item)
     await s.ok('PUT', `/${of}/${down}/unpublish`, { cultures: null })
   } else await leaf('Picture', item)
@@ -259,7 +257,7 @@ export async function fill(s: OperationsSite, tree: Tree) {
 
 /** A package holding one item with another in it, of keys the site hasn't got. */
 async function packaged(tree: Tree) {
-  const s = await operationsSite({ writesMain: '1124', config: CONFIG })
+  const s = await operationsSite({ config: CONFIG })
   try {
     const kind = KIND[tree]
     const top =
@@ -315,7 +313,7 @@ async function copiedFromRun(
   admin: (statement: string) => Promise<void>,
 ): Promise<void> {
   const own = Bun.env.CROMBOLO_TEST_RUN
-  if (!own || !run.endsWith(`_${own}`))
+  if (!own || !run.replace(/(_start_\w+)?$/, '').endsWith(`_${own}`))
     throw new Error(`${run} is not this run's own database, so nobody is put out of it.`)
   for (let tries = 1; ; tries++) {
     await admin(
@@ -328,6 +326,9 @@ async function copiedFromRun(
     }
   }
 }
+
+/** The databases on Postgres of the sites begun from a start, which go as each is closed. */
+const copies = new WeakMap<Db, string>()
 
 /** The database as it stands, and how a copy of it is opened. */
 async function kept(s: OperationsSite, dir: string): Promise<() => Promise<typeof s.db>> {
@@ -358,8 +359,9 @@ async function kept(s: OperationsSite, dir: string): Promise<() => Promise<typeo
       await sql.close()
     }
   }
-  await s.h.db.close()
-  await copiedFromRun(base.pathname.slice(1), start, admin)
+  const copy = copies.get(s.db)
+  if (!copy) await s.h.db.close()
+  await copiedFromRun(copy ?? base.pathname.slice(1), start, admin)
   return async () => {
     const name = `${start}_${crypto.randomUUID().slice(0, 8)}`
     await admin(`CREATE DATABASE "${name}" TEMPLATE "${start}"`)
@@ -371,6 +373,7 @@ async function kept(s: OperationsSite, dir: string): Promise<() => Promise<typeo
       await close()
       await admin(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`)
     }
+    copies.set(db, name)
     return db
   }
 }
@@ -409,7 +412,6 @@ export const startOf = (tree: Tree, dialect?: DialectName) =>
     const { bundle, brought } = await packaged(tree)
     process.on('exit', () => rmSync(bundle, { recursive: true, force: true }))
     const s = await operationsSite({
-      writesMain: '1124',
       config: CONFIG,
       ...(dialect ? { dialect } : {}),
     })
@@ -422,12 +424,9 @@ export async function sequenceSite(
   tree: Tree,
   more: Record<string, unknown> = {},
   dialect?: DialectName,
-  /** Each change asked of Main is a workspace's that is published, and not written there. */
-  published = false,
 ): Promise<SequenceSite> {
   const { saved, more: start } = await startOf(tree, dialect)
   const s = await operationsSite({
-    ...(published ? {} : { writesMain: '1124' }),
     from: saved,
     config: { ...CONFIG, ...more },
     ...(dialect ? { dialect } : {}),
@@ -548,6 +547,44 @@ export async function waitingPublished(s: OperationsSite, change: string): Promi
   return s.send('POST', `${at}/publish`, { accept })
 }
 
+/** Discards a workspace, as whoever opened it would once its work is refused. */
+export const discarded = async (s: OperationsSite, workspace: string): Promise<void> =>
+  void (await (await s.send('DELETE', `${WORKSPACES}/${workspace}`)).text())
+
+/** Does it in a workspace of its own and publishes that, as one person's work; refused, nothing is left. */
+export async function publishedAtOnce(
+  s: OperationsSite,
+  does: (workspace: string) => Promise<Done>,
+): Promise<Done> {
+  const workspace = await s.opened(`At once ${crypto.randomUUID().slice(0, 8)}`)
+  const done = await does(workspace)
+  const live = done.answer.ok ? await waitingPublished(s, workspace) : undefined
+  if (live?.ok) return done
+  await discarded(s, workspace)
+  return live ? { answer: live } : done
+}
+
+/** Takes a page of Main down or brings it back in one step: a change with no workspace, published (story 1148). */
+export async function publishedForPage(
+  s: OperationsSite,
+  action: 'unpublish' | 'bring-back',
+  page: string,
+): Promise<Response> {
+  const answer = await s.send('POST', `${BACKOFFICE}/crombolo/api/publishing/${action}`, {
+    page,
+    asChange: true,
+  })
+  if (!answer.ok) return answer
+  const { change, reasons = [] } = (await answer.json()) as {
+    change?: { key: string }
+    reasons?: string[]
+  }
+  if (!change) return Response.json({ message: reasons.join(' ') }, { status: 409 })
+  const live = await waitingPublished(s, change.key)
+  if (!live.ok) await discarded(s, change.key)
+  return live
+}
+
 /** Asks to undo a change of Main's, which makes a change that waits (story 1119). */
 export const reverted = (s: OperationsSite, change: string): Promise<Response> =>
   s.send('POST', `${CHANGES}/${change}/revert`, {})
@@ -578,15 +615,13 @@ export async function importReverted(s: OperationsSite, change: string): Promise
 }
 
 /** What an item is in, kept for when it is restored. */
-export function noteBinned(s: SequenceSite, before: State, after: State, byHand = true): void {
+export function noteBinned(s: SequenceSite, before: State, after: State): void {
   for (const [key, item] of before) if (item.binned && !after.has(key)) s.goneAs.set(key, item)
   for (const [key, item] of after) {
     const was = before.get(key)
     if (item.binned && item.parent === null && was && !(was.binned && was.parent === null)) {
       s.binnedFrom.set(key, was.parent)
-      // Media binned by hand is in no change that keeps its place (docs/changes.md).
-      if (byHand && item.kind === 'media') s.binnedAt.delete(key)
-      else s.binnedAt.set(key, was.at)
+      s.binnedAt.set(key, was.at)
     } else if (!item.binned) {
       s.binnedFrom.delete(key)
       s.binnedAt.delete(key)

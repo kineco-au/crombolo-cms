@@ -25,8 +25,6 @@ export interface Held {
   tests: Array<{ file: string; titles: string[] }>
   /** Held by nothing yet, and the row says so. */
   notYet: boolean
-  /** Marked as held only by a step straight in Main. */
-  straight: boolean
 }
 
 const cellsOf = (line: string) =>
@@ -66,19 +64,13 @@ export function heldBy(cell: string): Held {
       file ? [{ file, titles: quoted(titles as string) }] : [],
     ),
     notYet: cell.includes('Not yet held'),
-    straight: cell.includes('†'),
   }
 }
 
-/** What people no longer do in Main itself; the rest of a sequence’s steps there are as they were. */
-const STRAIGHT = /^Main: (?:make|change|publish|unpublish|move|copy|sort|bin|import) /
-export const straightInMain = (steps: readonly string[]) =>
-  steps.some((step) => STRAIGHT.test(step))
-
 export interface Known {
   operations: readonly string[]
-  /** The steps of each kept sequence, by its name. */
-  kept: ReadonlyMap<string, readonly string[]>
+  /** The name of each kept sequence. */
+  kept: ReadonlySet<string>
   /** The text of a file of tests; undefined where there is none. */
   test(file: string): string | undefined
 }
@@ -101,12 +93,6 @@ function holderProblems(of: string, cell: string, { kept, test }: Known): string
       for (const title of titles)
         if (!text.includes(title)) out.push(`${of}: no test “${title}” in ${file}`)
   }
-  const only =
-    !none &&
-    held.tests.length === 0 &&
-    held.kept.every((name) => straightInMain(kept.get(name) ?? []))
-  if (only && !held.straight)
-    out.push(`${of}: held only by a step straight in Main, and not marked`)
   return out
 }
 

@@ -13,10 +13,11 @@ import {
   PUBLISHED,
   type State,
 } from './operation-rules.ts'
-import { reverted, type SequenceSite, type Tree } from './operation-site.ts'
+import { publishedForPage, reverted, type SequenceSite } from './operation-site.ts'
 import type { ContentKind } from './workspace-operations.ts'
 
-export type Place = 'Main' | 'a workspace'
+/** Published at once, by itself; or in a workspace that is open. */
+export type Place = 'published' | 'a workspace'
 
 /** What an operation is about to be done to. */
 export interface Aim {
@@ -182,27 +183,31 @@ const makeIn = (kind: ItemKind): ContentKind =>
   kind === 'folder' || kind === 'element' ? 'element' : (kind as ContentKind)
 
 /**
- * What is done by hand in Main and recorded in no change, by tree, and where that is said. All
- * else is held to being in one (story 1015).
+ * Why what is done to this kind in Main is in no change, and where that is said. All else is held
+ * to being in one (story 1015).
  */
-const MEDIA_BY_HAND = 'media changed by hand in Main makes no change to undo (docs/changes.md)'
-const LIBRARY_BY_HAND =
-  'of the Library, Main records what is copied, deleted, restored or imported (docs/changes.md)'
-const listed = (operations: string, says: string) =>
-  Object.fromEntries(operations.split(', ').map((each) => [each, says]))
-export const NOT_RECORDED: Readonly<Record<Tree, Readonly<Record<string, string>>>> = {
-  pages: {},
-  media: listed('make, change, move, sort, bin', MEDIA_BY_HAND),
-  library: listed('make, change, move, sort, publish, unpublish', LIBRARY_BY_HAND),
-}
+export const notRecorded = (operation: string, kind: ItemKind): string | undefined =>
+  kind === 'folder' && /^(change|move)$/.test(operation)
+    ? 'a Library folder renamed or moved is in no change (docs/changes.md)'
+    : undefined
 
-/** Why what was done to it in Main may be in no change; undefined where it has to be in one. */
-export function unrecorded(tree: Tree, operation: string, item?: Item): string | undefined {
-  if (/^(bin|delete)$/.test(operation) && item?.binned)
-    return 'it is in the change that put it in the bin'
+/** Why what was done to it may be in no change; undefined where it has to be in one. */
+export function unrecorded(operation: string, kind: ItemKind, item?: Item): string | undefined {
+  if (operation === 'delete' && item?.binned) return 'it is in the change that put it in the bin'
   if (operation === 'delete' && item?.kind === 'folder')
     return 'only an empty folder goes without the bin, and there is nothing in it to put back'
-  return NOT_RECORDED[tree][operation]
+  return notRecorded(operation, kind)
+}
+
+/**
+ * Whether it is done in a workspace that is then published. The rest Main does itself, or its own
+ * request publishes: what is in the bin, the Library's folders, and a page taken down or brought back.
+ */
+export function inItsOwnWorkspace(operation: string, kind: ItemKind, item?: Item): boolean {
+  if (operation === 'make') return true
+  if (kind === 'folder' || /^(restore|restoreTo|undo|import)$/.test(operation)) return false
+  if (/^(publish|unpublish)$/.test(operation)) return kind !== 'document'
+  return !(operation === 'delete' && item?.binned)
 }
 
 export const RESTORES: ReadonlySet<string> = new Set(['restore', 'restoreTo'])
@@ -230,7 +235,7 @@ export const OPERATIONS: Record<string, Operation> = {
       }
       return { answer, made }
     },
-    meant({ key, kind, workspace, now }, after, made) {
+    meant({ key, kind, now }, after, made) {
       const into = now.get(key)
       if (!into) return { refused: GONE }
       if (into.binned) return { refused: IN_BIN }
@@ -241,7 +246,7 @@ export const OPERATIONS: Record<string, Operation> = {
         if (!item) return
         const name = item.name.startsWith(word) ? item.name : `${word}…`
         const own = text(kindMade, name)
-        const live = workspace && PUBLISHED.has(kindMade) ? own : null
+        const live = PUBLISHED.has(kindMade) ? own : null
         next.set(item.key, {
           ...item,
           ...own,
@@ -273,13 +278,13 @@ export const OPERATIONS: Record<string, Operation> = {
     run: async ({ s, key, kind, workspace }) => ({
       answer: await written(s, kind, key, s.fresh('Changed'), workspace),
     }),
-    meant({ key, kind, workspace, now }, after) {
+    meant({ key, kind, now }, after) {
       const item = now.get(key)
       if (!item) return { refused: GONE }
       const is = after.get(key)?.name ?? ''
       const own = text(kind, is.startsWith('Changed') ? is : 'Changed…')
       const next = changing(now)
-      change(next, key, { ...own, ...(workspace && item.live ? { live: own } : {}) })
+      change(next, key, { ...own, ...(item.live ? { live: own } : {}) })
       return inBin(item, next)
     },
   },
@@ -292,14 +297,10 @@ export const OPERATIONS: Record<string, Operation> = {
     ],
     says: 'publish it',
     not: (kind) => (PUBLISHED.has(kind) ? undefined : NOT_PUBLISHED),
-    async run({ s, key, kind, workspace }) {
+    async run({ s, key, workspace }) {
       // In a workspace an item that is down is set to go live with it (793).
       if (workspace) return { answer: await broughtBack(s, key, workspace) }
-      return {
-        answer: await s.send('PUT', `/${kind}/${key}/publish`, {
-          publishSchedules: [{ culture: null }],
-        }),
-      }
+      return { answer: await publishedForPage(s, 'bring-back', key) }
     },
     meant({ key, kind, now, workspace, main }, after) {
       const item = now.get(key)
@@ -313,7 +314,7 @@ export const OPERATIONS: Record<string, Operation> = {
       const asItWas = was && JSON.stringify(was) === JSON.stringify(after.get(key)?.live)
       change(next, key, { live: asItWas ? was : own })
       // One that is live already is left as it is (793).
-      if (workspace && item.live) return now
+      if (item.live) return workspace ? now : { may: now }
       // Taken down here alone, it is put back as Main has it, beneath one that is down or not (1055).
       if (kind === 'document' && !was && above.some((i) => !i.live))
         return { refused: 'what it is in is not live' }
@@ -325,12 +326,15 @@ export const OPERATIONS: Record<string, Operation> = {
     says: 'take it down',
     not: (kind) => (PUBLISHED.has(kind) ? undefined : NOT_PUBLISHED),
     run: async ({ s, key, kind, workspace }) => ({
-      answer: await s.send('PUT', `/${kind}/${key}/unpublish`, { cultures: null }, workspace),
+      answer: workspace
+        ? await s.send('PUT', `/${kind}/${key}/unpublish`, { cultures: null }, workspace)
+        : await publishedForPage(s, 'unpublish', key),
     }),
     meant({ s, key, now, workspace }) {
       const item = now.get(key)
       if (!item) return { refused: GONE }
       if (workspace && s.madeThere.has(key) && !item.live) return { may: now }
+      if (!workspace && !item.live && !item.binned) return { may: now }
       const next = changing(now)
       change(next, key, { live: null })
       // Imported as a draft and set to go live there, it can be a draft again.
@@ -396,7 +400,7 @@ export const OPERATIONS: Record<string, Operation> = {
       s.label(made, 'the copy')
       return { answer, made }
     },
-    meant({ s, key, now, workspace, main }, after, made) {
+    meant({ s, key, now, main }, after, made) {
       const item = now.get(key)
       if (!item) return { refused: GONE }
       const to = goesTo(s, now, key)
@@ -428,7 +432,7 @@ export const OPERATIONS: Record<string, Operation> = {
           at: from.key === key && from.kind === 'document' ? last(now, to) : copied.at,
           parent: from.key === key ? to : copied.parent,
           binned: false,
-          live: workspace ? own : null,
+          live: own,
           rule: from.key === key ? ruled : from.rule,
           file: from.file,
         }
@@ -487,8 +491,9 @@ export const OPERATIONS: Record<string, Operation> = {
       const item = now.get(key)
       if (!item) return { refused: GONE }
       if (!item.binned) return binnedAs(now, key, workspace ? s.madeThere : new Set())
-      // One there already is left; what Main alone binned, a workspace is told of.
-      return workspace && main?.get(key)?.binned ? { may: now } : now
+      // One there already is refused, but for a Library folder, which is left; what Main alone binned, a workspace is told of.
+      if (!workspace) return item.kind === 'folder' ? now : { refused: IN_BIN }
+      return main?.get(key)?.binned ? { may: now } : now
     },
   },
   restore: {
@@ -637,7 +642,7 @@ export const OPERATIONS: Record<string, Operation> = {
           parent: workspace && kind === 'folder' ? null : (parent ?? key),
           at: after.get(each)?.at ?? 0,
           binned: false,
-          live: workspace ? (after.get(each)?.live ?? null) : null,
+          live: after.get(each)?.live ?? null,
           rule: null,
           file: null,
         })

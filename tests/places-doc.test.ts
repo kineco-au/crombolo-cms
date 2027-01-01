@@ -12,7 +12,7 @@ test('each operation has a row, each row an answer, and each test it names is th
   const doc = existsSync(DOC) ? readFileSync(DOC, 'utf8') : ''
   const known: Known = {
     operations: Object.keys(OPERATIONS),
-    kept: new Map(KEPT.map(({ name, steps }) => [name, steps])),
+    kept: new Set(KEPT.map(({ name }) => name)),
     test(file) {
       const path = join(import.meta.dir, file)
       return existsSync(path) ? readFileSync(path, 'utf8') : undefined
@@ -23,10 +23,7 @@ test('each operation has a row, each row an answer, and each test it names is th
 
 const known: Known = {
   operations: ['bin'],
-  kept: new Map([
-    ['binned twice', ['one workspace: bin A', 'Main: undo step 1']],
-    ['binned in Main', ['Main: bin A', 'one workspace: move A']],
-  ]),
+  kept: new Set(['binned twice']),
   test: (file) => (file === 'a.test.ts' ? "test('it goes', …)" : undefined),
 }
 const done = (rows: ReadonlyArray<readonly [string, string]>) => [
@@ -81,16 +78,8 @@ test.each([
     ],
   ],
   [
-    'a row held only by a step straight in Main',
-    [...done([BIN, ...OTHERS]), ...meets('W1', 'One stands', 'kept “binned in Main”')],
-    ['W1: held only by a step straight in Main, and not marked'],
-  ],
-  [
-    'nothing that says so, and a mark',
-    [
-      ...done([['`bin`', 'none | kept “binned in Main” †'], ...OTHERS]),
-      ...meets('W1', 'To be decided', 'Not yet held'),
-    ],
+    'nothing of a row that says nothing holds it',
+    [...done([BIN, ...OTHERS]), ...meets('W1', 'To be decided', 'Not yet held')],
     [],
   ],
   [

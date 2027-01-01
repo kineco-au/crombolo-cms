@@ -38,7 +38,7 @@ describe('a sequence from a seed (story 938)', () => {
 
   test('words that are no step are refused', () => {
     expect(() => fromWords(['nowhere: bin Item'])).toThrow('is no step')
-    expect(() => fromWords(['Main: juggle Item'])).toThrow('no such operation')
+    expect(() => fromWords(['published: juggle Item'])).toThrow('no such operation')
   })
 })
 
@@ -46,13 +46,13 @@ describe('a failing sequence cut down (story 938)', () => {
   const sequence = {
     tree: 'pages' as const,
     steps: fromWords([
-      'Main: publish Item',
+      'published: publish Item',
       'one workspace: make Item',
-      'Main: bin Before',
+      'published: bin Before',
       'another: bin Above',
       'one workspace: move what step 2 made',
       'one workspace: go live',
-      'Main: undo step 3',
+      'published: undo step 3',
     ]),
   }
 

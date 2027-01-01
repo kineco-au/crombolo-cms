@@ -139,7 +139,7 @@ const acting = (s: SequenceSite, tree: Tree) => {
 }
 
 async function inMain(tree: Tree, act: (t: ReturnType<typeof acting>) => Promise<void>) {
-  const s = await sequenceSite(tree, {}, undefined, true)
+  const s = await sequenceSite(tree)
   try {
     await act(acting(s, tree))
     await expectUndamaged(s.h)
@@ -175,8 +175,8 @@ async function onTwo(
   tree: Tree,
   act: (here: ReturnType<typeof acting>, there: ReturnType<typeof acting>) => Promise<void>,
 ) {
-  const here = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)
-  const there = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)
+  const here = acting(await sequenceSite(tree, REMOTE), tree)
+  const there = acting(await sequenceSite(tree, REMOTE), tree)
   try {
     await act(here, there)
     await expectUndamaged(there.s.h)
@@ -289,8 +289,8 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
         }))
 
       test(`${tree}: ${name} is restored on the site that takes the change`, async () => {
-        const here = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)
-        const there = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)
+        const here = acting(await sequenceSite(tree, REMOTE), tree)
+        const there = acting(await sequenceSite(tree, REMOTE), tree)
         try {
           const gone = await here.binned(name)
           // Media binned by hand is in no change (docs/changes.md).

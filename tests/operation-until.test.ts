@@ -19,7 +19,7 @@ const PUT_UP = [
 const MADE = 'what step 1 made'
 /** About is live in English, and its Danish is put up. */
 const MIXED = [
-  'Main: unpublishDanish About',
+  'published: unpublishDanish About',
   'one workspace: publish About',
   'one workspace: go live',
 ]
@@ -27,14 +27,14 @@ const BETWEEN: Readonly<Record<string, readonly string[]>> = {
   nothing: [],
   ...Object.fromEntries(
     ['change', 'publish', 'unpublish', 'move', 'copy', 'sort', 'bin', 'delete', 'make'].map(
-      (operation) => [operation, [`Main: ${operation} ${MADE}`]],
+      (operation) => [operation, [`published: ${operation} ${MADE}`]],
     ),
   ),
-  'bin, then restore': [`Main: bin ${MADE}`, `Main: restore ${MADE}`],
-  'unpublish, then publish': [`Main: unpublish ${MADE}`, `Main: publish ${MADE}`],
-  'what it is in moved': ['Main: move Item'],
-  'what it is in binned': ['Main: bin Item'],
-  'the publish undone': ['Main: undo step 5'],
+  'bin, then restore': [`published: bin ${MADE}`, `published: restore ${MADE}`],
+  'unpublish, then publish': [`published: unpublish ${MADE}`, `published: publish ${MADE}`],
+  'what it is in moved': ['published: move Item'],
+  'what it is in binned': ['published: bin Item'],
+  'the publish undone': ['published: undo step 5'],
   'changed in a workspace': [`another: change ${MADE}`],
 }
 
