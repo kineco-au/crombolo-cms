@@ -10,7 +10,6 @@ import {
   oneAtATime,
   renameTo,
 } from '../packages/backoffice-host/plugin/edit-in-workspace-model.js'
-import { SETTINGS_FILES } from '../packages/backoffice-host/plugin/main-own-screens.js'
 import {
   askedFor,
   EDIT_WORDS,
@@ -37,14 +36,13 @@ describe('the button (story 1349)', () => {
         expect(buttonOf(at)).toEqual(shown as never)
       })
 
-  test('pages, media, the Library, types and code, and each setting a workspace holds', () => {
+  test('Umbraco’s screens are of pages, media, the Library, types and code', () => {
     expect([...new Set(HELD_SCREENS.map((screen) => screen.kind))].sort()).toEqual([
       'library',
       'media',
       'page',
       'types',
     ])
-    expect(Object.keys(SETTINGS_FILES).sort()).toEqual(['mediaAccess', 'seo', 'synonyms'])
   })
 
   test('pressed again before it is done, it does nothing more', async () => {

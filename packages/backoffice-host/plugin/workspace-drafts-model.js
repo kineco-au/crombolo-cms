@@ -16,11 +16,15 @@ export const DRAFT_ENTITY_TYPES = ['document', 'media', 'element']
 
 const capital = (words) => words.charAt(0).toUpperCase() + words.slice(1)
 
+/** *Edited · You*, or whose the workspace is. */
+export const editedBy = ({ does = 'edited', you, owner }) =>
+  [capital(does), you ? 'You' : owner].filter(Boolean).join(' · ')
+
 function rowOf(one, { named, kind, you, at }) {
   const { does = 'edited', goLive, owner, stands } = one
   return {
     name: named?.name ?? `${owner}’s ${kind}`,
-    about: [capital(does), ...(named ? [you ? 'You' : owner] : [])].filter(Boolean).join(' · '),
+    about: named ? editedBy({ does, you, owner }) : capital(does),
     ...(CHANGE_TAGS[stands] ? { tag: CHANGE_TAGS[stands] } : {}),
     ...(goLive ? { time: { iso: goLive.at, says: moment(goLive.at, at) } } : {}),
     ...(named ? { opens: { [kind]: named.key } } : {}),

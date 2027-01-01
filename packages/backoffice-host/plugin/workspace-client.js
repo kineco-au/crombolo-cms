@@ -905,6 +905,8 @@ export const workspacesApi = {
   /** Story 1121: where the person's drafts in Main went at the upgrade, until they have been told. */
   moved: () => call('/moved'),
   saidMoved: () => call('/moved', { method: 'POST' }),
+  /** Story 777: whether there is a workspace the person can edit in, without reading what each holds. */
+  hasInto: () => call('/save-choices?kind=library&item=').then((answer) => answer.into === true),
   /** Stories 777, 1114: `{ workspaces }` an item can be edited in, and what each holds. */
   saveInto: (asked) =>
     call(`/save-choices?${new URLSearchParams({ ...asked, workspaces: 'true' })}`),

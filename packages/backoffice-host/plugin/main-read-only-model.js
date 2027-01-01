@@ -12,6 +12,8 @@ export const MAIN_READ_ONLY_RULE = 'CROMBOLO_MAIN_READ_ONLY'
 export const EDIT_WORDS = {
   edit: 'Edit in workspace',
   create: 'New workspace',
+  choose: 'Choose a workspace',
+  existing: 'Existing workspace',
 }
 
 const umbSave = (name) => `Umb.WorkspaceAction.${name}.Save`

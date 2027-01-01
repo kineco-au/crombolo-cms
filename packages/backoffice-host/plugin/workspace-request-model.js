@@ -87,6 +87,9 @@ export const barLabel = (name, state, at, timeZone, now = Date.now()) =>
           ? `${name} · ${SENT_BACK_LABEL}`
           : name
 
+/** Story 1349: a new workspace, until something is changed in it. */
+const NO_CHANGES = 'No changes yet'
+
 /** Story 1115: what is beneath *Publish*, each leading to *Scheduling*; `when` is chosen there. */
 const PUBLISH_MENU = [
   { label: `${PUBLISH_LABEL}…` },
@@ -108,7 +111,8 @@ export function besideName({
   request,
   publish = { enabled: true },
 }) {
-  const count = view && changes > 0 ? counted(changes, 'change', 'changes') : ''
+  const held = view && changes > 0
+  const count = held ? counted(changes, 'change', 'changes') : view ? NO_CHANGES : ''
   const others = []
   if (state === 'waiting') {
     const enabled = request?.can?.withdraw === true
@@ -123,7 +127,7 @@ export function besideName({
     others.push({ action: 'change', label: CHANGE_LABEL, icon: 'icon-edit', enabled: true })
   const offered = { action: 'publish', label: PUBLISH_LABEL, ...publish, menu: PUBLISH_MENU }
   const main = () => {
-    if (!count || ['waiting', 'requested', 'scheduled', 'cannot-publish'].includes(state))
+    if (!held || ['waiting', 'requested', 'scheduled', 'cannot-publish'].includes(state))
       return undefined
     if (state === 'approved')
       return request?.can?.publish ? { ...offered, enabled: true, why: undefined } : undefined

@@ -278,9 +278,16 @@ point at `docs/stories/`.
   - Restore or delete one item out of a branch that was deleted whole. Restore the branch, or delete all of it (1150).
   - Restore it through the Management API without saying where, once the place it was in is gone. It went to the top level; now the request is refused. Name a `target` (1151).
 
+- **Edit in workspace is one click, and a workspace is renamed beside its name (1349).** *Edit in workspace* on an item in Main makes a workspace named after the item, with a number where that name is taken, and opens the item in it. It does so whatever workspaces change the item already.
+  - The arrow beside it lists *New workspace*, then under *Existing workspace* those you may work in: first the ones that change the item, with who edited it. With none there is no arrow.
+  - *Rename this workspace*, beside its name, is for its owner. A name that is taken is refused there.
+  - What is asked from a tree or a list, such as *Delete*, asks which workspace as before.
+
+  No migration and no new command: `crombolo workspace open` and `crombolo workspace rename` do both. `docs/workspaces.md`, "Main in the back office".
+
 - **What a workspace can hold is read only in Main, with *Edit in workspace* (1114).** Pages, blueprints, media, Library items, types, templates and other code, and the settings a workspace holds open in Main with their values as text, on every site. *Save*, *Save and preview*, *Save and publish*, *Publish*, *Schedule* and *Publish to Main* are
-  gone from Main. *Edit in workspace* lists the workspaces you may work in, those already changing the item first, and *New workspace*, which names one after the item.
-  - Making, copying, moving, sorting, deleting, unpublishing and rolling back from Main's trees and lists ask the same first, and are done in the workspace chosen.
+  gone from Main. *Edit in workspace* makes a workspace named after the item, and the arrow beside it lists those you may work in, the ones already changing the item first (1349).
+  - Making, copying, moving, sorting, deleting, unpublishing and rolling back from Main's trees and lists ask which workspace first, *New workspace* among them, and are done in the one chosen.
   - Changed in Main as before: users, members, languages, webhooks, workflows, folders and the rest that only Main holds, and restoring, deleting for good and emptying in the recycle bin. A site that takes its content by change keeps its settings in Main.
   - Somebody without the *Content* section can't work in a workspace, and sees the item with no button.
   - The Management API and API clients change Main as they did. The command line no longer does (1120, below).

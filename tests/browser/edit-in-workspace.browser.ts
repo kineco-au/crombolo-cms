@@ -285,9 +285,7 @@ test('its owner renames a workspace beside its name, and a name that is taken is
   await expect(ana.locator('crombolo-workspaces-page input.title')).toHaveValue(renamed)
 
   // Somebody it is shared with works in it, and has no Rename.
-  const [{ key: workspace }] = (await workspacesOf(ana)).filter((w) => w.name === renamed) as [
-    { key: string },
-  ]
+  const workspace = (await workspacesOf(ana)).find((w) => w.name === renamed)?.key
   const me = (await (await page.request.get(`${API}/user/current`)).json()) as { id: string }
   const shared = await ana.request.post(`${WORKSPACES}/${workspace}/members`, {
     data: { userKey: me.id },
