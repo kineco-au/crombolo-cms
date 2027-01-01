@@ -350,6 +350,14 @@ export default ({ model }) => (
     })
   }
 
+  /** The theme the person chose, as `theme-sync.js` keeps it; undefined for none. */
+  async theme(): Promise<string | undefined> {
+    const kept = await this.#json<{ items: Array<{ value: string }> }>(
+      '/user-data?groups=crombolo&identifiers=theme&take=1',
+    )
+    return kept.items[0]?.value
+  }
+
   /** A member of a type the content site has with one field more than the suite's server, which holds them. */
   memberFieldLacking(): Promise<string> {
     return this.#once('member-field-lacking', async () => {
@@ -377,7 +385,10 @@ export default ({ model }) => (
       })
       const held = await this.page.request.get(`${API}/member-type/${type}`)
       if (!held.ok()) await this.#made('/member-type', typeWith([]))
-      if ((await onContentSite(this.page, 'GET', `/member-type/${type}`)).status !== 200) {
+      // Listed, not asked for by its id: a 404 in the page is a problem the sweep fails on.
+      const there = await onContentSite(this.page, 'GET', '/tree/member-type/root?skip=0&take=100')
+      const { items } = JSON.parse(there.text) as { items: Array<{ id: string }> }
+      if (!items.some((one) => one.id === type)) {
         const texts = await onContentSite(
           this.page,
           'GET',
@@ -904,7 +915,7 @@ export const SCREENS: Screen[] = [
     name: "A member's fields the live site lacks",
     covers: ['Crombolo.WorkspaceFooterApp.MemberFieldsLacking'],
     open: async (page, find) => {
-      const theme = await page.evaluate(() => localStorage.getItem('umb-theme-alias'))
+      const theme = await find.theme()
       await contentSiteAccount(page)
       await signInToContentSite(page)
       const member = await find.memberFieldLacking()
