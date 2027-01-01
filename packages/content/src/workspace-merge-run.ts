@@ -2624,7 +2624,7 @@ async function apply(
   )
   for (const { kind, parentKey, at } of ordered.values()) {
     if (!isOrdered(kind)) continue
-    const items = await sharedAll.ofKind(kind).everyChild(parentKey)
+    const items = await sharedAll.ofKind(kind).everyChild(parentKey, { inBin: true })
     const given = new Map(
       items.flatMap(({ key, sortOrder }) => {
         const own = normaliseUuid(key)
