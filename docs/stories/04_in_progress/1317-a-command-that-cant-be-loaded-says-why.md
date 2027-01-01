@@ -24,7 +24,7 @@ A file that parses and then fails as it runs is another case: oclif warns with t
 
 ## Implementation
 
-- **Test first:** `tests/command-not-loaded.test.ts`, with a plugin of the command line whose command, or a file it imports, is cut short.
+- **Test first:** `tests/command-not-loaded.test.ts`, with a plugin of the command line whose command, or a file it imports, is cut short. Both failed, with *Attempted to assign to readonly property* in the log.
 - **`CommandsPlugin`** (`packages/cli/src/load.ts`) is oclif's plugin with the first such error kept as its commands are loaded. The load ends with that one, whatever oclif makes of it. oclif isn't patched, and any other error is its to tell, as before.
 - **`unloadable`** (`packages/cli/src/unloadable.ts`) makes the words: *A command can’t be loaded.*, the file with its line where the error has one, and what is wrong. An error that can't read a file names it in its own words.
 - **A file that can't be read** is in the same test as a table, since a test in the container may read any file. It was tried in a checkout: *A command can’t be loaded. EACCES reading "…/commands/types/list.ts"*.

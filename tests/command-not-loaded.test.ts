@@ -54,7 +54,7 @@ describe('a command that can’t be loaded', () => {
   for (const [says, files, at] of CASES)
     test(`says what is wrong where ${says}`, () => {
       const { dir, plugin } = withPlugin(files)
-      const ran = command(['cloud', 'hello', '-o', 'json'], { cwd: dir })
+      const ran = command(['cloud', 'hello', '-o', 'json'], { cwd: dir, own: true })
       expect(ran.code).toBe(ERROR_KINDS.internal.exitCode)
       const message = `A command can’t be loaded. ${join(plugin, at)}, line 3: Unterminated string literal`
       expect(ran.err).toContain(message)
