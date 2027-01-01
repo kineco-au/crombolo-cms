@@ -115,10 +115,10 @@ const importLeft = (run: string, folder: string): string =>
   `The import ${run} was cut short: its content is in, and not all of its files. Keep the folder .crombolo/transfer/${folder}: a server started with it finishes the import.`
 
 const importOvertaken = (run: string): string =>
-  `The import ${run} was cut short, and a later one has put in all it would have.`
+  `Import ${run} was cut short, but a later import has put in everything it was missing.`
 
 export const importCleared = (run: string): string =>
-  `The import ${run}, which was cut short, has nothing left to finish: this one put in all it would have.`
+  `The earlier import, ${run}, was cut short. This one has put in everything it was missing.`
 
 export interface ImportToFinish extends NotedImport {
   /** Its folder's name until the run's own takes its place. */
