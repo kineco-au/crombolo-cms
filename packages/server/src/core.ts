@@ -54,6 +54,7 @@ import {
   ISLANDS_PATH,
   inScratch,
   islandTransform,
+  MARK_MS,
   MEMBER_EXTERNAL_SIGN_IN_PATH,
   MediaCache,
   outsideLines,
@@ -1663,7 +1664,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
   })
   await poller.start(config.development ? 2_000 : 5_000)
   // Story 1339: also where no page is asked for, so that no other server takes its views for left over.
-  const marking = setInterval(() => snapshots.mark(), 10 * 60_000)
+  const marking = setInterval(() => snapshots.mark(), MARK_MS)
   marking.unref()
 
   const claimProblems = await unknownClaimProperties(

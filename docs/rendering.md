@@ -195,12 +195,22 @@ views it has, refusing newer ones, and saying so in its log and on `/health`,
 which stays `ok` so a stale template cannot drain the whole set. See
 [How a changed view reaches a running site](#how-a-changed-view-reaches-a-running-site) for the settings.
 
-**A command in the folder of a running site leaves it its views.** A start clears the snapshot
-directory, since what an earlier process imported is no use to it. A command that makes a server
-of its own in the site's folder (`crombolo workspace …`, `ServerOptions.besideSite`) shares that
-directory with the site, so it clears nothing, uses the generation there when the tree is the
-same, and keeps the newest 20 rather than three. Until 0.108 it cleared the one the site was
-serving, and every page answered 404 until the site took another.
+**A server that starts leaves the folder to whoever draws from it (story 1339).** Several may share
+it: a restart's new server and the one it replaces, servers of one site on one folder, and a command
+run beside the site. So a start never empties it. A generation is cleared, at a start or when another
+is taken, once all of these hold:
+- it is not the one in use here;
+- it is not among the newest three (`CROMBOLO_COMPONENTS_KEEP`);
+- no server has drawn from it for an hour. Each marks its own, in the file `.in-use` of the
+  generation, as it takes it and then every ten minutes or so, with visitors or without.
+
+A copy cut short (`.partial-…`) goes after an hour too, and is never drawn from.
+
+A generation that is there already is used where the views are the same. Each file in it is compared
+first, and one that isn't as this release writes it is replaced, whole. Its islands' browser code is
+built afresh the first time a server takes it, as the packages in it may have changed since. So
+nothing depends on how an earlier start ended. A server whose generation is deleted from under it
+writes it again the next time it looks.
 
 **A new generation copies only what changed (story 528).** The node keeps, in
 memory, each file of its current generation as it read it: size, mtime, the hash
@@ -3416,14 +3426,14 @@ generation already loaded. It also takes the mount off the request path entirely
 | `CROMBOLO_COMPONENTS_GATE_MS` — how often a node looks | 5,000 | 500 |
 | `CROMBOLO_COMPONENTS_SWAP_MS` — floor between generations | 10,000 | 0 |
 | `CROMBOLO_COMPONENTS_GENERATION_LIMIT` | 250 | 250 |
-| `CROMBOLO_COMPONENTS_KEEP` — generations left on disk | 3 | all, until boot |
+| `CROMBOLO_COMPONENTS_KEEP` — generations left on disk, besides those used in the last hour | 3 | all, until boot |
 
 Three things to know before changing them:
 
 - **The cache directory must sit inside the site**, for the `jsx-runtime` reason
   above, and outside `components/`, or it would snapshot itself. Both are refused at
   boot, and `crombolo status` reports the same check so a deploy learns first.
-- **It is cache, and cleared at boot**, so it must not be anything you would mind
+- **It is cache**, and what no server uses is cleared at boot, so it must not be anything you would mind
   losing — it is rebuilt from `components/` in milliseconds. Compose keeps it on a
   tmpfs so it never reaches the bind mount, where `--watch` would see it.
 - **Each generation stays in the runtime's registry until restart** — about 88 KB

@@ -70,10 +70,10 @@ export const SNAPSHOT_LIMITS: SnapshotLimits = {
 
 /** The file in a generation whose time says when a server was last drawing from it. */
 const IN_USE = '.in-use'
-/** How often a server says so of its own. */
-const MARK_MS = 60 * 60_000
+/** How often a server says so of its own, at the most. */
+export const MARK_MS = 10 * 60_000
 /** How long a generation nobody has marked since may still be another server's (story 1339). */
-export const UNUSED_MS = 3 * MARK_MS
+export const UNUSED_MS = 60 * 60_000
 /** How long a copy not finished may still be one that another server is making. */
 export const PARTIAL_MS = 60 * 60_000
 
