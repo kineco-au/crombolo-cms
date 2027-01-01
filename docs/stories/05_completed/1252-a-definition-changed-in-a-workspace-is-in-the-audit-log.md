@@ -36,3 +36,5 @@ No command and no operation is added.
 - **In Main** nothing is changed: a type written straight to the site's folder leaves no entry there, as before.
 
 *What the tests written first showed:* `types new`, every command that changes a type, and `forms remove` left no entry, signed in or not.
+
+**Mended with `1125`, before the release:** a type was named by its file there, as a *Partial view* called `contentPage.type.ts`. It is now as the back office records one: *Document type*, *Media type*, *Member type* or *Data type*, by its name and its key (`typeItem` in `packages/cli/src/support/file-audit.ts`). Found by `tests/integration/cli-site.integration.ts`, which finds no definition file named by any command. Only lines new in 0.118.0 read otherwise.
