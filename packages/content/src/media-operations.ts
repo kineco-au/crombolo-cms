@@ -73,7 +73,7 @@ import {
   SHARED_REFUSAL,
   withoutUntouched,
 } from './policy.ts'
-import type { MadeChange, RestoreAsChange } from './restore-change.ts'
+import { type MadeChange, NO_PLACE, type RestoreAsChange } from './restore-change.ts'
 import { typesAsPlaced } from './types-as-placed.ts'
 
 /** A media item as a save sends it. */
@@ -719,7 +719,10 @@ export function createMediaOperations(options: MediaOperationsOptions) {
 
   /** Where an item of this type may go; the system acts on what was already decided. */
   const placement = async (actor: MediaActor, typeKey: string, parentKey: string | null) =>
-    actor.kind === 'system' ? undefined : (await types()).placementRefusal(typeKey, parentKey)
+    // What is no media item is left to be told of as not there, and not named (story 1292).
+    actor.kind === 'system' || (parentKey && !(await placeOf(parentKey)))
+      ? undefined
+      : (await types()).placementRefusal(typeKey, parentKey)
   const typeOf = async (key: string): Promise<string | undefined> => {
     const rows = await db.q
       .selectFrom('node as n')
@@ -1558,6 +1561,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (nested) return nested
       const waits = before && (await repo.whyStaysInBin([before]))
       if (waits) return refuse('conflict', 409, waits)
+      // Something of another kind is as nothing there, and not named (story 1292).
+      if (targetKey && !(await placeOf(targetKey))) return refuse('invalid', 400, NO_PLACE)
       if (targetKey !== undefined) {
         const type = await typeOf(key)
         const misplaced = type ? await placement(actor, type, targetKey) : undefined
@@ -1591,8 +1596,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       ).catch((error: unknown) => refusalFrom(error, options.refusalReason))
       if (typeof result !== 'string') return result
       if (result === 'notFound') return refuse('notFound', 404, NONE_IN_BIN)
-      if (result === 'invalid')
-        return refuse('invalid', 400, 'The restore target does not exist or is in the recycle bin.')
+      if (result === 'invalid') return refuse('invalid', 400, NO_PLACE)
       return { ok: true }
     },
 
@@ -1699,17 +1703,10 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       const ordered = [...(parentKey ? [parentKey] : []), ...sorting.map((item) => item.key)]
       const binned = await binRefusal(actor, ordered)
       if (binned) return binned
-      if (sortOptions.dryRun) {
-        const parentId = parentKey ? (await nodes.byKey(parentKey))?.id : SystemNodes.Root
-        const children = await nodes.byKeys(sorting.map((item) => item.key))
-        const fits =
-          parentId !== undefined &&
-          children.length === sorting.length &&
-          children.every((node) => isMedia(node) && node.parentId === parentId)
-        return fits
+      if (sortOptions.dryRun)
+        return (await repo.maySort(parentKey, sorting))
           ? { ok: true }
           : refuse('notFound', 404, 'The parent, or one of the items, could not be found under it.')
-      }
       let result: 'sorted' | 'notFound'
       try {
         result = await commit(

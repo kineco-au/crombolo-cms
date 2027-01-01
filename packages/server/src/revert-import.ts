@@ -3,6 +3,7 @@
  * One cut short between the two is finished by the next server to start, or by undoing it again
  * (story 1064). docs/content-transfer.md, "Cut short".
  */
+
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { currentSchemaState, type Db } from '@crombolo/data'
@@ -18,11 +19,12 @@ import {
 } from './bundle-install.ts'
 import { RUN_BACKUP_DIR } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
+import { failedAfter, whoFinishes } from './cut-short-words.ts'
 import { logger } from './logging.ts'
 import { askedOf, forgetAsked, keepAsked } from './revert-asked.ts'
 import { noteRevert, type RevertToFinish, revertsToFinish } from './revert-progress.ts'
 import { FilesHeldBackError, filesHeldBack } from './schema-follow.ts'
-import { stillAtWork, workMark } from './work-mark.ts'
+import { isThisProcess, stillAtWork, workMark } from './work-mark.ts'
 
 const log = logger('revert')
 
@@ -61,18 +63,26 @@ export async function revertImport(
   }
   const files = await sectionsAfter(db, config, runId, undo, answer, asked).catch(
     async (error: unknown) => {
-      if (result?.runId) await leaveRevert(db, { ...note, run: result.runId })
-      else forgetAsked(dir, kept)
-      throw error
+      if (!result?.runId) {
+        forgetAsked(dir, kept)
+        throw error
+      }
+      await leaveRevert(db, { ...note, run: result.runId })
+      throw failedAfter(error, revertCutShort(runId))
     },
   )
   forgetAsked(dir, kept)
   return { ...(result as RevertResult), ...(files ? { files } : {}) }
 }
 
+export const revertCutShort = (of: string, here = true): string =>
+  `Undoing the import ${of} was cut short: its content is back, and not all of its files. ${whoFinishes(here, of)}`
+
 /** Lets another take up a revert this process couldn't finish. */
 async function leaveRevert(db: Db, { by: _, ...note }: RevertToFinish): Promise<void> {
-  if ((await revertsToFinish(db)).some(({ run }) => run === note.run)) await noteRevert(db, note)
+  const now = (await revertsToFinish(db)).find(({ run }) => run === note.run)
+  // Another took it up where this one's lock was lost.
+  if (now && (!now.by || isThisProcess(now.by))) await noteRevert(db, note)
 }
 
 /** What an undo left as it is, by name: words, media files and files of the site. */

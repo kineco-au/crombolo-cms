@@ -6,6 +6,7 @@ import {
   COMMAND_LINE_KEY,
   type MediaActor,
   mayRestore,
+  NO_PLACE,
   type Refusal,
   type RestoreAsChange,
   type Restored,
@@ -43,7 +44,6 @@ const NOT_IN_BIN: Record<RestoreOf['kind'], string> = {
   element: 'The element is not in the recycle bin.',
   folder: 'The folder is not in the recycle bin.',
 }
-const NO_PLACE = 'The restore target does not exist or is in the recycle bin.'
 
 export interface RestoringOptions {
   db: Db

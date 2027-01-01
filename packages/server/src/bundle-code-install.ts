@@ -32,7 +32,7 @@ import {
 const CODE_RUN_DIR = 'code'
 const CODE_RECORD = 'code.json'
 /** The code an import brings, until it is in place. */
-const CODE_NEXT_DIR = 'code-next'
+export const CODE_NEXT_DIR = 'code-next'
 /** The code a revert took out, for a revert of that (story 957). */
 const CODE_REVERTED_DIR = 'code-reverted'
 const DEPENDENCY_FILES = new Set(['package.json', 'bun.lock'])

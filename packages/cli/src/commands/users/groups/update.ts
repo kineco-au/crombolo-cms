@@ -5,6 +5,7 @@ import {
   type GroupPlaced,
   groupToChange,
   placesKept,
+  refuseGroupWhereLocked,
 } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../../../errors.ts'
@@ -153,6 +154,7 @@ export default class UsersGroupsUpdate extends UserCommand {
       })
     }
     const { config, loaded } = await siteDefinitions()
+    refuseGroupWhereLocked(config)
     const declared = (loaded.set.userGroups ?? []).find(
       (g) => g.alias.toLowerCase() === args.alias.toLowerCase(),
     )

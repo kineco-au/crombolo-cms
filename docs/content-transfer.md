@@ -983,6 +983,13 @@ does that too, before it looks for a run to undo.
   and the content's transaction notes that there is one (`packages/server/src/import-finish.ts`).
 - **Stopped before the content is in,** nothing of it stays: the next start deletes the media files it had placed, puts back those it had replaced, and removes its folder.
 - **Stopped after,** the next start finishes it. A server that is running does the same within a minute, for a command that was stopped beside it.
+- **Its folder is needed for that.** An import run in a container of its own has to keep `.crombolo/transfer` of the site's folder until it has ended. Killed before that, with the
+  folder gone, it can't be finished.
+- **Importing the same bundle again clears what it left** (story `1295`), and so does an import that replaces the whole site. Its files are in with the later import's, so the
+  later one ends the earlier, and names it in its answer and the log. One that is refused, or cut short itself, clears nothing. An import made without the
+  code, the files or the schema doesn't clear one that had them.
+- **An older import never puts its files over those of a later one that clears it,** though its folder comes back. It waits while the later one is still to finish.
+- **An import so cleared can still be undone,** once the later one is. Its content goes back. Its files never went in, so none are put back, and no file that another import put in is changed.
 - **Until then `crombolo health` says so,** under “Work cut short”, for an import and for a revert, and names the folder that a server needs to finish it.
 
 ### A revert is itself a run
@@ -1436,7 +1443,9 @@ as differing.
 - **In use** means that it has a member, or a page. A site's first content, on one with no member,
   still brings the file's, and keeps the workflows here that the file lacks.
 - **Where one of them needs what the file lacks,** a workflow a page type say, or a member type a
-  data type, the replace is refused, naming the file that is missing, and nothing is changed.
+  data type, the replace is refused and nothing is changed. The check says it first, in its `problems`,
+  and is not `clean`. Each is named by its own name, with the name and path of what it uses
+  (`neededHere`, `sites-own.ts`).
 - An import laid over the site still brings them. A workflow it changes is synced into Main as it
   applies, so its `onChange` reaches the requests waiting under it, a workspace's included (`674`).
 
@@ -1486,7 +1495,8 @@ in the bin, and reverting that revert takes it out again.
 **What the file has unpublished is taken down** (story `836`), with its times to publish: see
 [above](#drafts-and-what-publishing-an-import-means). The check counts what is live here and would come down
 (`summary.takesDown`), and `crombolo site import`, `pull` and `push` print the count and up to 20 by name,
-with the languages where it is some of them; `-o json` has them all. What stays for the people it is for is printed the same way (`rulesLeft`, story `978`). A `push` to a hosted site asks it (`push-check`).
+with the languages where it is some of them; `-o json` has them all. What stays for the people it is for is printed the same way (`rulesLeft`, story `978`),
+and so is what it leaves of the whole site (`left`, story `1222`): each member type, user group and workflow that the file has otherwise. A `push` to a hosted site asks it (`push-check`).
 One on a release before 0.117.0 leaves them live, and the command says so before it sends anything.
 
 **A page the file keeps is never left without its sign-in or no-access page** (story `816`). It is

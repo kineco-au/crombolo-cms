@@ -19,6 +19,8 @@ import { expectUndamaged } from './support/undamaged.ts'
 
 setDefaultTimeout(60_000)
 
+/** A restore is a change with no workspace, published at once (story 1151). */
+
 const KIND = { pages: 'document', media: 'media', library: 'element' } as const
 const REMOTE = {
   remote: {
@@ -278,6 +280,7 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
         }
       })
 
+      // Fails for `item` until story 1279: what is in it isn't sent with it.
       if (tree !== 'pages')
         test(`${tree}: ${name} is made again, with what is below it, where it was deleted`, async () => {
           const here = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)

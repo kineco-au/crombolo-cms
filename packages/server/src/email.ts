@@ -64,6 +64,8 @@ export interface EmailPort {
   readonly provider: EmailProvider
   /** The sender a message uses when it names none, where the port says (story 733). */
   readonly from?: EmailAddress
+  /** Why nothing goes through it, where its key can't be opened (story 1267): each send says so. */
+  readonly unusable?: string
   send(message: EmailMessage): Promise<EmailResult>
 }
 
@@ -251,6 +253,14 @@ export function emailAvailability(port: EmailPort | undefined): EmailAvailabilit
       provider: null,
       description: null,
       reason: 'No e-mail provider is configured. Set one up in Settings, under E-mail.',
+      affects: [...EMAIL_DEPENDENT_FEATURES],
+    }
+  if (port.unusable)
+    return {
+      available: false,
+      provider: port.provider,
+      description: port.description,
+      reason: port.unusable,
       affects: [...EMAIL_DEPENDENT_FEATURES],
     }
   if (port.provider === 'log')

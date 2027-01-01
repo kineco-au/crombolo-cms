@@ -313,13 +313,15 @@ export function liveEventsFor(event: DocumentEvent): Array<{
   }
 }
 
-/** Story 1165: media and Library items are in the audit log as what they are. */
+/** Media, Library items (story 1165) and blueprints (1276) are in the audit log as what they are. */
 const loggedAs = (kind?: ContentKind): { category?: 'media'; entityType?: string } =>
   kind === 'media'
     ? { category: 'media', entityType: 'Media' }
     : kind === 'element'
       ? { entityType: 'Element' }
-      : {}
+      : kind === 'blueprint'
+        ? { entityType: 'DocumentBlueprint' }
+        : {}
 
 /**
  * The whole audit entry an event writes, as every transport writes it: the
@@ -385,6 +387,8 @@ export type ElementEvent =
       key: string
       name?: string | null
       was?: readonly LibraryStood[] | undefined
+      /** A folder of the Library, deleted from the bin. */
+      folder?: boolean
     }
   /** Story 1015: `came`: what came out of the bin, as it stands since, the topmost first. */
   | {
@@ -468,7 +472,7 @@ export function elementAuditFor(event: ElementEvent): {
     case 'copied':
       return element('Copy')
     case 'deleted':
-      return element('Delete')
+      return event.folder ? folder('Delete') : element('Delete')
     case 'restored':
       return element('Restore')
     case 'binEmptied':

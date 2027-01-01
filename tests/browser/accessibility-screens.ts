@@ -363,6 +363,41 @@ export default ({ model }) => (
     })
   }
 
+  /** Puts something made for the sweep in the recycle bin. */
+  async #binned(path: string, key: string): Promise<string> {
+    const gone = await this.page.request.put(`${API}${path}/${key}/move-to-recycle-bin`, {
+      data: {},
+    })
+    if (!gone.ok()) throw new Error(`${path}: ${gone.status()} ${await gone.text()}`)
+    return key
+  }
+
+  /** Story 1154: a page in the recycle bin. */
+  binnedPage(): Promise<string> {
+    return this.#once('binned-page', async () => {
+      const types = await this.#json<{ items: Array<{ id: string; name: string }> }>(
+        '/document-type/allowed-at-root?skip=0&take=100',
+      )
+      const key = await this.#made('/document', {
+        documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
+        template: null,
+        parent: null,
+        values: [],
+        variants: [{ culture: null, segment: null, name: 'Sweep deleted page' }],
+      })
+      return this.#binned('/document', key)
+    })
+  }
+
+  /** Story 1154: a Library folder in the recycle bin. */
+  binnedFolder(): Promise<string> {
+    return this.#once('binned-folder', async () => {
+      const id = crypto.randomUUID()
+      await this.#made('/element/folder', { id, name: 'Sweep deleted folder', parent: null })
+      return this.#binned('/element/folder', id)
+    })
+  }
+
   /** What an agent asks for before the person sees its page (story 643): that page. */
   agentRequest(): Promise<string> {
     return this.#once('agent', async () => {
@@ -1119,6 +1154,49 @@ export const SCREENS: Screen[] = [
       )
       await page.getByText('Varies by language').first().waitFor()
       return 'umb-content-type-design-editor-property'
+    },
+  },
+  {
+    name: 'The recycle bin',
+    covers: ['Crombolo.MenuItem.*.RecycleBin', 'Crombolo.Workspace.*.RecycleBin'],
+    open: async (page, find) => {
+      await find.binnedPage()
+      await page.goto('/crombolo/section/content/workspace/document-recycle-bin-root')
+      await page.locator('crombolo-recycle-bin-list').getByRole('listitem').first().waitFor()
+      return 'crombolo-recycle-bin-list'
+    },
+  },
+  {
+    name: 'A page in the recycle bin',
+    covers: ['Crombolo.WorkspaceFooterApp.BackToBin'],
+    open: async (page, find) => {
+      await page.goto(`${DOCUMENT}/${await find.binnedPage()}`)
+      await page.locator('crombolo-back-to-bin').getByRole('link').waitFor()
+      return 'umb-workspace-editor'
+    },
+  },
+  {
+    name: 'A Library folder in the recycle bin',
+    covers: ['Crombolo.WorkspaceView.ElementFolder.InBin'],
+    open: async (page, find) => {
+      await page.goto(
+        `/crombolo/section/content/library/workspace/element-folder/edit/${await find.binnedFolder()}`,
+      )
+      await page.locator('crombolo-bin-folder').waitFor({ state: 'attached' })
+      return 'umb-workspace-editor'
+    },
+  },
+  {
+    name: 'Where a deleted page is restored to',
+    covers: ['Crombolo.Modal.RestoreFromBin'],
+    open: async (page, find) => {
+      await page.goto(`${DOCUMENT}/${await find.binnedPage()}`)
+      await page
+        .locator('umb-workspace-footer')
+        .getByRole('button', { name: 'Restore', exact: true })
+        .click()
+      await page.locator('crombolo-restore-from-bin-modal').getByRole('radio').first().waitFor()
+      return 'crombolo-restore-from-bin-modal'
     },
   },
   {

@@ -148,10 +148,6 @@ export function whyNot({ tree, where, subject, first, then, on }: Pair): string 
     if (why) return why
   } else if ((then === 'undo' && two === 'Main') || (first === 'undo' && one === 'Main'))
     if (tree === 'media') return NOT_RECORDED.media.change
-  if (two === 'a workspace' && first === 'move' && then === 'sort' && !across && on === 'it')
-    return 'until it is published it is shown, and put in order, where Main has it'
-  if (two === 'a workspace' && first === 'move' && !across && on === 'what it is in')
-    if (then === 'copy') return 'what is to be moved there is there once it is published'
   if (tree === 'library' && subject === 'branch' && first === 'import' && one === 'a workspace')
     if (on !== 'what it is in' || across)
       return 'the folders an import brings are made by the publish (616)'

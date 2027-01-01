@@ -93,6 +93,9 @@ export abstract class BaseCommand extends Command implements Io {
   /** Works on a site that is only partly restored, where every other command is refused (story 1230). */
   static partlyRestored?: boolean
 
+  /** The flag that names another site by its profile, where a command has one beside `--profile`. */
+  static otherSite?: string
+
   /** Set by a command whose check found what it reports: the exit code, with no envelope. */
   protected outcome?: OutcomeName
   /** The entity an audit entry names, when the command acted on one. */
@@ -128,7 +131,12 @@ export abstract class BaseCommand extends Command implements Io {
   protected async gatedSites(): Promise<string[]> {
     const { sitesFor } = await import('./support/gate.ts')
     const command = this.constructor as typeof BaseCommand
-    return sitesFor(command, async () => (await super.parse(command)).flags as ProfileFlagValues)
+    const flags = async () => (await super.parse(command)).flags
+    if (command.otherSite) {
+      const { checkOther } = await import('./profiles/choose.ts')
+      checkOther((await flags())[command.otherSite] as string | undefined)
+    }
+    return sitesFor(command, async () => (await flags()) as ProfileFlagValues)
   }
 
   /** The flags as typed, with the workspace it works in; a flag that has gone is refused. */

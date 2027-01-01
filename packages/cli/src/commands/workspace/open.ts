@@ -36,6 +36,7 @@ export default class WorkspaceOpen extends BaseCommand {
       dependsOn: ['from'],
     }),
   }
+  static override otherSite = 'from'
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {
@@ -100,7 +101,7 @@ export default class WorkspaceOpen extends BaseCommand {
     const { bringChanges, changesLacked, sayBehind, sayLacked, sayWaiting } = await import(
       '../../support/bring-changes.ts'
     )
-    const { workSite } = await import('../../support/work-site.ts')
+    const { refuseOneSite, workSite } = await import('../../support/work-site.ts')
     const name = workspaceName(given)
     const source = {
       profile: flags.from,
@@ -109,6 +110,7 @@ export default class WorkspaceOpen extends BaseCommand {
     return onSite(this, flags, undefined, async (here) => {
       const there = await workSite(source)
       try {
+        refuseOneSite(here, there)
         this.say(`  ← ${there.where()}`)
         const lacked = await changesLacked(here, there)
         await mayOpenFrom(here, there, name, source)

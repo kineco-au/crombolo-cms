@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import type { SchemaLanguage } from '@crombolo/schema'
+import { refuseWhereLocked } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
@@ -67,6 +68,7 @@ export default class LanguagesAdd extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(LanguagesAdd)
     const config = await siteConfig()
+    refuseWhereLocked(config)
     needSchemaDir(config)
     const loaded = loadTypes(config)
     if (loaded.set.languages.some((l) => l.iso.toLowerCase() === args.iso.toLowerCase()))

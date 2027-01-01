@@ -128,12 +128,13 @@ A replace written to Main of a site that has a member or a page leaves its membe
 - **The file's workflows came in beside the site's.** They no longer do, in a site in use.
 - **A workflow here that names a type the file lacks refused the replace,** with nothing changed. It still does. The same now holds for a member type here that uses a data type the file lacks, which was replaced before and so never stopped it.
 
-**To be decided by the maintainer: what becomes of a replace where something that stays uses something that goes.**
+**Decided by the maintainer on 2026-12-31 (question 58): A. What becomes of a replace where something that stays uses something that goes.**
 
-- **A. Refused, naming the missing file, with nothing changed,** as built. *For:* nothing here stops working unseen, and it is how a replace treated a workflow before. *Against:* somebody has to change the workflow or the member type first. For a host's live site, where workflows are off, that is by `1256`'s function for a member type; there is none for a workflow.
-- **B. The replace goes through.** The workflow stays and names nothing, and the back office marks it. *For:* one act. *Against:* a definition that doesn't load stops the next sync today, so a workflow and a member type would each need a state of their own for this. A workflow that names nothing covers nothing, so pages go live with no approval.
-- **C. What is used stays as well,** the page type or data type kept because something here uses it. *For:* one act, and nothing breaks. *Against:* the site isn't the same as the file, and a type nobody asked for stays.
-- **Recommended: A.**
+- **A, chosen. Refused, naming the missing file, with nothing changed.** *For:* nothing here stops working unseen, and it is how a replace treated a workflow before. *Against:* somebody has to change the workflow or the member type first. For a host's live site, where workflows are off, that is by `1256`'s function for a member type; there is none for a workflow.
+- **B, not chosen. The replace goes through.** The workflow stays and names nothing, and the back office marks it. *For:* one act. *Against:* a definition that doesn't load stops the next sync today, so a workflow and a member type would each need a state of their own for this. A workflow that names nothing covers nothing, so pages go live with no approval.
+- **C, not chosen. What is used stays as well,** the page type or data type kept because something here uses it. *For:* one act, and nothing breaks. *Against:* the site isn't the same as the file, and a type nobody asked for stays.
+
+**Said in a sentence of its own,** in the refusal and in the summary `crombolo site import` shows first, in words the maintainer approved on 2027-01-01, each thing named with its kind as the back office says it. One: `The member type "Customer" here uses the data type "Shelf" (components/data-types/shelf.type.ts), which the file doesn't have. Change it first, or add that to the file. Nothing was changed.` Several are a line each, then `Change these first, or add what they use to the file. Nothing was changed.` The summary leaves out the last sentence. Where the file has the definition but under another name inside, the general sentence for a schema with problems is still what is said.
 
 **For `1119`'s row "a whole-site replace":** it can go when a replace is made as a change and published within its call. Until then `installBundleContent` in `bundle-install.ts` calls `pruneSite`, and nothing else does. So a test may look for `pruneSite(` there: while it is found the row has to be in the table, and once it isn't the row has to be gone.
 
@@ -147,6 +148,7 @@ A replace written to Main of a site that has a member or a page leaves its membe
 
 - [ ] `crombolo push --to <site> --workspace <name>` stages everything that differs, files included, and changes nothing live; publishing it makes the receiving site's content and files the same as the sender's.
 - [ ] `crombolo pull` does the same into a workspace here; into an empty folder it starts a site, as now.
+- [ ] A pull into a site whose content is locked does as the maintainer decides. Today `crombolo pull --from b --yes` in such a site's own folder replaces the whole site: tried for `1277`, its only page went to the recycle bin and b's was live. Sent over the remote the same is refused, as the protocol classes a push into a site (`pushes`) as a change to its content (409 `content-locked`). **The question for the maintainer:** (a) refuse it once the site has content, and allow it into an empty one; (b) refuse it always, and fill such a site with `site apply`; or (c) leave it.
 - [ ] `crombolo site deploy` publishes one change holding content, code, packages and public files, then restarts.
 - [ ] `site import` and `site apply` leave out only what stays outside a change by rule, and say so once.
 - [ ] One `crombolo revert` undoes all that such a change published.
@@ -158,6 +160,7 @@ A replace written to Main of a site that has a member or a page leaves its membe
 - [ ] The change is made again from the file the site has, and needs approval again.
 - [ ] A push, a pull, a replace and a deploy leave workflows and member types, and name those that differ and the commands that set them.
 - [x] A replace leaves a member type and a workflow the file lacks, and every field of a member type the file holds differently, with the values members have in it. `contentImport` names each that differs. A test for each.
+- [x] A replace where a member type or a workflow kept here uses something the file lacks is refused, naming the missing file, with nothing changed. A test for each.
 - [ ] `push`, `pull`, `site import`, `site apply`, `site import --replace` and `site deploy` each leave user groups, whoever runs them, and name those that differ and the commands that set them: a test for each command. A change made in a workspace that holds a group's file is still taken from an administrator alone, with a test. The line under *Upgrading* is in the release notes.
 - [ ] Carried to another site, it takes away only what it names and what is below that.
 - [ ] The client chooses by discovery and by the refusal: against a remote without the new capability it says so in words, and a site that refuses a change with no workspace is offered one.

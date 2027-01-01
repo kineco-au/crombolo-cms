@@ -8,6 +8,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SITE_SETTINGS_FILE } from '@crombolo/core'
 import {
+  copyOfState,
   currentSchemaState,
   type Db,
   fileHash,
@@ -31,6 +32,7 @@ import {
 import { logger } from './logging.ts'
 import { settingsAt } from './mains-version.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
+import { stillBehind } from './still-behind.ts'
 
 const log = logger('schema')
 const withinSchema = (path: string) => path.slice(SCHEMA_PREFIX.length)
@@ -198,8 +200,11 @@ export function createSchemaFollower(options: {
   }
 
   const follow = async (reader: Db) => {
-    const next = { ...nodeState }
+    const was = copyOfState(nodeState)
+    const next = copyOfState(nodeState)
     if (!(await followRaised(reader, next, VERSION))) return
+    // It may have raised that version itself while it read.
+    if (!stillBehind(was, nodeState, next)) return
     // Both at once, so that nothing finds the new version with the old files taken for its own.
     Object.assign(nodeState, next)
     mark()

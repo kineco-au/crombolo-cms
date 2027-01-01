@@ -1411,6 +1411,7 @@ async function backInPlace(own: DocumentRepository, pages: readonly UndoPage[]):
           // Main's stay in no order of the workspace's but where they give way.
           .filter(({ item, sortOrder }) => made || sortOrder !== item.sortOrder)
           .map(({ item, sortOrder }) => ({ key: item.key, sortOrder })),
+        { exact: true },
       )
       continue
     }
@@ -1424,6 +1425,7 @@ async function backInPlace(own: DocumentRepository, pages: readonly UndoPage[]):
     await repo.sort(
       parentKey,
       wanted.map((item) => ({ key: item.key, sortOrder: placeOf(item) })),
+      { exact: true },
     )
   }
 }
@@ -1451,6 +1453,7 @@ async function sortBack(
   await repo.sort(
     parentKey,
     places.filter(({ key }) => !moved.has(key)),
+    { exact: true },
   )
 }
 

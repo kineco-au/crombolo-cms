@@ -128,6 +128,7 @@ const REMOTE: Record<string, Hold | 'both' | string> = {
   'languages/*rest': 'both',
   'changes/:id/revert': 'both',
   'schema/edits': 'files',
+  'definitions/edits': 'files',
   bundles: 'both',
   'runs/:id/revert': 'both',
   pushes: 'both',
@@ -706,6 +707,12 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
         'POST',
         at('schema/edits'),
         { edits: { 'member-types/patron.type.ts': patron } },
+      ],
+      [
+        'definitions edits',
+        'POST',
+        at('definitions/edits'),
+        { edits: { 'schema/member-types/patron.type.ts': patron } },
       ],
     ]
     const { taken, wrong } = await tried(s, writes)

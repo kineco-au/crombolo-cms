@@ -220,6 +220,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'media-fetch',
         // Story 581: a bundle with media in languages is read here.
         'media-languages',
+        // Story 1256: member types and languages set by the code that runs the site.
+        'host-definitions',
         'push-check',
         'audit',
         'content-query',
@@ -318,6 +320,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'members-held',
         // Story 850: a group renamed there keeps what that site's rules open.
         'member-groups-followed',
+        // Story 1282: which member types this site has.
+        'member-types-held',
         // Stories 477, 479: a members file and a users file to and from it.
         'members-file',
         'users-file',
@@ -356,6 +360,9 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 374: the schema files, read and changed by the definition.
         'schema-files',
         'schema-edit',
+        // Story 1256: member types and workflows set by an administrator.
+        'member-type-edits',
+        'workflow-edits',
         // Stories 386 and 420: workspaces, on unless turned off, and changes.
         // Story 790: workspaces that go live together.
         // Story 1138: a workspace asked to be published by someone who may not.
@@ -380,6 +387,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'import-keeps-edits',
         // Story 1221: a change that holds public files.
         'change-public-files',
+        // Story 1119: a change taken is published where the request says so.
+        'changes-published',
         'workspace-links',
         // Story 241: installed bundles, managed as Settings → Bundles does.
         'bundle-manage',

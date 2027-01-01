@@ -1,6 +1,6 @@
 # 946 — Languages are settings of the whole site
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.120.0
 **Depends on:** 888, 897, 1119, 1120
 
 ## Story
@@ -85,6 +85,8 @@ an upgrade with an open, an approved and a scheduled workspace, and the commands
 2. **Knowing what is missing before importing:** `contentCheck()` lists the languages the site lacks as data, and `contentImport()` takes the list of languages to bring, as `--languages` does.
 
 They call from a one-off process beside the site's running servers, on the same database. From the code, not tried: a language saved, dropped or deleted writes a line that every server reads at its next poll, 5 seconds apart, and sooner on Postgres, which tells them. Their order is the languages before the replace, and removals after it.
+
+**Built with `1256`:** `setLanguage`, `removeLanguage` and `missingLanguages` of `contentCheck()` ([api](../../api.md), "Setting member types and languages"), with `tests/host-definitions.test.ts`. A language saved now tells the running servers, which it didn't where only its name or fallback changed or it was new. **Still for this story:** `languages` as an option of `contentImport()`, which comes with `--languages`; `shown` in `setLanguage`; and which open workspaces hold something in a language that goes.
 
 ## Acceptance criteria
 

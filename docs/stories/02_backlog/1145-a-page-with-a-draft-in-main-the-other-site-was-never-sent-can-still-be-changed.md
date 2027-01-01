@@ -1,6 +1,6 @@
 # 1145 — A page with a draft in Main that the other site was never sent can still be changed there
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.120.0
 **Depends on:** 1121, 1123
 
 ## Story

@@ -64,6 +64,7 @@ type Answer = {
   stage?: string
   kind?: string
   workflow?: { name: string }
+  takes?: Array<{ key: string; name: string }>
   changeId?: string | null
   dryRun?: true
 }
@@ -788,4 +789,61 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
     }
     expect(await s.openWorkspaces()).toEqual([])
   }, 120_000)
+})
+
+const CLOSED = 'A page you may not open'
+
+/** Team with Secret below it, and somebody who has all but *Read* at Secret. */
+async function closedBelow() {
+  const s = await site()
+  const team = await s.page('Team')
+  const secret = await s.page('Secret', s.noteType, team)
+  const groups = new UserGroupRepository(s.db)
+  const like = await groups.byAlias('editor')
+  if (!like) throw new Error('There is no editor group.')
+  const { id: _, ...editors } = like
+  const saved = await groups.save({
+    ...editors,
+    key: crypto.randomUUID(),
+    alias: 'narrow',
+    name: 'narrow',
+    granular: ['Umb.Document.Update', 'Umb.Document.Publish', 'Umb.Document.Unpublish'].map(
+      (permission) => ({ key: secret, permission, context: 'Document' as const }),
+    ),
+  })
+  expect(saved).toBe('saved')
+  const narrow = await signInAsGroup(s.admin, 'narrow')
+  expect((await narrow.call(`${V1}/document/${secret}`)).status).toBe(403)
+  /** What this person is answered, once nothing in it names the page. */
+  const asked = async (
+    action: string,
+    body: Record<string, unknown>,
+    headers: Record<string, string> = {},
+  ) => {
+    const answer = await s.ask(narrow, action, { page: team, below: true, ...body }, headers)
+    expect(JSON.stringify(answer)).not.toContain('Secret')
+    return answer
+  }
+  return { ...s, team, secret, narrow, asked }
+}
+
+describe('with the pages below, one of them closed to the person (story 1272)', () => {
+  test('unpublish in a workspace: done as before, and the page isn’t named', async () => {
+    const s = await closedBelow()
+    const spring = await s.workspace('Spring', s.narrow)
+    const inside = { 'crombolo-workspace': spring.key }
+    for (const dryRun of [true, false]) {
+      const answer = await s.asked('unpublish', { dryRun }, inside)
+      expect(answer).toMatchObject({ outcome: 'done', route: 'workspace' })
+      expect(answer.pages?.map(({ name }) => name)).toEqual(['Team', CLOSED])
+    }
+    const own = await s.workspace('Summer')
+    const told = await s.ask(
+      s.admin,
+      'unpublish',
+      { page: s.team, below: true, dryRun: true },
+      { 'crombolo-workspace': own.key },
+    )
+    expect(told.pages?.map(({ name }) => name)).toEqual(['Team', 'Secret'])
+  }, 60_000)
 })

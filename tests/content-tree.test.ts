@@ -300,6 +300,31 @@ describe('a selection is checked whole, then written in one go', () => {
   })
 })
 
+test('a copy in Main takes all that is below the page, in order', async () => {
+  const { db, page, operations } = await site()
+  const home = await page('Home', null)
+  const about = await page('About', home)
+  const [first, second] = [await page('First', about), await page('Second', about)]
+  await page('Deep', first)
+  const sorting = [second, first].map((key, sortOrder) => ({ key, sortOrder }))
+  expect((await operations.sort(operatorActor('ci'), about, sorting)).ok).toBe(true)
+  const copied = await operations.copy(operatorActor('ci'), about, home, {
+    includeDescendants: true,
+  })
+  if (!copied.ok) throw new Error('The copy was refused.')
+  const repo = new DocumentRepository(db)
+  const names = async (key: string | null): Promise<unknown[]> => {
+    const out: unknown[] = []
+    for (const { key: below, text } of (await repo.children(key, 0, 10)).items)
+      out.push([text, await names(below)])
+    return out
+  }
+  expect(await names(copied.key)).toEqual([
+    ['Second', []],
+    ['First', [['Deep', []]]],
+  ])
+})
+
 describe('media goes through its own operations', () => {
   async function media() {
     const s = await site()

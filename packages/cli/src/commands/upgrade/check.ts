@@ -16,6 +16,7 @@ import * as ops from '../../operations/commands.ts'
 import { findingsOf, printFindings } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
 import { cwd, type Io, refusePartlyRestored } from '../../support/site.ts'
+import { unopenedField } from '../../support/site-flags.ts'
 import {
   loadTypes,
   parseSet,
@@ -367,6 +368,14 @@ export default class UpgradeCheck extends BaseCommand {
           ],
         },
       },
+      unopenedField,
+      {
+        name: 'filesLeft',
+        type: 'array',
+        description:
+          'the number of each workspace that is gone and left its files, which nothing uses (story 1263)',
+        items: { type: 'integer' },
+      },
       {
         name: 'recycleBin',
         type: 'object',
@@ -596,6 +605,8 @@ export default class UpgradeCheck extends BaseCommand {
         webhookChanges: report.webhookChanges,
         webhookFiles: report.webhookFiles,
         sameNames: report.sameNames,
+        filesLeft: report.filesLeft,
+        unopened: report.unopened,
         recycleBin: report.recycleBin,
         refusedPublishing: publishing,
         unstatedSkip,

@@ -17,6 +17,7 @@ import { RemotePermissions } from '@crombolo/core'
 import { connect, UserGroupRepository } from '@crombolo/data'
 import { codePathOf, publicPathOf } from '../packages/cli/src/support/public-file-path.ts'
 import { command } from './support/command.ts'
+import { ownSettings } from './support/own-settings.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(240_000)
@@ -35,22 +36,24 @@ const put = (site: string, path: string, bytes: Uint8Array) => {
 }
 const bytesAt = (site: string, path: string) =>
   existsSync(at(site, path)) ? new Uint8Array(readFileSync(at(site, path))) : undefined
+const env = () => ({
+  ...process.env,
+  CROMBOLO_DB: 'sqlite',
+  CROMBOLO_SQLITE_FILE: 'site.sqlite',
+  CROMBOLO_MEDIA_DIR: 'media',
+  CROMBOLO_COMPONENTS_DIR: 'components',
+  CROMBOLO_SCHEMA_DIR: 'schema',
+  CROMBOLO_ADMIN_LOGIN: 'admin@crombolo.local',
+  CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
+  CROMBOLO_LOG_TO_CONSOLE: 'false',
+  CROMBOLO_PROFILES_FILE: join(root, 'profiles'),
+  CROMBOLO_SCHEMA_WRITABLE: 'true',
+})
+
 const cli = (site: string, ...args: string[]) => {
   const { code, out, err } = command(args, {
     cwd: at(site),
-    env: {
-      ...process.env,
-      CROMBOLO_DB: 'sqlite',
-      CROMBOLO_SQLITE_FILE: 'site.sqlite',
-      CROMBOLO_MEDIA_DIR: 'media',
-      CROMBOLO_COMPONENTS_DIR: 'components',
-      CROMBOLO_SCHEMA_DIR: 'schema',
-      CROMBOLO_ADMIN_LOGIN: 'admin@crombolo.local',
-      CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
-      CROMBOLO_LOG_TO_CONSOLE: 'false',
-      CROMBOLO_PROFILES_FILE: join(root, 'profiles'),
-      CROMBOLO_SCHEMA_WRITABLE: 'true',
-    },
+    env: env(),
   })
   return { code, out, all: out + err }
 }
@@ -93,6 +96,7 @@ export const contentPage = pageType({
 `,
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
     'crombolo.config.ts': "export default { siteName: 'a.example' }\n",
+    '.env': ownSettings(env()),
     'tsconfig.json': JSON.stringify({
       compilerOptions: { jsx: 'react-jsx', jsxImportSource: '@crombolo/crombolo' },
     }),

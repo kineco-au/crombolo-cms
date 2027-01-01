@@ -75,6 +75,19 @@ export const keptText = (
   change: Pick<WorkspaceFileChange, 'base' | 'now' | 'lost'>,
 ): string | null => textIfKept(change, 'now') ?? textIfKept(change, 'base') ?? null
 
+/** The numbers of workspaces that have files and aren't there (story 1263). */
+export async function filesOfNoWorkspace(db: Db): Promise<number[]> {
+  const rows = await db.q
+    .selectFrom('workspace_file as f')
+    .leftJoin('workspace as w', 'w.id', 'f.workspace_id')
+    .select('f.workspace_id')
+    .distinct()
+    .where('w.id', 'is', null)
+    .orderBy('f.workspace_id')
+    .execute()
+  return rows.map((row) => Number(row.workspace_id))
+}
+
 export class WorkspaceFileRepository {
   #db: Db
 
@@ -106,7 +119,7 @@ export class WorkspaceFileRepository {
   /** The workspace's list as Main's files are at open: each file's base and its own. */
   async snapshot(workspaceId: number, files: ReadonlyMap<string, string>): Promise<void> {
     await namingTexts(this.#db, { texts: files.values() }, (tx) =>
-      this.#began(
+      this.#opened(
         tx,
         workspaceId,
         [...files].map(([path, text]) => [path, fileHash(text)] as const),
@@ -117,8 +130,18 @@ export class WorkspaceFileRepository {
   /** Story 493: the workspace's list from the site's own, by hash: nothing is read or kept again. */
   async snapshotListed(workspaceId: number, listed: ReadonlyMap<string, string>): Promise<void> {
     await namingTexts(this.#db, { hashes: listed.values() }, (tx) =>
-      this.#began(tx, workspaceId, [...listed]),
+      this.#opened(tx, workspaceId, [...listed]),
     )
+  }
+
+  /** At open: what a lost workspace left under this number, which SQLite gives again, goes first (story 1263). */
+  async #opened(
+    tx: Db,
+    workspaceId: number,
+    files: ReadonlyArray<readonly [string, string]>,
+  ): Promise<void> {
+    await tx.q.deleteFrom('workspace_file').where('workspace_id', '=', workspaceId).execute()
+    await this.#began(tx, workspaceId, files)
   }
 
   async #began(

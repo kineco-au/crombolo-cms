@@ -1028,12 +1028,18 @@ export function createElementEventSink(
 }
 
 /** A workspace's Library writes (story 390): audited, naming the workspace, and announced nowhere else. */
-export function workspaceElementEventSink(name: string): ElementEventSink {
+export function workspaceElementEventSink({
+  id,
+  name,
+}: {
+  id: number
+  name: string
+}): ElementEventSink {
   return {
     async record(tx: Db, event, actor) {
       const entry = elementAuditEntryFor(event, actor)
       const audit = new AuditLog(tx)
-      const subject = await audit.describe(entry.entityType, entry.entityKey)
+      const subject = await audit.describeIn(id, entry.entityType, entry.entityKey)
       const where = `In the workspace "${name}"`
       await audit.record({
         ...entry,

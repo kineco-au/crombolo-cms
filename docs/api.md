@@ -315,6 +315,56 @@ await contentImport(config, { bundle: dir, backupTaken: true }, { vouchedBy: 'ho
 `content-transfer.md`, "Hosting", says what it skips and what it keeps. A host
 that passed `provenance: 'local'` passes `{ vouchedBy: 'host' }` instead.
 
+## Setting member types and languages (0.118.0)
+
+A host sets a site's member types (story 1256) and languages (story 946) while it is in use, from a
+process of its own beside the servers. No replace or push brings either. Each call takes
+`{ vouchedBy: 'host' }`, is whole or nothing, is in the audit log as "The host", and works on a site
+whose content is locked, with `runtimeInstalls` off and with `schemaWritable` false.
+
+```ts
+import { contentCheck, removeLanguage, setDefinitions, setLanguage } from '@crombolo/crombolo/host'
+
+const host = { vouchedBy: 'host' } as const
+const files = { 'schema/member-types/customer.type.ts': text } // null removes the type
+
+const { missingLanguages = [] } = await contentCheck(config, { bundle }, host)
+await setLanguage(config, { isoCode: 'fr-FR', name: 'French', fallback: 'en-US' }, host)
+
+const shown = await setDefinitions(config, { files, check: true }, host)
+// Ask about shown.lost, minutes later if need be.
+await setDefinitions(config, { files, accept: shown.lost.map(({ id }) => id) }, host)
+
+const { accept } = await removeLanguage(config, { isoCode: 'fr-FR', check: true }, host)
+await removeLanguage(config, { isoCode: 'fr-FR', ...(accept ? { accept } : {}) }, host)
+```
+
+- **`setDefinitions`** takes member types only. A workflow's file, or any other, is refused by name;
+  an administrator changes a workflow (`crombolo workflows … --profile`).
+- **`lost`** names each member type or field that goes with answers in it: `type`, `field` (null for the
+  type itself), `fieldType`, and how many `members`. Each `id` holds that count. The call is refused where
+  more would go by then, and answers `lost` again as it now is. Accepting a type accepts its fields.
+- **A call that only adds** has nothing in `lost` and needs no `check` or `accept`.
+- **`setLanguage`** adds a language or changes the one there is. What is left out stays as it is. One that
+  is there as given is left, with `changed: false`.
+- **`removeLanguage`** answers what is in the language, by kind with counts, as `language.use`. `accept`
+  stands for exactly that, so any change of it since is refused, with the new one answered. It is null
+  where nothing is in it. The default language, one another falls back to, and one an approved or scheduled workspace
+  holds are refused. `inFiles` says that the site's files still have it, where the call may not write them: take it
+  out of them, or the next start in which they are read adds it back, empty.
+- **A refusal is an answer,** not an error: `changed: false` with `problems`.
+- **Servers already running** take each up by themselves within 5 seconds, sooner on Postgres.
+- **The files** are changed in the folder of whoever calls. Servers with a folder of their own go on with
+  what the database has, but a deploy of newer files without the change puts it back, so make it in the
+  files you build from too.
+- **Order:** languages, added types and added fields before a replace, removals after it.
+- **Whether a site has them:** the exports themselves, and `host-definitions` among the remote protocol's
+  capabilities.
+
+`contentCheck` answers `missingLanguages`: each language the file has and the site lacks, with its name,
+fallback, `mandatory`, `default`, and whether the file's content is in it (`used`). `contentImport` takes
+no list of languages to bring yet: that comes with `--languages` (story 946).
+
 ## A site is written in TypeScript (0.93.0)
 
 `siteFiles(set, options)` from `@crombolo/crombolo/transfer` answers every file of a
