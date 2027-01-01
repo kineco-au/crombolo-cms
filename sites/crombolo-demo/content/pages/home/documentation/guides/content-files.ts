@@ -56,7 +56,7 @@ export default media({
 <h2 id="commands">Commands</h2>
 <pre><code class="language-bash">crombolo site build --check            # every problem, with its file and line
 crombolo site apply --dry-run          # what applying would change
-crombolo site apply          # apply it, and publish it
+crombolo site apply          # apply it, as a change to publish
 crombolo content export --all    # content files from everything already in a site
 crombolo start --bundle .                # apply it before serving, once for each change
 </code></pre>
@@ -79,7 +79,7 @@ crombolo content show /Home                     # its values, and its blocks wit
 <h2 id="applying-again">Applying again</h2>
 <p>Applying unchanged files changes nothing. Change a file and apply again, and that change is taken.</p>
 <p>An edit made in the back office since the last apply is kept, not overwritten. Only when the same thing changed in both places does <code>site apply</code> stop and ask, and <code>--resolve</code> answers it.</p>
-<p>Every apply is a run that <code>crombolo site revert &lt;run&gt;</code> undoes. <code>crombolo site runs</code> lists them.</p>
+<p>Every apply is a change that <code>crombolo revert &lt;change&gt;</code> takes back. <code>crombolo changes</code> lists them.</p>
 <h2 id="a-whole-site-as-one-bundle">A whole site as one bundle</h2>
 <p><code>crombolo site build</code> turns a site directory into a bundle carrying its schema, views, styles and content files. A bare site becomes that site with <code>start --bundle</code>. This is how the demos start:</p>
 <pre><code class="language-bash">crombolo init --name &quot;Harbourstone&quot;
@@ -134,7 +134,7 @@ export default media({
 <h2 id="commands">Commands</h2>
 <pre><code class="language-bash">crombolo site build --check            # every problem, with its file and line
 crombolo site apply --dry-run          # what applying would change
-crombolo site apply          # apply it, and publish it
+crombolo site apply          # apply it, as a change to publish
 crombolo content export --all    # content files from everything already in a site
 crombolo start --bundle .                # apply it before serving, once for each change
 </code></pre>
@@ -157,7 +157,7 @@ crombolo content show /Home                     # its values, and its blocks wit
 <h2 id="applying-again">Applying again</h2>
 <p>Applying unchanged files changes nothing. Change a file and apply again, and that change is taken.</p>
 <p>An edit made in the back office since the last apply is kept, not overwritten. Only when the same thing changed in both places does <code>site apply</code> stop and ask, and <code>--resolve</code> answers it.</p>
-<p>Every apply is a run that <code>crombolo site revert &lt;run&gt;</code> undoes. <code>crombolo site runs</code> lists them.</p>
+<p>Every apply is a change that <code>crombolo revert &lt;change&gt;</code> takes back. <code>crombolo changes</code> lists them.</p>
 <h2 id="a-whole-site-as-one-bundle">A whole site as one bundle</h2>
 <p><code>crombolo site build</code> turns a site directory into a bundle carrying its schema, views, styles and content files. A bare site becomes that site with <code>start --bundle</code>. This is how the demos start:</p>
 <pre><code class="language-bash">crombolo init --name &quot;Harbourstone&quot;

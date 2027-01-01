@@ -576,10 +576,10 @@ describe('the Crombolo demo, in English', () => {
   test('a Spanish walkthrough is in Spanish, its commands as they are (story 737)', async () => {
     const { html } = await page('/es/tutoriales/work-in-a-workspace')
     const main = mainOf(html)
-    for (const words of ['Mantente al día con Main', 'Verás']) expect(main).toContain(words)
+    for (const words of ['Mira qué cambia', 'Verás']) expect(main).toContain(words)
     // The words the steps are shown with once the view mounts.
     for (const words of ['paso {n} de {of}', 'Copiar']) expect(html).toContain(words)
-    for (const words of ["You'll see", 'You&#39;ll see', 'Keep up with Main', 'step {n} of'])
+    for (const words of ["You'll see", 'You&#39;ll see', 'See what it changes', 'step {n} of'])
       expect(main).not.toContain(words)
     expect(main).toContain('workspace open &quot;Visit us&quot;')
   })

@@ -19,9 +19,6 @@ const TAKEN_FROM =
 const LEFT_OUT =
   /^(docs\/(stories|proposals|scans)\/|tests\/|scripts\/(lived-in-site|release-beside|release-lived-in)\.ts$|packages\/cli\/src\/support\/gone-flags\.ts$|packages\/server\/src\/remote\.ts$|packages\/backoffice-dist\/)/
 
-/** A sentence of a guide whose new words the maintainer has still to approve. */
-const TO_REWORD = 'Rolling back makes a draft and publishes nothing unless you say'
-
 /** A line of a command to publish, by itself or at the end of a page's code. */
 const TYPED_PUBLISH = /^[ \t]*(bunx )?crombolo (workspace|changes) publish [^`<\n]*(?=<\/code>|$)/gm
 
@@ -56,9 +53,7 @@ describe('what tells somebody what to type', () => {
       textOf(file)
         .split('\n')
         .flatMap((line, at) =>
-          GONE.test(line) && !line.includes(TO_REWORD) && !TAKEN_FROM.test(line)
-            ? [`${file}:${at + 1}: ${line.trim()}`]
-            : [],
+          GONE.test(line) && !TAKEN_FROM.test(line) ? [`${file}:${at + 1}: ${line.trim()}`] : [],
         ),
     )
     expect(found).toEqual([])

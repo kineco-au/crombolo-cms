@@ -1,6 +1,6 @@
 ---
 title: Trabajar en un espacio de trabajo
-summary: Cambia el sitio sin afectar a los demás, mantente al día con Main e incorpora tus cambios cuando estén listos.
+summary: Cambia el sitio aparte de los demás y publícalo cuando esté listo.
 ---
 
 Un espacio de trabajo es tu propia copia del sitio para hacer cambios. Ni los visitantes ni los demás editores ven nada hasta que se publica.
@@ -37,41 +37,6 @@ bunx crombolo workspace address "Visit us"
 
 > Verás una dirección. Ábrela: la página de inicio dice *Fresh every morning*.
 
-## Mantente al día con Main
-
-### Cambia también Main
-
-Otra persona cambia el mismo título en Main mientras trabajas. Haz tú su papel: cámbialo sin `--workspace`.
-
-```sh
-bunx crombolo content update /Home --set title="Baked every morning" --workspace "My changes" --new
-bunx crombolo workspace publish "My changes" --yes
-```
-
-> Verás `saved /Home` y después `published`. El sitio dice ahora *Baked every morning*.
-
-### Encuentra el conflicto
-
-Muestra lo que ha cambiado tanto en tu espacio de trabajo como en Main.
-
-```sh
-bunx crombolo workspace conflicts "Visit us"
-```
-
-> Verás el título de la página de inicio, con la clave de la página y `#title||`, y después el nombre de la página, `(Home)`.
-
-### Resuélvelo
-
-Quédate con tu título. Indica el elemento tal como lo nombró `conflicts`.
-
-```sh
-bunx crombolo workspace resolve "Visit us" "<the item it named>" --mine
-```
-
-> Verás `resolved` y después el elemento. `bunx crombolo workspace conflicts "Visit us"` dice ahora `No conflicts.`
-
-> **¿Prefieres ir incorporando los cambios de Main?** `bunx crombolo workspace update "Visit us" /Home --keep mine` los trae a la página y conserva los tuyos donde haya cambiado lo mismo en los dos.
-
 ## Incorpóralo al sitio
 
 ### Mira qué cambia
@@ -94,7 +59,7 @@ bunx crombolo workspace publish "Visit us" --dry-run
 bunx crombolo workspace publish "Visit us" --yes
 ```
 
-> Verás lo que haría publicarlo y después que está hecho. El sitio vuelve a decir *Fresh every morning*.
+> Verás lo que haría publicarlo y después que está hecho. El sitio dice *Fresh every morning*.
 
 ## Deshazte de uno
 

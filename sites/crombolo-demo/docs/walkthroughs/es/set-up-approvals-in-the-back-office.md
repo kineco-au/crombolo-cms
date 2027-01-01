@@ -33,7 +33,7 @@ Nadie aprueba un cambio que ha enviado, así que añade a alguien para que aprue
 
 ### Qué cambia
 
-A partir de ahora, un cambio en una página se hace en un espacio de trabajo y se envía a aprobación. En una página cubierta por el flujo de trabajo, **Save** ofrece **Save as new workspace** y, cuando haya uno en el que guardar, **Save into workspace**.
+A partir de ahora, un espacio de trabajo que cambia una página se envía a aprobación: su botón dice **Send for approval** en lugar de **Publish**.
 
 ### Y ahora qué
 

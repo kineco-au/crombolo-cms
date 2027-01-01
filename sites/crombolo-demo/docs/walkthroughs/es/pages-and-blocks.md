@@ -102,7 +102,7 @@ bun start
 
 ### Añade un bloque y una página
 
-En el panel, abre **Home**. En **Blocks**, elige **Add Highlight**, luego **Highlight**, escribe el encabezado *Sourdough, baked daily* y elige **Create**. Elige **Save and publish**. Después abre las acciones junto a **Home** en el árbol, elige **Create** y luego **Page**. Llámala *Visit us*, dale el título *Visit us* y elige **Save and publish**.
+En el panel, abre **Home** y elige **Edit in workspace**. En **Blocks**, elige **Add Highlight**, luego **Highlight**, escribe el encabezado *Sourdough, baked daily* y elige **Create**. Elige **Save**. Después abre las acciones junto a **Home** en el árbol, elige **Create** y luego **Page**. Llámala *Visit us*, dale el título *Visit us* y elige **Save**. Elige **Publish** junto al nombre del espacio de trabajo y después **Publish** en la página que se abre: las dos se publican a la vez.
 
 > Verás la página de inicio en <http://localhost:8080/> con su bloque destacado, y la página nueva en <http://localhost:8080/visit-us>. `bunx crombolo site show` muestra todo lo que contiene el sitio.
 

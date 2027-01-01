@@ -58,7 +58,7 @@ bunx crombolo release new "Spring opening" --add "Spring menu,Opening hours"
 
 > **Does a workspace need approval?** The release waits for it, and says which workspace it is waiting for.
 
-## Settle a conflict
+## Resolve a conflict
 
 ### Pick a title
 

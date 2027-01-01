@@ -16,28 +16,31 @@ export default page(walkthroughPage, {
       intro: `Compare a page with an earlier version, bring back that version or a deleted page, and publish at a time you choose.`,
       body: html`<h2 id="go-back">Go back</h2>
 <h3 id="make-a-change">Make a change</h3>
-<p>Open <strong>Home</strong>, change its title to <em>Hello</em>, and choose <strong>Save and publish</strong>.</p>
+<p>Open <strong>Home</strong> and choose <strong>Edit in workspace</strong>. It opens in a new workspace. Change the title to <em>Hello</em> and choose <strong>Save</strong>. Choose <strong>Publish</strong> beside the workspace&#39;s name, then <strong>Publish</strong> on the page that opens.</p>
+<blockquote>
+<p>The workspace has the page&#39;s name. To rename it, choose the pencil beside its name.</p>
+</blockquote>
 <blockquote>
 <p>You&#39;ll see the new title on the site.</p>
 </blockquote>
 <h3 id="compare-versions">Compare versions</h3>
-<p>Open the page&#39;s <strong>History</strong> tab and choose the version from before your change. Under <strong>Compared with</strong>, choose <strong>The draft</strong>.</p>
+<p>Choose <strong>Content</strong>, open <strong>Home</strong> and choose <strong>Edit in workspace</strong>. Open the page&#39;s <strong>History</strong> tab and choose the version from before your change. Under <strong>Compared with</strong>, choose <strong>Current</strong>.</p>
 <blockquote>
 <p>You&#39;ll see what differs, the old words struck through and the new ones underlined.</p>
 </blockquote>
 <h3 id="bring-one-back">Bring one back</h3>
-<p>Choose <strong>Restore as draft</strong>. To take only some of it, tick those properties and choose <strong>Restore selected properties as draft</strong>.</p>
+<p>Choose <strong>Restore</strong>. To take only some of it, tick those properties and choose <strong>Restore selected properties</strong>.</p>
 <blockquote>
-<p>You&#39;ll see the page as it was, as a draft. Visitors still see <em>Hello</em>.</p>
+<p>You&#39;ll see the page as it was, in your workspace. Visitors still see <em>Hello</em>.</p>
 </blockquote>
 <h3 id="publish-it">Publish it</h3>
-<p>Choose <strong>Save and publish</strong>.</p>
+<p>Choose <strong>Publish</strong> beside the workspace&#39;s name, then <strong>Publish</strong> on the page that opens.</p>
 <blockquote>
 <p>You&#39;ll see the old title on the site. <em>Hello</em> stays in the history.</p>
 </blockquote>
 <h2 id="bring-back-what-you-deleted">Bring back what you deleted</h2>
 <h3 id="find-it">Find it</h3>
-<p>Delete a page in a workspace and publish the workspace. Then choose <strong>Recycle bin</strong> at the foot of the tree.</p>
+<p>Delete a page in a workspace and publish the workspace. On the page that opens, tick the deletion under <strong>To accept</strong>, then choose <strong>Publish</strong>. Then choose <strong>Recycle bin</strong> at the foot of the tree.</p>
 <blockquote>
 <p>You&#39;ll see the page at the top of the list, with where it was, who deleted it and how many days are left.</p>
 </blockquote>
@@ -48,44 +51,52 @@ export default page(walkthroughPage, {
 </blockquote>
 <h2 id="plan-ahead">Plan ahead</h2>
 <h3 id="choose-a-time">Choose a time</h3>
-<p>Change the title. Choose the arrow beside <strong>Save and publish</strong>, then <strong>Schedule publish</strong>. Give a date and time under <strong>Publish at</strong>, and choose <strong>Schedule publish</strong>.</p>
+<p>Change the title in a new workspace and choose <strong>Save</strong>. Choose <strong>Publish</strong> beside the workspace&#39;s name, then <strong>At a time</strong> on the page that opens. Give a date and time, and choose <strong>Schedule</strong>.</p>
 <blockquote>
-<p>You&#39;ll see a clock on the page in the tree, and the time under <strong>Info</strong>. <strong>Unpublish at</strong> takes a page down the same way.</p>
+<p>You&#39;ll see <em>Scheduled</em> and the time beside the workspace&#39;s name. It can&#39;t be changed while it waits.</p>
 </blockquote>
 <h3 id="change-your-mind">Change your mind</h3>
-<p>Open <strong>Schedule publish</strong> again, clear the date with the cross beside it, and choose <strong>Schedule publish</strong>.</p>
+<p>Choose <strong>Unschedule</strong>.</p>
 <blockquote>
-<p>You&#39;ll see the time gone from <strong>Info</strong>. Your change stays as a draft.</p>
+<p>You&#39;ll see the time gone. Your change stays in the workspace.</p>
+</blockquote>
+<h3 id="take-a-page-down">Take a page down</h3>
+<p>Open a live page in Main and choose <strong>Unpublish…</strong>. Choose <strong>Now</strong> or <strong>At a time</strong>, then <strong>Unpublish</strong> or <strong>Schedule</strong>.</p>
+<blockquote>
+<p>You&#39;ll see it under <strong>Changes</strong>. <strong>Publish…</strong> on the page puts it back up.</p>
 </blockquote>`,
-      walkthrough: `{"intro":"","stages":[{"id":"go-back","title":"Go back","steps":[{"id":"make-a-change","title":"Make a change","text":"<p>Open <strong>Home</strong>, change its title to <em>Hello</em>, and choose <strong>Save and publish</strong>.</p>","code":[],"see":"<p>You&#39;ll see the new title on the site.</p>"},{"id":"compare-versions","title":"Compare versions","text":"<p>Open the page&#39;s <strong>History</strong> tab and choose the version from before your change. Under <strong>Compared with</strong>, choose <strong>The draft</strong>.</p>","code":[],"see":"<p>You&#39;ll see what differs, the old words struck through and the new ones underlined.</p>"},{"id":"bring-one-back","title":"Bring one back","text":"<p>Choose <strong>Restore as draft</strong>. To take only some of it, tick those properties and choose <strong>Restore selected properties as draft</strong>.</p>","code":[],"see":"<p>You&#39;ll see the page as it was, as a draft. Visitors still see <em>Hello</em>.</p>"},{"id":"publish-it","title":"Publish it","text":"<p>Choose <strong>Save and publish</strong>.</p>","code":[],"see":"<p>You&#39;ll see the old title on the site. <em>Hello</em> stays in the history.</p>"}]},{"id":"bring-back-what-you-deleted","title":"Bring back what you deleted","steps":[{"id":"find-it","title":"Find it","text":"<p>Delete a page in a workspace and publish the workspace. Then choose <strong>Recycle bin</strong> at the foot of the tree.</p>","code":[],"see":"<p>You&#39;ll see the page at the top of the list, with where it was, who deleted it and how many days are left.</p>"},{"id":"restore-it","title":"Restore it","text":"<p>Open the page and choose <strong>Restore</strong>. Keep the place it was in, or choose <strong>Another place</strong>, then choose <strong>Restore</strong>.</p>","code":[],"see":"<p>You&#39;ll see the page back in the tree, unpublished, with what was below it.</p>"}]},{"id":"plan-ahead","title":"Plan ahead","steps":[{"id":"choose-a-time","title":"Choose a time","text":"<p>Change the title. Choose the arrow beside <strong>Save and publish</strong>, then <strong>Schedule publish</strong>. Give a date and time under <strong>Publish at</strong>, and choose <strong>Schedule publish</strong>.</p>","code":[],"see":"<p>You&#39;ll see a clock on the page in the tree, and the time under <strong>Info</strong>. <strong>Unpublish at</strong> takes a page down the same way.</p>"},{"id":"change-your-mind","title":"Change your mind","text":"<p>Open <strong>Schedule publish</strong> again, clear the date with the cross beside it, and choose <strong>Schedule publish</strong>.</p>","code":[],"see":"<p>You&#39;ll see the time gone from <strong>Info</strong>. Your change stays as a draft.</p>"}]}]}`,
+      walkthrough: `{"intro":"","stages":[{"id":"go-back","title":"Go back","steps":[{"id":"make-a-change","title":"Make a change","text":"<p>Open <strong>Home</strong> and choose <strong>Edit in workspace</strong>. It opens in a new workspace. Change the title to <em>Hello</em> and choose <strong>Save</strong>. Choose <strong>Publish</strong> beside the workspace&#39;s name, then <strong>Publish</strong> on the page that opens.</p>","code":[],"see":"<p>The workspace has the page&#39;s name. To rename it, choose the pencil beside its name.</p>\\n<p>You&#39;ll see the new title on the site.</p>"},{"id":"compare-versions","title":"Compare versions","text":"<p>Choose <strong>Content</strong>, open <strong>Home</strong> and choose <strong>Edit in workspace</strong>. Open the page&#39;s <strong>History</strong> tab and choose the version from before your change. Under <strong>Compared with</strong>, choose <strong>Current</strong>.</p>","code":[],"see":"<p>You&#39;ll see what differs, the old words struck through and the new ones underlined.</p>"},{"id":"bring-one-back","title":"Bring one back","text":"<p>Choose <strong>Restore</strong>. To take only some of it, tick those properties and choose <strong>Restore selected properties</strong>.</p>","code":[],"see":"<p>You&#39;ll see the page as it was, in your workspace. Visitors still see <em>Hello</em>.</p>"},{"id":"publish-it","title":"Publish it","text":"<p>Choose <strong>Publish</strong> beside the workspace&#39;s name, then <strong>Publish</strong> on the page that opens.</p>","code":[],"see":"<p>You&#39;ll see the old title on the site. <em>Hello</em> stays in the history.</p>"}]},{"id":"bring-back-what-you-deleted","title":"Bring back what you deleted","steps":[{"id":"find-it","title":"Find it","text":"<p>Delete a page in a workspace and publish the workspace. On the page that opens, tick the deletion under <strong>To accept</strong>, then choose <strong>Publish</strong>. Then choose <strong>Recycle bin</strong> at the foot of the tree.</p>","code":[],"see":"<p>You&#39;ll see the page at the top of the list, with where it was, who deleted it and how many days are left.</p>"},{"id":"restore-it","title":"Restore it","text":"<p>Open the page and choose <strong>Restore</strong>. Keep the place it was in, or choose <strong>Another place</strong>, then choose <strong>Restore</strong>.</p>","code":[],"see":"<p>You&#39;ll see the page back in the tree, unpublished, with what was below it.</p>"}]},{"id":"plan-ahead","title":"Plan ahead","steps":[{"id":"choose-a-time","title":"Choose a time","text":"<p>Change the title in a new workspace and choose <strong>Save</strong>. Choose <strong>Publish</strong> beside the workspace&#39;s name, then <strong>At a time</strong> on the page that opens. Give a date and time, and choose <strong>Schedule</strong>.</p>","code":[],"see":"<p>You&#39;ll see <em>Scheduled</em> and the time beside the workspace&#39;s name. It can&#39;t be changed while it waits.</p>"},{"id":"change-your-mind","title":"Change your mind","text":"<p>Choose <strong>Unschedule</strong>.</p>","code":[],"see":"<p>You&#39;ll see the time gone. Your change stays in the workspace.</p>"},{"id":"take-a-page-down","title":"Take a page down","text":"<p>Open a live page in Main and choose <strong>Unpublish…</strong>. Choose <strong>Now</strong> or <strong>At a time</strong>, then <strong>Unpublish</strong> or <strong>Schedule</strong>.</p>","code":[],"see":"<p>You&#39;ll see it under <strong>Changes</strong>. <strong>Publish…</strong> on the page puts it back up.</p>"}]}]}`,
     },
     'es-ES': {
       title: 'Volver atrás y planificar',
       intro: `Compara una página con una versión anterior, recupera esa versión o una página borrada y publica cuando tú elijas.`,
       body: html`<h2 id="vuelve-atras">Vuelve atrás</h2>
 <h3 id="haz-un-cambio">Haz un cambio</h3>
-<p>Abre <strong>Home</strong>, cambia su título a <em>Hello</em> y elige <strong>Save and publish</strong>.</p>
+<p>Abre <strong>Home</strong> y elige <strong>Edit in workspace</strong>. Se abre en un espacio de trabajo nuevo. Cambia el título a <em>Hello</em> y elige <strong>Save</strong>. Elige <strong>Publish</strong> junto al nombre del espacio de trabajo y después <strong>Publish</strong> en la página que se abre.</p>
+<blockquote>
+<p>El espacio de trabajo lleva el nombre de la página. Para cambiarlo, elige el lápiz junto a su nombre.</p>
+</blockquote>
 <blockquote>
 <p>Verás el título nuevo en el sitio.</p>
 </blockquote>
 <h3 id="compara-versiones">Compara versiones</h3>
-<p>Abre la pestaña <strong>History</strong> de la página y elige la versión de antes de tu cambio. En <strong>Compared with</strong>, elige <strong>The draft</strong>.</p>
+<p>Elige <strong>Content</strong>, abre <strong>Home</strong> y elige <strong>Edit in workspace</strong>. Abre la pestaña <strong>History</strong> de la página y elige la versión de antes de tu cambio. En <strong>Compared with</strong>, elige <strong>Current</strong>.</p>
 <blockquote>
 <p>Verás qué cambia, con las palabras antiguas tachadas y las nuevas subrayadas.</p>
 </blockquote>
 <h3 id="recupera-una">Recupera una</h3>
-<p>Elige <strong>Restore as draft</strong>. Para recuperar solo una parte, marca esas propiedades y elige <strong>Restore selected properties as draft</strong>.</p>
+<p>Elige <strong>Restore</strong>. Para recuperar solo una parte, marca esas propiedades y elige <strong>Restore selected properties</strong>.</p>
 <blockquote>
-<p>Verás la página como estaba, en borrador. Los visitantes siguen viendo <em>Hello</em>.</p>
+<p>Verás la página como estaba, en tu espacio de trabajo. Los visitantes siguen viendo <em>Hello</em>.</p>
 </blockquote>
 <h3 id="publicala">Publícala</h3>
-<p>Elige <strong>Save and publish</strong>.</p>
+<p>Elige <strong>Publish</strong> junto al nombre del espacio de trabajo y después <strong>Publish</strong> en la página que se abre.</p>
 <blockquote>
 <p>Verás el título anterior en el sitio. <em>Hello</em> sigue en el historial.</p>
 </blockquote>
 <h2 id="recupera-lo-que-borraste">Recupera lo que borraste</h2>
 <h3 id="encuentralo">Encuéntralo</h3>
-<p>Borra una página en un espacio de trabajo y publica ese espacio. Después elige <strong>Recycle bin</strong>, al final del árbol.</p>
+<p>Borra una página en un espacio de trabajo y publica ese espacio. En la página que se abre, marca la eliminación en <strong>To accept</strong> y después elige <strong>Publish</strong>. Después elige <strong>Recycle bin</strong>, al final del árbol.</p>
 <blockquote>
 <p>Verás la página al principio de la lista, con dónde estaba, quién la borró y cuántos días quedan.</p>
 </blockquote>
@@ -96,16 +107,21 @@ export default page(walkthroughPage, {
 </blockquote>
 <h2 id="planifica">Planifica</h2>
 <h3 id="elige-cuando">Elige cuándo</h3>
-<p>Cambia el título. Elige la flecha junto a <strong>Save and publish</strong> y después <strong>Schedule publish</strong>. Indica una fecha y una hora en <strong>Publish at</strong> y elige <strong>Schedule publish</strong>.</p>
+<p>Cambia el título en un espacio de trabajo nuevo y elige <strong>Save</strong>. Elige <strong>Publish</strong> junto al nombre del espacio de trabajo y después <strong>At a time</strong> en la página que se abre. Indica una fecha y una hora y elige <strong>Schedule</strong>.</p>
 <blockquote>
-<p>Verás un reloj en la página, en el árbol, y la hora en <strong>Info</strong>. <strong>Unpublish at</strong> retira una página del mismo modo.</p>
+<p>Verás <em>Scheduled</em> y la hora junto al nombre del espacio de trabajo. Mientras espera no se puede cambiar.</p>
 </blockquote>
 <h3 id="cambia-de-idea">Cambia de idea</h3>
-<p>Abre <strong>Schedule publish</strong> otra vez, borra la fecha con la cruz que tiene al lado y elige <strong>Schedule publish</strong>.</p>
+<p>Elige <strong>Unschedule</strong>.</p>
 <blockquote>
-<p>Verás que la hora ya no está en <strong>Info</strong>. Tu cambio sigue en borrador.</p>
+<p>Verás que la hora ya no está. Tu cambio sigue en el espacio de trabajo.</p>
+</blockquote>
+<h3 id="retira-una-pagina">Retira una página</h3>
+<p>Abre en Main una página publicada y elige <strong>Unpublish…</strong>. Elige <strong>Now</strong> o <strong>At a time</strong> y después <strong>Unpublish</strong> o <strong>Schedule</strong>.</p>
+<blockquote>
+<p>La verás en <strong>Changes</strong>. <strong>Publish…</strong>, en la página, la vuelve a publicar.</p>
 </blockquote>`,
-      walkthrough: `{"intro":"","stages":[{"id":"vuelve-atras","title":"Vuelve atrás","steps":[{"id":"haz-un-cambio","title":"Haz un cambio","text":"<p>Abre <strong>Home</strong>, cambia su título a <em>Hello</em> y elige <strong>Save and publish</strong>.</p>","code":[],"see":"<p>Verás el título nuevo en el sitio.</p>"},{"id":"compara-versiones","title":"Compara versiones","text":"<p>Abre la pestaña <strong>History</strong> de la página y elige la versión de antes de tu cambio. En <strong>Compared with</strong>, elige <strong>The draft</strong>.</p>","code":[],"see":"<p>Verás qué cambia, con las palabras antiguas tachadas y las nuevas subrayadas.</p>"},{"id":"recupera-una","title":"Recupera una","text":"<p>Elige <strong>Restore as draft</strong>. Para recuperar solo una parte, marca esas propiedades y elige <strong>Restore selected properties as draft</strong>.</p>","code":[],"see":"<p>Verás la página como estaba, en borrador. Los visitantes siguen viendo <em>Hello</em>.</p>"},{"id":"publicala","title":"Publícala","text":"<p>Elige <strong>Save and publish</strong>.</p>","code":[],"see":"<p>Verás el título anterior en el sitio. <em>Hello</em> sigue en el historial.</p>"}]},{"id":"recupera-lo-que-borraste","title":"Recupera lo que borraste","steps":[{"id":"encuentralo","title":"Encuéntralo","text":"<p>Borra una página en un espacio de trabajo y publica ese espacio. Después elige <strong>Recycle bin</strong>, al final del árbol.</p>","code":[],"see":"<p>Verás la página al principio de la lista, con dónde estaba, quién la borró y cuántos días quedan.</p>"},{"id":"restaurala","title":"Restáurala","text":"<p>Abre la página y elige <strong>Restore</strong>. Deja el lugar donde estaba o elige <strong>Another place</strong>, y después elige <strong>Restore</strong>.</p>","code":[],"see":"<p>Verás la página otra vez en el árbol, sin publicar, con todo lo que tenía debajo.</p>"}]},{"id":"planifica","title":"Planifica","steps":[{"id":"elige-cuando","title":"Elige cuándo","text":"<p>Cambia el título. Elige la flecha junto a <strong>Save and publish</strong> y después <strong>Schedule publish</strong>. Indica una fecha y una hora en <strong>Publish at</strong> y elige <strong>Schedule publish</strong>.</p>","code":[],"see":"<p>Verás un reloj en la página, en el árbol, y la hora en <strong>Info</strong>. <strong>Unpublish at</strong> retira una página del mismo modo.</p>"},{"id":"cambia-de-idea","title":"Cambia de idea","text":"<p>Abre <strong>Schedule publish</strong> otra vez, borra la fecha con la cruz que tiene al lado y elige <strong>Schedule publish</strong>.</p>","code":[],"see":"<p>Verás que la hora ya no está en <strong>Info</strong>. Tu cambio sigue en borrador.</p>"}]}]}`,
+      walkthrough: `{"intro":"","stages":[{"id":"vuelve-atras","title":"Vuelve atrás","steps":[{"id":"haz-un-cambio","title":"Haz un cambio","text":"<p>Abre <strong>Home</strong> y elige <strong>Edit in workspace</strong>. Se abre en un espacio de trabajo nuevo. Cambia el título a <em>Hello</em> y elige <strong>Save</strong>. Elige <strong>Publish</strong> junto al nombre del espacio de trabajo y después <strong>Publish</strong> en la página que se abre.</p>","code":[],"see":"<p>El espacio de trabajo lleva el nombre de la página. Para cambiarlo, elige el lápiz junto a su nombre.</p>\\n<p>Verás el título nuevo en el sitio.</p>"},{"id":"compara-versiones","title":"Compara versiones","text":"<p>Elige <strong>Content</strong>, abre <strong>Home</strong> y elige <strong>Edit in workspace</strong>. Abre la pestaña <strong>History</strong> de la página y elige la versión de antes de tu cambio. En <strong>Compared with</strong>, elige <strong>Current</strong>.</p>","code":[],"see":"<p>Verás qué cambia, con las palabras antiguas tachadas y las nuevas subrayadas.</p>"},{"id":"recupera-una","title":"Recupera una","text":"<p>Elige <strong>Restore</strong>. Para recuperar solo una parte, marca esas propiedades y elige <strong>Restore selected properties</strong>.</p>","code":[],"see":"<p>Verás la página como estaba, en tu espacio de trabajo. Los visitantes siguen viendo <em>Hello</em>.</p>"},{"id":"publicala","title":"Publícala","text":"<p>Elige <strong>Publish</strong> junto al nombre del espacio de trabajo y después <strong>Publish</strong> en la página que se abre.</p>","code":[],"see":"<p>Verás el título anterior en el sitio. <em>Hello</em> sigue en el historial.</p>"}]},{"id":"recupera-lo-que-borraste","title":"Recupera lo que borraste","steps":[{"id":"encuentralo","title":"Encuéntralo","text":"<p>Borra una página en un espacio de trabajo y publica ese espacio. En la página que se abre, marca la eliminación en <strong>To accept</strong> y después elige <strong>Publish</strong>. Después elige <strong>Recycle bin</strong>, al final del árbol.</p>","code":[],"see":"<p>Verás la página al principio de la lista, con dónde estaba, quién la borró y cuántos días quedan.</p>"},{"id":"restaurala","title":"Restáurala","text":"<p>Abre la página y elige <strong>Restore</strong>. Deja el lugar donde estaba o elige <strong>Another place</strong>, y después elige <strong>Restore</strong>.</p>","code":[],"see":"<p>Verás la página otra vez en el árbol, sin publicar, con todo lo que tenía debajo.</p>"}]},{"id":"planifica","title":"Planifica","steps":[{"id":"elige-cuando","title":"Elige cuándo","text":"<p>Cambia el título en un espacio de trabajo nuevo y elige <strong>Save</strong>. Elige <strong>Publish</strong> junto al nombre del espacio de trabajo y después <strong>At a time</strong> en la página que se abre. Indica una fecha y una hora y elige <strong>Schedule</strong>.</p>","code":[],"see":"<p>Verás <em>Scheduled</em> y la hora junto al nombre del espacio de trabajo. Mientras espera no se puede cambiar.</p>"},{"id":"cambia-de-idea","title":"Cambia de idea","text":"<p>Elige <strong>Unschedule</strong>.</p>","code":[],"see":"<p>Verás que la hora ya no está. Tu cambio sigue en el espacio de trabajo.</p>"},{"id":"retira-una-pagina","title":"Retira una página","text":"<p>Abre en Main una página publicada y elige <strong>Unpublish…</strong>. Elige <strong>Now</strong> o <strong>At a time</strong> y después <strong>Unpublish</strong> o <strong>Schedule</strong>.</p>","code":[],"see":"<p>La verás en <strong>Changes</strong>. <strong>Publish…</strong>, en la página, la vuelve a publicar.</p>"}]}]}`,
     },
   },
 })

@@ -121,9 +121,9 @@ bunx crombolo workspace publish "Reopening" --yes
 - **`content bring-back`** makes a page you took down live again.
 - **`content rollback`** returns a page to an earlier version.
 - **`workspace undo`** drops one change from a workspace you haven't published.
-- **`revert`** undoes a workspace you have published.
+- **`revert`** takes back a workspace you have published.
 - **`recycle-bin restore`** returns a page you deleted.
 
 ### Where next
 
-[Undo a published workspace](/docs/walkthroughs/undo-a-published-workspace/) takes a whole set of changes back at once.
+[Revert a published workspace](/docs/walkthroughs/undo-a-published-workspace/) takes a whole set of changes back at once.

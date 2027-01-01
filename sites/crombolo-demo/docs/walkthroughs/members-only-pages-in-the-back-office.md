@@ -63,13 +63,13 @@ Open **Members**, then **Member Groups**, and choose **Create**. Name it *Custom
 
 ### Add the pages
 
-Open **Site**, then **Content**. Beneath **Home**, create a **Sign-in page** named *Sign in*, and a **Page** named *Members*, each with its title, and choose **Save and publish** on each.
+Open **Site**. At the end of the menu under it, choose the plus, **New workspace**. Name it *Members* and choose **Create**. Then, in **Content**, create a **Sign-in page** named *Sign in* beneath **Home**, and a **Page** named *Members*, each with its title, and choose **Save** on each.
 
 > You'll see *Sign in* and *Members* beneath **Home**.
 
 ### Keep the page for members
 
-Open *Members*, and from its actions choose **Public Access**. Choose **Group based protection**, then **Next**, and choose the group **Customers**. Under **Login Page** choose *Sign in*, under **Error Page** choose *Home*, and choose **Setup**.
+Open *Members*, and from its actions choose **Public Access**. Choose **Group based protection**, then **Next**, and choose the group **Customers**. Under **Login Page** choose *Sign in*, under **Error Page** choose *Home*, and choose **Setup**. Then choose **Publish** beside the workspace's name, and **Publish** on the page that opens.
 
 > You'll see *Public access setting created*. Anyone not signed in gets the sign-in page, and a member outside the group the home page.
 

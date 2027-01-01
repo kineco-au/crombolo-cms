@@ -32,7 +32,7 @@ CROMBOLO_REMOTE_PROTECTED=false         # true by default: a push needs extra pe
 | --- | --- |
 | `off` | nothing |
 | `read` | pulls |
-| `content` | also bundles of content and media, applied and undone |
+| `content` | also bundles of content and media, applied and reverted |
 | `all` | also whole-site pushes, and bundles that change content types, views, styles or code |
 
 A site that still sets `CROMBOLO_REMOTE_ENABLED` will not start until it is replaced with `CROMBOLO_REMOTE_ACCESS`.
@@ -198,7 +198,7 @@ bunx crombolo site deploy --profile production
 
 A bundle you have as a file goes the same way: `bunx crombolo extension install ./acme-crm-1.2.0.tgz` copies it into `bundles/` and installs it from there. Commit `bundles/` with `package.json` and `bun.lock`, and the deploy carries it.
 
-It needs the remote at `all`, **Change a site's structure and code** and **Install code on this site**. The code it installs runs once the remote restarts; `--no-restart` leaves that to `crombolo restart --profile production`. If the new server does not start, the old one keeps serving and the deploy prints the `site revert` that undoes it.
+It needs the remote at `all`, **Change a site's structure and code** and **Install code on this site**. The code it installs runs once the remote restarts; `--no-restart` leaves that to `crombolo restart --profile production`. If the new server does not start, the old one keeps serving and the deploy prints the `revert` that takes it back.
 
 ## Long transfers
 

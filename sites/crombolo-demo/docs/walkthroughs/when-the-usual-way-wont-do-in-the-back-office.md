@@ -14,11 +14,11 @@ Approvals hold for everyone. These are the ways past them, each recorded in the 
 
 ### Skip a workflow
 
-A workflow can let its publishers skip it: open it in **Settings**, **Workflows**, then **Settings**, and switch on **Publishers may skip it**. They see **Publish without approval** in place of **Save and publish**.
+A workflow can let its publishers skip it: open it in **Settings**, **Workflows**, then **Settings**, and switch on **Publishers may skip it**. As they send a workspace for approval, they can tick **Skip this approval** beside that workflow. The button then says **Publish**.
 
 ### Publish without approval
 
-An administrator can always publish without approval, giving a **Reason**. The approvers are told.
+An administrator can publish a workspace that waits for approval. Open it under **Workspaces**, choose **View request**, then **Publish without approval**, and give a **Reason**. The approvers are told.
 
 ### Hand work over
 
