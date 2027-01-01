@@ -59,6 +59,8 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 **Two moved into one place, mended by `1298`, 2027-01-01** (`ef939dec3`): what is staged there is placed among all that will be below the parent, with what waits to be moved. *Two moved into one, one of them taken down* is off the list and kept as a sequence that must pass. Of step 1, `stageOrder` now leaves out of its comparison what a workspace brings there without a place.
 
 **Found by the random runs of `1124`, 2027-01-01,** on SQLite, `media` seed 331299960, with its workspaces taken while open. A workspace bins Before and then Above, which it is in; Main has an import in Above and has Item binned. Published and then undone, the other site has Above in the order After, Imported, Before, not Before, After, Imported. It waits for this story as *binned in a workspace taken while open, then what it is in, and that undone*.
+What somebody sees: once the undo is taken on the other site, the same files and folders stand in another order in a folder of its media library than on the first. All of them are there, each as it was, in the same folder and open to the same people. They can be put in order by hand.
+The random runs know this fault only as an order that differs on the other site, of media, at the step that undoes, where a workspace taken while open binned something (`at`, `tests/support/operation-pairs-waiting.ts`); whatever comes with it is still told.
 
 ## Acceptance criteria
 

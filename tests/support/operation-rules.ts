@@ -59,6 +59,8 @@ export type Rule = (typeof RULES)[number]
 export interface Fault {
   rule: Rule
   says: string
+  /** The operation of the sequence it came at. */
+  at?: string
 }
 
 const KIND_OF: Record<string, ItemKind> = {

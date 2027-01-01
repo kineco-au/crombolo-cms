@@ -697,11 +697,16 @@ export async function played(
     if (operation === PUBLISH_UNDO && waits) done.set(waits.asked, done.get(id) as Done)
   }
 
+  /** The operation that something broke at, which is the last one done. */
+  let at: string | undefined
   try {
     for (const [n, planned] of steps.entries()) {
       nth.set(planned.id, n + 1)
       await doStep(planned)
-      if (shared.faults.length > 0) break
+      if (shared.faults.length > 0) {
+        at = planned.operation
+        break
+      }
     }
     if (shared.faults.length === 0)
       for (const place of [...open.keys()]) {
@@ -722,7 +727,8 @@ export async function played(
     shared.faults.push(...breaks('server error', await settleAnswers()))
     for (const each of [s, second]) await each?.close().catch(() => {})
   }
-  return { steps: shared.steps, faults: plain(main, s) }
+  const faults = plain(main, s).map((fault) => (at ? { ...fault, at } : fault))
+  return { steps: shared.steps, faults }
 }
 
 const OWN_TYPE = {
@@ -791,23 +797,24 @@ const after = ({ tree, steps, ahead }: Sequence, which: RegExp) =>
 export function waitsFor(sequence: Sequence, faults: readonly Fault[]) {
   return faults
     .filter((fault) => !EXCEPTED.some((e) => !e.pairs && e.fault.test(said(fault))))
-    .map((fault) => ({
-      fault: said(fault),
-      story:
-        WAITING.find(
-          (w) =>
-            w.fault.test(said(fault)) &&
-            (w.after
-              ? [w.after].flat().every((each) => after(sequence, each as RegExp))
-              : w.pairs.some((id) => holds(sequence, id))),
-        )?.story ?? null,
-    }))
+    .map((fault) => {
+      const waits = WAITING.find(
+        (w) =>
+          w.fault.test(said(fault)) &&
+          (!w.at || w.at.test(fault.at ?? '')) &&
+          (w.after
+            ? [w.after].flat().every((each) => after(sequence, each as RegExp))
+            : w.pairs.some((id) => holds(sequence, id))),
+      )
+      return { fault: said(fault), story: waits?.story ?? null, hides: !!waits && !waits.at }
+    })
 }
 
-/** What is new in what a sequence broke: nothing where the first to break waits for a story. */
+/** What is new in what a sequence broke: nothing beside what waits for a story, but for one known by where it comes. */
 export function newIn(sequence: Sequence, faults: readonly Fault[]): string[] {
   const all = waitsFor(sequence, faults)
-  return all.some((each) => each.story !== null) ? [] : all.map((each) => each.fault)
+  if (all.some((each) => each.hides)) return []
+  return all.flatMap((each) => (each.story === null ? [each.fault] : []))
 }
 
 /** The fewest steps that still fail, each taken out in turn until none can be. */

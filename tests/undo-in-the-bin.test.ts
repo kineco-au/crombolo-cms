@@ -61,8 +61,19 @@ describe(`an undo beside the recycle bin (${dialectUnderTest}, story 1084)`, () 
     expect(now.get(deep as string)).toMatchObject({ binned: true, live: null })
   })
 
-  test('says nothing of one it didn’t take down', async () => {
-    expect(await undone('change')).toEqual({ asked: [], status: 200, left: [] })
+  test('says it too of one that was live with another text, which has its text back', async () => {
+    const says = (name: string) =>
+      `Not live again, as it is in the recycle bin: "${name}". Publish it once it is out.`
+    const { deep } = (await begun()).s.keys
+    const was = (await stateOf(s)).get(deep)
+    await s.close()
+    expect(await undone('change')).toEqual({
+      asked: [says('Changed 1')],
+      status: 200,
+      left: [says('Changed 1')],
+    })
+    const now = (await stateOf(s)).get(deep)
+    expect(now).toMatchObject({ name: was?.name, title: was?.title, binned: true, live: null })
   })
 
   test('leaves what was moved into it where Main has it, as before it was taken out', async () => {

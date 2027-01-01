@@ -136,6 +136,17 @@ for (const kind of ['document', 'media'] as const)
       for (const key of [parent, a, b, c]) expect((await nodeOf(key))?.trashed).toBe(true)
     })
 
+    test('binned with what they are in, none is put in order there, nor said to be', async () => {
+      const { parent, a, b, c, sorter } = await site()
+      await bin(kind, parent)
+      const placesOf = async () =>
+        Promise.all([a, b, c].map(async (key) => (await nodeOf(key))?.sortOrder))
+      const before = await placesOf()
+      const published = await s.ok('POST', `${WORKSPACES}/${sorter}/publish`, {})
+      expect(((await published.json()) as { done: unknown[] }).done).toEqual([])
+      expect(await placesOf()).toEqual(before)
+    })
+
     test('changed there too, it is asked about as before', async () => {
       const { b, sorter } = await site()
       await s.change(kind, b, 'B changed', sorter)

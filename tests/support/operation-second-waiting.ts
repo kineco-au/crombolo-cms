@@ -9,6 +9,7 @@ interface Carried {
   story: number
   fault: RegExp
   follows?: RegExp
+  at?: RegExp
   after: readonly RegExp[]
   kept: readonly Kept[]
 }
@@ -31,11 +32,11 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // What a workspace taken while open binned with what it was in comes back by an undo in another order.
+    // Media that a workspace taken while open binned with what they were in come back by an undo in another order.
     story: 1079,
     fault: /^carried: in .* the order is /,
-    follows: ITS,
-    after: [/: bin, taken while open/, / published: undo/],
+    at: /^(undo|publish the undo of)$/,
+    after: [/^media in a workspace: bin, taken while open$/],
     kept: [
       {
         name: 'carried: binned in a workspace taken while open, then what it is in, and that undone',
