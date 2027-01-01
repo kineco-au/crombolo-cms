@@ -229,7 +229,7 @@ import { LIBRARY_RECYCLE_BIN } from './undo.ts'
 import { takesUpTo } from './upload-limit.ts'
 import type { UserPorts } from './user-admin.ts'
 import { workspaceHeaderOf } from './workspace-header.ts'
-import { lockedRefusal, mayUse, sentReadOnly, takenWhole } from './workspaces.ts'
+import { lockedRefusal, mayUse, sentReadOnly, takenWholeByCommand } from './workspaces.ts'
 
 /** A pull or a push: a change's job is read at `changes/jobs/{id}`, by its own person alone. */
 const isTransferJob = (job: RemoteJob) => job.kind === 'pull' || job.kind === 'push'
@@ -799,7 +799,7 @@ export function createRemote(options: RemoteOptions): Remote {
     if (request.method !== 'GET' && found.sent)
       return problem(409, { code: 'conflict', title: sentReadOnly(found) })
     if (request.method !== 'GET' && found.stagedReadOnly)
-      return problem(409, { code: 'conflict', title: takenWhole(found) })
+      return problem(409, { code: 'conflict', title: takenWholeByCommand(found) })
     return found
   }
 

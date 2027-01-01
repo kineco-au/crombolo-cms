@@ -26,7 +26,11 @@ An undo of an import has the same gap from the other side. Its content is put ba
 | **C.** A later import of the same bundle, gone in whole, clears the older note | S | Somebody has to import again |
 | **D.** A command that finishes an import where its folder is, or clears the note where the folder is gone | S to M | Clearing brings no files, and has to say so and name the import |
 
-**C is decided.** A, B and D are open: where unfinished work is kept, and a new setting and command, are the maintainer's to choose. Proposed: A and D's clearing in 0.118.0, B later.
+**Decided by the maintainer, 2027-01-01: C, and nothing more in 0.118.0.** An import left so can be cleared in two ways: import the same bundle again (C), or undo the import (`1322`).
+
+- **A** is story `1338`, for 0.119.0.
+- **B** isn't planned.
+- **D** is dropped: clearing the note alone would leave the content in without its files, and hide that.
 
 ## Plan for C
 
@@ -57,7 +61,7 @@ An import of another bundle doesn't clear it, and the older one is still finishe
 - [x] A second import that is refused, or is cut short itself, clears nothing.
 - [x] A server that starts with the folder of an older import, a newer one of the same bundle having gone in, puts none of its files in place and clears its note.
 - [x] `docs/content-transfer.md`, "Cut short", says that an import run in a container of its own has to keep `.crombolo/transfer` until it has ended, and that importing the same bundle again clears what it left.
-- [ ] A, B and D: criteria once they are decided.
+- [x] A, B and D are decided, as above: none is built here.
 
 Shown by `import-cleared` on both databases, by the operation that `site import` and `site apply` run and the words that `health` says: its seven cases of behaviour fail without the change. An eighth reads the site's log: its line names the import that was cleared and the one that cleared it, and the case fails without that line.
 

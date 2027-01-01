@@ -18,10 +18,18 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { ISLANDS_DIR, type SnapshotLimits, ViewSnapshots } from '@crombolo/render'
+import {
+  goesFrom,
+  ISLANDS_DIR,
+  PARTIAL_MS,
+  type SnapshotLimits,
+  UNUSED_MS,
+  ViewSnapshots,
+} from '@crombolo/render'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -376,55 +384,173 @@ describe('the limits on a snapshot', () => {
     expect(await look(taken, time)).toBe(first as string)
   })
 
-  test('leave only the generations worth keeping on disk', async () => {
+  test('leave only the generations worth keeping on disk, once no server can be drawing from them', async () => {
     const where = site()
-    const { taken, time } = await snapshots(where, { keep: 1 })
+    const { taken, time } = await snapshots(where, { keep: 1 }, clock(Date.now()))
     for (const marker of ['second', 'third', 'fourth']) {
       writeFileSync(join(where.sourceDir, 'homePage.tsx'), view(marker))
       await look(taken, time)
     }
+    expect(readdirSync(where.cacheDir).length).toBe(4)
+    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('fifth'))
+    await look(taken, time, UNUSED_MS + 60_000)
     // The current generation plus the one kept.
     expect(readdirSync(where.cacheDir).length).toBe(2)
   })
 })
 
 describe('a snapshot directory', () => {
-  test('is cleared at boot, so a crashed copy is never imported', async () => {
+  test('is cleared at boot of what no server can be using, and never imports a crashed copy', async () => {
     const where = site()
-    mkdirSync(where.cacheDir, { recursive: true })
-    const partial = join(where.cacheDir, '.partial-abc12345')
-    mkdirSync(partial, { recursive: true })
-    writeFileSync(join(partial, 'homePage.tsx'), view('half-written'))
-    const stale = join(where.cacheDir, 'deadbeefdeadbeef')
-    mkdirSync(stale, { recursive: true })
+    const left = (name: string, ago: number) => {
+      const dir = join(where.cacheDir, name)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'homePage.tsx'), view('left behind'))
+      const at = (Date.now() - ago) / 1000
+      utimesSync(dir, at, at)
+    }
+    left('.partial-old00000', PARTIAL_MS + 60_000)
+    left('.partial-new00000', 60_000)
+    left('deadbeefdeadbeef', UNUSED_MS + 60_000)
+    left('beefbeefbeefbeef', 60_000)
+    left('site', UNUSED_MS + 60_000)
+    writeFileSync(join(where.cacheDir, 'place'), '')
 
-    const { taken } = await snapshots(where)
-    expect(existsSync(partial)).toBe(false)
-    expect(existsSync(stale)).toBe(false)
-    expect(readdirSync(where.cacheDir)).toEqual([taken.status().hash as string])
+    const { taken } = await snapshots(where, { keep: 0 }, clock(Date.now()))
+    expect(readdirSync(where.cacheDir).sort()).toEqual(
+      [
+        '.partial-new00000',
+        'beefbeefbeefbeef',
+        'place',
+        'site',
+        taken.status().hash as string,
+      ].sort(),
+    )
   })
 
-  test('is left as it is by a command run beside the site, which goes on rendering from it', async () => {
+  test('is left as it is by another server that starts, each going on with its own (story 1339)', async () => {
     const where = site()
-    const { taken, time } = await snapshots(where)
+    const time = clock(Date.now())
+    const { taken } = await snapshots(where, {}, time)
     const serving = taken.directory() as string
-    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('changed by the command'))
-    const beside = new ViewSnapshots({
-      sourceDir: where.sourceDir,
-      cacheDir: where.cacheDir,
-      limits: { minSwapIntervalMs: 0, keep: 0 },
-      link: true,
-      beside: true,
-    })
-    await beside.prepare()
-    expect(beside.directory()).not.toBe(serving)
+    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('changed before the other starts'))
+    const { taken: other } = await snapshots(where, { keep: 0 }, time)
+    expect(other.directory()).not.toBe(serving)
     expect(await Bun.file(join(serving, 'homePage.tsx')).text()).toBe(view('first'))
 
     writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('changed again'))
-    await beside.refresh()
+    await other.refresh()
     expect(existsSync(join(serving, 'homePage.tsx'))).toBe(true)
-    // The site takes the command's generation as its own.
-    expect(await look(taken, time)).toBe(beside.directory() as string)
+    // The first takes the other's generation as its own.
+    expect(await look(taken, time)).toBe(other.directory() as string)
+  })
+
+  test('keeps what a server with no visitors draws from, as long as it says so', async () => {
+    const where = site()
+    const time = clock(Date.now())
+    const { taken } = await snapshots(where, {}, time)
+    const serving = taken.directory() as string
+    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('second'))
+    time.advance(UNUSED_MS + 60_000)
+    taken.mark()
+    await snapshots(where, { keep: 0 }, time)
+    expect(existsSync(serving)).toBe(true)
+    time.advance(UNUSED_MS + 60_000)
+    await snapshots(where, { keep: 0 }, time)
+    expect(existsSync(serving)).toBe(false)
+  })
+
+  test('is made again when it is taken from under a server, though no view changed', async () => {
+    const where = site()
+    const { taken, time } = await snapshots(where)
+    const serving = taken.directory() as string
+    rmSync(where.cacheDir, { recursive: true })
+    mkdirSync(where.cacheDir, { recursive: true })
+    expect(await look(taken, time)).toBe(serving)
+    expect(readFileSync(join(serving, 'homePage.tsx'), 'utf8')).toBe(view('first'))
+  })
+
+  test('has what an earlier process left of the same views put right before it is used', async () => {
+    const where = site({ 'homePage.tsx': view('first'), 'layout.tsx': view('layout') })
+    const { taken } = await snapshots(where)
+    const dir = taken.directory() as string
+    rmSync(join(dir, 'layout.tsx'))
+    writeFileSync(join(dir, 'homePage.tsx'), 'as an older release wrote it')
+    const { taken: next } = await snapshots(where)
+    expect(next.directory()).toBe(dir)
+    expect(readFileSync(join(dir, 'layout.tsx'), 'utf8')).toBe(view('layout'))
+    expect(readFileSync(join(dir, 'homePage.tsx'), 'utf8')).toBe(view('first'))
+  })
+
+  test('what may go from it', () => {
+    const now = 10 * UNUSED_MS
+    const gone = now - UNUSED_MS
+    const [a, b, c, current] = ['a', 'b', 'c', 'd'].map((one) => one.repeat(16)) as [
+      string,
+      string,
+      string,
+      string,
+    ]
+    const cases: Array<[string, Array<[string, number]>, number, string[]]> = [
+      ['nothing there', [], 0, []],
+      ['the one in use stays, however old', [[current, 0]], 0, []],
+      ['one marked lately stays', [[a, gone + 1]], 0, []],
+      ['one left alone goes', [[a, gone]], 0, [a]],
+      [
+        'the newest kept',
+        [
+          [a, 1],
+          [b, 2],
+          [c, 3],
+        ],
+        2,
+        [a],
+      ],
+      [
+        'those in use count among the kept',
+        [
+          [a, 1],
+          [b, now],
+        ],
+        1,
+        [a],
+      ],
+      ['a copy being made stays', [['.partial-a', now - PARTIAL_MS + 1]], 0, []],
+      [
+        'one never finished goes, and is not one of the kept',
+        [['.partial-a', 0]],
+        3,
+        ['.partial-a'],
+      ],
+      ['nor is one only tried', [['.trial-a', 0]], 3, ['.trial-a']],
+      [
+        'what else is there stays, and is not one of the kept',
+        [
+          ['site', 9],
+          [a, 1],
+        ],
+        1,
+        [],
+      ],
+      [
+        'whatever it is',
+        [
+          ['site', 0],
+          ['.git', 0],
+          [`${a}0`, 0],
+        ],
+        0,
+        [],
+      ],
+    ]
+    for (const [what, found, keep, goes] of cases)
+      expect(
+        goesFrom(
+          found.map(([name, at]) => ({ name, at })),
+          { current, keep, now },
+        ),
+        what,
+      ).toEqual(goes)
   })
 
   test('is refused inside the views it copies, which would snapshot itself', () => {
@@ -536,11 +662,14 @@ describe('a new generation (story 528)', () => {
 
   test('stays whole when the generation it linked from is evicted', async () => {
     const where = site({ 'homePage.tsx': view('first'), 'layout.tsx': view('kept') })
-    const { taken, time } = await snapshots(where, { keep: 0 })
+    const { taken, time } = await snapshots(where, { keep: 0 }, clock(Date.now()))
     const first = taken.directory() as string
 
     writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('second'))
     const second = (await look(taken, time)) as string
+    time.advance(UNUSED_MS + 60_000)
+    taken.mark()
+    await snapshots(where, { keep: 0 }, time)
 
     expect(existsSync(first)).toBe(false)
     expect(readFileSync(join(second, 'layout.tsx'), 'utf8')).toContain('kept')
