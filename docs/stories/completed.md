@@ -1105,6 +1105,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1251` | A type takes the name another leaves in the same publish (0.118.0) | must | S | done | 1242 |
 | `1261` | A site taken to an earlier version keeps drawing what it has (0.118.0) | must | S | done | — |
 | `1337` | A field in a group or tab its type doesn’t have is refused by name (0.118.0) | must | S | done | — |
+| `1285` | A type that is broken in Main can be mended, and stops no other type being saved (0.118.0) | must | M | done | 1119 |
 
 
 ### Epic U — The Components tab
