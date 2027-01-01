@@ -1049,6 +1049,11 @@ function placeOn(page: ChangeBundlePage, place: { before: PagePlace; after: Page
     Object.assign(page, { action: 'delete', after: null, binned: true })
     return
   }
+  // Story 1279: the undo of a page's restore puts it in the bin by a move there.
+  if (place.after.trashed) {
+    Object.assign(page, { action: 'delete', after: null })
+    return
+  }
   for (const [state, published] of [
     [page.before, place.before.published],
     [page.after, place.after.published],
