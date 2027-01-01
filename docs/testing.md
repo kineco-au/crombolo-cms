@@ -1566,6 +1566,15 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
   `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.
 
+- `tests/staging-stopped.test.ts` does it to a staging into a new workspace and an undo made in one, at `staging:part-written`, and `tests/change-jobs-stopped.test.ts`
+  to a publish, an undo and a staging that are waited for as jobs (story 1257).
+- A look at a job is answered during a publish on SQLite only where the database is a file (`docs/data-model.md`,
+  "Looking on"). In memory, as most tests are, it waits until the publish has ended: a test of what is said meanwhile
+  gives its site a `sqliteFile`, as `change-jobs-look` does.
+
+**With every change as a job.** `CROMBOLO_CHANGES_AS_JOBS=1` has the tests' client ask for each publish, undo and staging as a job and wait for it
+(`tests/support/as-jobs.ts`), so any test, and `test:stops`, can be run that way.
+
 **To add a stop:** name the point in `StopPoint` where a stop would leave one place written and another not, call `reached` there, and kill a server at it in the first of
 those files. What the site is afterwards is the work done, or not begun.
 
@@ -1740,6 +1749,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/audit.test.ts` | `1119` | What a change made straight to Main does, records or refuses (4 tests) |
 | `tests/bin-is-frozen.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/block-types-in-use.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
+| `tests/blueprint-announced.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/change-transfer.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/change-without-member-types.test.ts` | `1119` | A page type moved and a member type changed in Main, gathered in one change (9 tests) |
 | `tests/change-transfer.test.ts` | `1123` | A draft in Main beside what is live, or never published (4 tests) |

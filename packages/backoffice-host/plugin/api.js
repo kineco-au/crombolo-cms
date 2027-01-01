@@ -62,6 +62,16 @@ export const refusalForScreen = (body) =>
       ? Object.fromEntries(Object.entries(body).map(([key, held]) => [key, refusalForScreen(held)]))
       : forScreen(body)
 
+/** A refusal as it is thrown, by its status and its body. */
+export const refusedWith = (status, answer, { reads = WORDS, otherwise } = {}) => {
+  const refusal = refusalForScreen(answer)
+  const fallback =
+    typeof otherwise === 'function'
+      ? otherwise(status)
+      : (otherwise ?? `The server answered ${status}.`)
+  return Object.assign(new Error(wordsOf(refusal, reads) ?? fallback), { status, body: refusal })
+}
+
 /**
  * @typedef {object} CallerOptions
  * @property {boolean} [workspace] sends the tab's workspace; without it a call is Main's
@@ -116,15 +126,7 @@ export const callerAt =
     if (response.ok && options.strict) return response.json()
     const answer = response.status === 204 ? {} : await response.json().catch(() => ({}))
     if (response.ok) return answer
-    const refusal = refusalForScreen(answer)
-    const fallback =
-      typeof otherwise === 'function'
-        ? otherwise(response.status)
-        : (otherwise ?? `The server answered ${response.status}.`)
-    throw Object.assign(new Error(wordsOf(refusal, reads) ?? fallback), {
-      status: response.status,
-      body: refusal,
-    })
+    throw refusedWith(response.status, answer, { reads, otherwise })
   }
 
 /**

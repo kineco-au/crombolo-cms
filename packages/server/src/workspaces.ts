@@ -122,6 +122,7 @@ import {
   WorkspaceReleaseRepository,
   WorkspaceRepository,
   type WorkspaceUntil,
+  workBegins,
 } from '@crombolo/data'
 import { isActionPath } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
@@ -5131,9 +5132,12 @@ export function createWorkspacesApi(
         if (at && chosen.length > 1) return refused('Schedule each workspace on its own.', 400)
         const until = only?.asks ? await untilAsked(only, principal, given, at) : undefined
         if (until instanceof Response) return until
-        if (at && only) return lockedMerge(chosen) ?? scheduleOne(only, principal, given, at, until)
-        if (only?.approvedAt) return lockedMerge(chosen) ?? mergeApproved(only, principal, asked)
-        return lockedMerge(chosen) ?? mergeNow(merging, chosen, principal, given, client, until)
+        const locked = lockedMerge(chosen)
+        if (locked) return locked
+        if (at && only) return scheduleOne(only, principal, given, at, until)
+        await workBegins()
+        if (only?.approvedAt) return mergeApproved(only, principal, asked)
+        return mergeNow(merging, chosen, principal, given, client, until)
       }),
     ),
 
@@ -6003,6 +6007,7 @@ export function createWorkspacesApi(
           : []
         const until = await untilAsked(found, principal, asked, null, { past: true })
         if (until instanceof Response) return until
+        await workBegins()
         try {
           return json(
             await requests.mergeWithoutApproval(principal, found, {
@@ -6249,6 +6254,7 @@ export function createWorkspacesApi(
         const until = await untilAsked(found, principal, asked, at)
         if (until instanceof Response) return until
         if (at) return scheduleOne(found, principal, asked, at, until)
+        await workBegins()
         return found.approvedAt
           ? mergeApproved(found, principal, asked, until)
           : mergeNow(merging, [found], principal, asked, client, until)

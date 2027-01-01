@@ -271,6 +271,7 @@ describe(`migration 162 (${dialectUnderTest}, story 765)`, () => {
       'AddUnfinishedWork',
       'AddServerPlace',
       'AddPublicBlobs',
+      'AddChangeJobs',
       'AddKeptPlaces',
     ])
     expect(await readState(db)).toBe(STATE_KEPT_PLACES)

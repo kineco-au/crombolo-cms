@@ -5,6 +5,7 @@
  */
 import { type AmbientTransaction, holdClock, isInside } from './ambient.ts'
 import { ContentBusyError } from './busy.ts'
+import { Turns, tellHeld } from './giving-way.ts'
 
 /** What a test hears of the queue; put on the global, as each process has a copy of this module. */
 export interface QueueWatch {
@@ -44,6 +45,7 @@ export class ConnectionQueue {
   /** How many have the connection or wait for it. */
   #asked = 0
   readonly #idleMs: number
+  readonly turns = new Turns()
 
   constructor(idleMs: number) {
     this.#idleMs = idleMs
@@ -74,6 +76,7 @@ export class ConnectionQueue {
     })
     this.#asked += 1
     if (this.#asked === 1) return release
+    tellHeld()
     const counted = holdClock.getStore()?.()
     try {
       await this.#unlessIdle(previous, sql)
