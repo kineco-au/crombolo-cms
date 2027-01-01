@@ -137,6 +137,15 @@ async function ready({ whole = false, raised = true, both = [] }: Given = {}) {
         .sort(),
     transfers: join(root, '.crombolo', 'transfer'),
     killed: () => broughtPartway(db, config, bundle),
+    /** On Postgres the server may be at it by itself: then this waits until the import is whole. */
+    finishes: async () => {
+      for (let tries = 0; tries < 200; tries++) {
+        await finishImports(db, config)
+        if ((await importsToFinish(db)).length === 0) return
+        await Bun.sleep(50)
+      }
+      throw new Error('The import was never finished.')
+    },
     types: async () => {
       const files = text('components/content-types/mine.type.ts') ?? ''
       const row = async (alias: string) =>
@@ -347,8 +356,7 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
       await does(s)
       expect(await s.types()).toEqual({ rows: TYPES, files: TYPES })
       expect(['added', 'changed', 'same'].map(s.by)).toEqual(['Mine', 'Mine', 'Theirs'])
-      await finishImports(s.db, s.config)
-      expect(await importsToFinish(s.db)).toEqual([])
+      await s.finishes()
       expect(await s.types()).toEqual({ rows: TYPES, files: TYPES })
       expect(['added', 'changed', 'same'].map(s.by)).toEqual(['Mine', 'Mine', 'Theirs'])
       expect(await s.stayed(run)).toEqual(['changed'])
@@ -359,7 +367,7 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
     const run = await s.killed()
     s.writes('changed')
     s.deletes('deleted')
-    await finishImports(s.db, s.config)
+    await s.finishes()
     const parts = ['changed', 'deleted', 'same', 'here']
     expect(parts.map(s.by)).toEqual(['Mine', null, 'Theirs', 'Ours'])
     await revertImport(s.db, s.config, run, { nodeId: 'test', force: true })
@@ -379,7 +387,7 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
     await expect(s.imports()).rejects.toThrow('killed')
     over()
     const [{ run }] = (await importsToFinish(s.db)) as [ImportToFinish]
-    await finishImports(s.db, s.config)
+    await s.finishes()
     expect(await s.swedish()).toEqual({ row: true, file: true })
     expect(['changed', 'same'].map(s.by)).toEqual(['Mine', 'Theirs'])
     expect((await s.types()).files.brought).toBe(true)
@@ -396,7 +404,7 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
     const [{ definitionsOut: ___, ...noted }] = (await importsToFinish(s.db)) as [ImportToFinish]
     await writeKeyValue(s.db, `Crombolo.ImportToFinish:${noted.run}`, JSON.stringify(noted))
     s.writes('changed')
-    await finishImports(s.db, s.config)
+    await s.finishes()
     expect(['changed', 'same', 'here'].map(s.by)).toEqual(['Theirs', 'Theirs', 'Ours'])
   })
 
@@ -420,8 +428,7 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
             rmSync(s.transfers, { recursive: true, force: true })
             renameSync(away, s.transfers)
           }
-          await finishImports(s.db, s.config)
-          expect(await importsToFinish(s.db)).toEqual([])
+          await s.finishes()
           expect(s.text(path)).toBe(says(path, 'Mine'))
           expect(s.by('same')).toBe('Theirs')
           expect((await s.types()).files.brought).toBe(true)
@@ -472,8 +479,8 @@ describe(`saved before an import that was cut short is finished (${dialectUnderT
     }
 
     test('it is finished there', async () => {
-      const { s, run } = await cut('here')
-      expect(await finishImports(s.db, s.config)).toEqual([run])
+      const { s } = await cut('here')
+      await s.finishes()
       await savesNow(s, true)
     })
 
