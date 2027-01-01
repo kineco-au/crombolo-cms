@@ -58,6 +58,15 @@ Each of these four was decided by the coordinator on 2027-01-01. The second chan
 
 **As first written,** the first two criteria were: "A site as an earlier release could leave it, with each of the two cases, starts on this release, and a type can be saved in a workspace there", and "Each broken type is mended by the upgrade, or named by `crombolo upgrade check` with what to do, and then mended in a workspace and published". They were changed because a problem in the definitions stops a start on purpose, and because a file written at a start could bring back a type that was deleted (2 and 3 above).
 
+## What the tests showed first
+
+On `1119`'s code, SQLite:
+
+- With a type's file that can't be read, or a form's type composed of a page type, every save of a type in a workspace was refused (409, "The workspace can't be saved"), the one that would mend it and one in a workspace opened before the file was mended on disk included. So the mended file never got through from a workspace, and only mending it on disk before the workspace was opened did.
+- With a type that has no file, a type in use refused every save ("story is still in use, so it can't be removed."). One that nothing used was taken away by somebody else's publish. Deleting it in a workspace was a 404.
+- `crombolo upgrade check` said nothing of a type with no file, and told of a broken one without naming its file.
+- Nothing in `crombolo health` told of a file that the next start would stop at.
+
 ## What was built
 
 - **The rule** is `besideBroken` (`packages/server/src/definitions-beside.ts`), which uses `1283`'s `brokenBefore`. `beside` (`workspace-schema.ts`) reads for it, and is asked by a workspace's build, a publish's plan and the publish itself.
