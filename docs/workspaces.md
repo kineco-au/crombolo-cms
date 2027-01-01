@@ -499,6 +499,15 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   may not change them either.
 - **A stylesheet or script made in a folder that isn't there** is made with its folder, as a type is. In Main such a save is a 404 (story `1166`).
 - **A folder where a file goes** (`article.type.ts` is a folder), or a file where a folder goes (`css/shop` for `css/shop/new.css`), stops the publish, its rehearsal, and a save in Main, by its name (story `1166`).
+- **A type that was broken before, or has no file** (story `1285`, `definitions-beside.ts`, `beside` in `workspace-schema.ts`) stops no save or publish of another. Where a workspace's types, or Main's with a publish over them, have a problem, they are checked without that change as well. A broken file that the change doesn't write is then left out:
+  - its type, or data type, is taken as the database has it, so what is composed of it holds together, and its file is not touched;
+  - the answer names the file: the `Umb-Notifications` header of a save, and the warnings of a publish;
+  - a file the workspace hasn't changed is read as Main has it now, so a workspace opened before the file was mended goes on;
+  - a problem that is new, one more in a file that had one, and any in a file the change writes refuse it as before. So does a problem in any other definition, such as the languages or a workflow.
+
+  A type of Main's that no file defines stays as it is, whatever else is published. Deleted in a workspace, it is noted by its key, as the next point has it. Saved there, it is given its file. Nothing writes one as the site starts, since a missing file is also how a deployment deletes a type.
+- **A component that was broken before** (story `1283`, `broken-before.ts`) stops no publish of something else. Where the merged components have a problem, Main's are checked as they are too. A file the publish doesn't write may have as many problems as it had, in other words too, as what it imports may have changed; the answer says each as a warning. What stops it is a problem that is new, one more in a file that had one, and any in a file it writes, so a broken file is published only once it is mended. Addresses and middleware are then compared with what Main's files hold, so what the broken file answered isn't said to be taken away.
+  While an action, a route or middleware that the site runs is broken, the live site takes none of its code anew. A publish that writes a component, a template or other code there is then refused whole (`heldBackWords`), as its pages would go live and its code would not. The refusal names the broken file and its problem, and tells somebody who may change the site's code to fix it in the same workspace (`fixesCodeIn`): with that file mended, the publish goes through. Somebody who may not, and a change that has no workspace to work in, get the file and its problem alone. Pages, media, settings and types are published beside it. A type made with a template brings the template's file, which is code, so it waits too.
 - **A `?` in a component's path:** Bun loads no module from it, so nothing draws with such a file. It stops the publish that writes it, and no other (story `1166`). `crombolo components check` names it. `#` and `%` load as they are.
 - **Actions (story 722).** A workspace takes a copy of `components/actions/` as it opens, in
   the same list as its other components, each text kept once by hash. One it has not changed
@@ -1662,6 +1671,9 @@ tree's lock:
   (`page-deleted:<id>@p12.m0.u0.l0`) and is asked again once more goes. The back office sends that, an approval and a publish set for a time
   keep it, and an id or a kind alone accepts it whatever goes. `…/losing?item=page-deleted:<id>` lists the pages, those the reader
   may not open counted without a name. Of several workspaces published together, each is asked again with the ones before it in Main.
+- **A deletion asks where the item was moved since** (story `1302`, `deleted-after-a-move.ts`): a page, media item or Library item that the workspace deletes, and another has moved in Main. *Offers was moved to Shop. Delete it anyway?* Accepted, it goes from where it is now.
+  To keep it there, undo its deletion in the workspace. The place is named for whoever may open it, and is *elsewhere* for anyone else. A request's approvers and a publish at a set time are told *elsewhere* too. What was accepted before the move, or for another place, is asked again (`….s<mark>`); `page-deleted` alone accepts it wherever it is.
+  An item moved out of a Library folder whose deletion waits is asked about as well. The folder isn't: it goes from where it is, and the publish says what it is called now and where it was moved to: in `notes` before it, which the back office has under *To know*, and in `warnings` after it.
 - **A deletion for good says when it takes changes in Main that were not published** (story `926`): the newer drafts of the item and of all
   below it (`draftsLost`). `loses` adds *and changes not published*, and `accept` names those drafts (`….s<mark>`), so one saved or
   published since is asked about again. The recycle bin keeps a draft, so a move there says nothing of it. Undoing the deletion in Main brings the
@@ -2917,7 +2929,7 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
   and sent again with the answer (`scheduled-prompt.js`, on `fetch` itself, so every screen and
   extension has it): *Publish anyway* or *Save anyway*, asked once for one save. Publishing or scheduling a workspace or a
   release is left to *Scheduling*, which asks *Publish anyway* or *Schedule anyway* there, and settles its conflicts with one
-  scheduled before it there, its own value chosen first; *Settle* on one that can't be published asks again.
+  scheduled before it there, its own value chosen first; *Resolve* on one that can't be published asks again.
 - **View all changes** (`view=changes`) has a box for each page, move, delete and file, opened to see each field before, in
   Main, and after, from the workspace, or said in words where a value is more than a line can show.
 - **Every tree marks what the workspace holds** (`item-marks.js`, one element in all of

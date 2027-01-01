@@ -342,14 +342,26 @@ export function printTransferFindings(io: Io, check: TransferCheck): void {
   }
 }
 
+/** What a finding says, with the file it is in where it is a file's (story 1285). */
+const findingSays = (f: { message: string; code?: string; subjectName?: string | null }): string =>
+  f.code === 'schema-problem' && f.subjectName && !f.message.includes(f.subjectName)
+    ? `${f.subjectName}: ${f.message}`
+    : f.message
+
 /** The findings a check reports, as data: what the envelope's `details` carry. */
 export const findingsOf = (
-  findings: readonly { kind: string; message: string; code?: string; link?: string | null }[],
+  findings: readonly {
+    kind: string
+    message: string
+    code?: string
+    subjectName?: string | null
+    link?: string | null
+  }[],
 ) =>
   findings.map((f) => ({
     kind: f.kind,
     ...(f.code ? { code: f.code } : {}),
-    message: f.message,
+    message: findingSays(f),
     ...(f.link ? { link: f.link } : {}),
   }))
 
@@ -364,7 +376,7 @@ export function printFindings(
   )
   for (const f of report.findings) {
     const where = f.link ? `  ${f.link}` : ''
-    io.say(`  [${f.kind.padEnd(8)}] ${f.message}${where}`)
+    io.say(`  [${f.kind.padEnd(8)}] ${findingSays(f)}${where}`)
   }
 }
 

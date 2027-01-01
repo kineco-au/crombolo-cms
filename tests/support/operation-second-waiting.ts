@@ -181,7 +181,7 @@ export const CARRIED: readonly Carried[] = [
   },
   {
     // The undo of a deletion isn't taken where a draft was beside what was live.
-    story: 1302,
+    story: 1326,
     fault: /^carried: it has a conflict, over what was left there: .* was changed here since/,
     follows: ITS,
     after: [/ in Main: delete/, / in Main: undo/],

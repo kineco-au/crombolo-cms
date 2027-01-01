@@ -33,8 +33,10 @@ import {
   MISPLACED_PAGES,
   mayOpenPage,
   mayOpenParent,
+  movesTold,
   notesTold,
   type ProtectedAction,
+  personOpens,
   previewWorkspaceMerge,
   type RestoreAsChange,
   runWorkspaceMerge,
@@ -64,6 +66,7 @@ import {
   SETTINGS_EXTENSIONS_PREFIX,
   type Workspace,
   WorkspaceFileRepository,
+  WorkspaceRepository,
   type WorkspaceUntil,
   WorkspaceUntilRepository,
 } from '@crombolo/data'
@@ -72,6 +75,7 @@ import { convertValue } from '@crombolo/schema'
 import { createElementPort } from './adapters/elements.ts'
 import { noteChange } from './answer-wait.ts'
 import { type Approvals, approvalsGate, createApprovals, describeTime } from './approvals.ts'
+import { fixesCodeIn, heldBackTold } from './broken-before.ts'
 import { codeNotTaken } from './code-taken.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
 import {
@@ -651,6 +655,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     workspaceSchema && {
       async plan(workspaceId, tx, before = []) {
         const planned = await workspaceSchema.plan(workspaceId, tx, before as FileMergePlan[])
+        const fixes =
+          (planned.heldBack ?? []).length > 0 &&
+          fixesCodeIn(told, await new WorkspaceRepository(tx).byId(workspaceId))
         const kept = await Promise.all(
           (planned.inUse ?? []).map((one) => typeKeptTold(tx, told, one, workspaceId)),
         )
@@ -667,6 +674,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             ),
             // Story 377: a component that would not work with Main's, saying where.
             ...planned.problems.map((p) => `A component would break: ${p}`),
+            ...heldBackTold(planned.heldBack, fixes),
             ...[...planned.refusals, ...kept].map(
               (r) => `Main's definitions would not take the workspace's: ${r}`,
             ),
@@ -684,6 +692,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           ready: planned,
           says: [
             ...planned.items.filter((i) => i.kind === 'gone-from-main').map((i) => i.says),
+            ...planned.brokenBefore,
             ...codeWaits(code),
           ],
         }
@@ -853,8 +862,12 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   ): Promise<MergePlan> => ({
     ...plan,
     findings: await findingsFor(
-      await folderUsesTold(await openFindings(plan, workspace, principal, seesAll), async (ids) =>
-        principal ? readableIds(db, principal, ids) : new Set(),
+      await folderUsesTold(
+        await movesTold(
+          await openFindings(plan, workspace, principal, seesAll),
+          principal ? personOpens(db, userActor(principal)) : async () => false,
+        ),
+        async (ids) => (principal ? readableIds(db, principal, ids) : new Set()),
       ),
       principal ? mayOpenPage(db, userActor(principal)) : async () => false,
     ),
@@ -863,6 +876,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           notes: await notesTold(
             plan.notes,
             principal ? mayOpenParent(db, userActor(principal)) : async () => false,
+            principal ? personOpens(db, userActor(principal)) : async () => false,
           ),
         }
       : {}),
