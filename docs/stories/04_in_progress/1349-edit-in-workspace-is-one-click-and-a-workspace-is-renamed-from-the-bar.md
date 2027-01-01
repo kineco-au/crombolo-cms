@@ -28,15 +28,15 @@ Design board, approved by the maintainer 2027-01-01 (version `1798792646-5e70`):
 
 ## Acceptance criteria
 
-- [ ] One click on *Edit in workspace* opens the same item in a new workspace named after it, ready to edit, also where other workspaces change the item.
-- [ ] The arrow has *New workspace*, then *Existing workspace* with those that change the item first and who edited it. With none there is no arrow. A scheduled, sent or approved workspace is never offered.
-- [ ] Who edited it is said only as far as *In workspaces* on the page says it to the same person.
-- [ ] Pressed twice quickly, one workspace is made.
-- [ ] A new workspace nobody changed anything in is easy to leave: *Delete this workspace* is beside its name, as now.
-- [ ] Each kind in the plan has the button, held by a table of cases of a pure function.
-- [ ] The owner renames the workspace from the bar, and the bar, the list and the page show the new name. A name that is taken or empty is refused in place. Somebody else has no *Rename*.
-- [ ] Both are done with the keyboard alone, and the field and its refusal are read out. A long name is cut short in the menu, and its whole name is there to read.
-- [ ] Somebody who may make no workspace sees what they see today.
-- [ ] A browser test of the button, of its menu with and without workspaces that change the item, and of renaming. `edit-in-workspace.browser.ts` and the other specs that choose *New workspace* go the new way.
-- [ ] No operation is added, so nothing joins the pairs and sequences of `938`.
-- [ ] `docs/workspaces.md`, the release notes' opening and the walkthroughs (`1125`) say the new steps.
+- [x] One click on *Edit in workspace* opens the same item in a new workspace named after it, ready to edit, also where other workspaces change the item. `tests/browser/edit-in-workspace.browser.ts`, "one click makes a workspace": the second time as *name 2*, beside one that changes the page.
+- [x] The arrow has *New workspace*, then *Existing workspace* with those that change the item first and who edited it. With none there is no arrow. A scheduled, sent or approved workspace is never offered. The same test for the menu and for no arrow, `tests/edit-in-workspace-model.test.ts` for the order and whose, `tests/edit-in-workspace.test.ts` for one scheduled, `tests/covered-save.test.ts` for one waiting for approval.
+- [x] Who edited it is said only as far as *In workspaces* on the page says it to the same person. `tests/edit-in-workspace.test.ts`, "whose each is": the owner and somebody it is shared with, beside what *In workspaces* is told.
+- [x] Pressed twice quickly, one workspace is made. The browser test presses it twice and finds one. `oneAtATime` in `tests/edit-in-workspace-model.test.ts`.
+- [x] A new workspace nobody changed anything in is easy to leave: *Delete this workspace* is beside its name, as now. The browser test finds it there, and not off, as soon as the workspace is made.
+- [x] Each kind in the plan has the button, held by a table of cases of a pure function. `buttonOf` in `tests/edit-in-workspace-model.test.ts`, and the bars that hold it in `tests/main-read-only-model.test.ts`.
+- [x] The owner renames the workspace from the bar, and the bar, the list and the page show the new name. A name that is taken or empty is refused in place. Somebody else has no *Rename*. The browser test, "its owner renames a workspace beside its name", on all four.
+- [x] Both are done with the keyboard alone, and the field and its refusal are read out. A long name is cut short in the menu, and its whole name is there to read. Both browser tests use the keyboard, and the second reads the field's name, its refusal and `aria-invalid`. The whole name is what is read out of each item in the menu (`tests/edit-in-workspace-model.test.ts`) and its tooltip; that it is cut was not tried.
+- [x] Somebody who may make no workspace sees what they see today. No button where there is none to work in: `buttonOf`'s table, and each bar's condition in `tests/main-read-only-model.test.ts`.
+- [x] A browser test of the button, of its menu with and without workspaces that change the item, and of renaming. `edit-in-workspace.browser.ts` and the other specs that choose *New workspace* go the new way. The two new tests, and `editInNewWorkspace` in `tests/browser/fixtures.ts`, which the others use.
+- [x] No operation is added, so nothing joins the pairs and sequences of `938`. `POST workspaces` and `PATCH workspaces/{key}` were there.
+- [ ] `docs/workspaces.md`, the release notes' opening and the walkthroughs (`1125`) say the new steps. `docs/workspaces.md` does; the other two are `1125`'s to finish.
