@@ -132,6 +132,9 @@ export async function accepting(release: Release, ...args: string[]): Promise<Ra
       ([, flag, id]) =>
         id?.startsWith('<') ? [] : [[flag as string, (id as string).replace(/\.$/, '')]],
     )
+    // A publish names what it loses, and not the flag that accepts it.
+    for (const [, id] of said.matchAll(/ Accept "([^"]+)"[^\n]* to go ahead/g))
+      asked.push(['--accept-lossy', id as string])
     const more = asked.filter(([, id]) => !accepted.includes(id as string))
     if (ran.code === 0 || more.length === 0 || tries === 5) return ran
     accepted.push(

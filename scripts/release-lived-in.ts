@@ -130,7 +130,8 @@ async function draftsMoved(trial: Trial, release: Release): Promise<void> {
 /** Story 1122: each time a page had is a scheduled change, and none was made twice. */
 async function timesMoved(trial: Trial, release: Release): Promise<void> {
   const listed = ['changes', '--state', 'scheduled', '--take', '100', '-o', 'json']
-  const { items } = JSON.parse(await release.crombolo(...listed)) as {
+  const { out } = await release.tried(...listed)
+  const { items } = JSON.parse(out) as {
     items: Array<{ id: string; name: string; goLive?: { at: string } }>
   }
   for (const { page, at, until } of TIMED)
@@ -235,6 +236,11 @@ async function undoEach(trial: Trial, release: Release, lived: Lived): Promise<v
         ? await release.tried('site', 'revert', id)
         : await accepting(release, 'revert', id, '--yes')
       if (ran.code !== 0) throw new Error(said(ran))
+      const [, change] = /changes publish ([\w-]+)/.exec(said(ran)) ?? []
+      if (change) {
+        const live = await accepting(release, 'changes', 'publish', change, '--yes')
+        if (live.code !== 0) throw new Error(said(live))
+      }
       if (leaves) left.push(leaves)
       // What an undo says it can't bring back is no fault.
       for (const [, name] of ran.out.matchAll(/live below "([^"]+)" comes back as a draft/g))
