@@ -29,10 +29,12 @@ export async function onSite<T>(
     site: WorkSite,
     workspace: string,
   ) => Promise<{ key: string; name: string } | undefined>,
+  /** Whether it runs the site's code, and so stops at a broken route, action or middleware file. */
+  { runsCode = false } = {},
 ): Promise<T & { where: string }> {
   // Loaded as the command runs, so declaring one loads no site package.
   const { workSite, workspaceNamed } = await import('./work-site.ts')
-  const opened = await workSite(flags)
+  const opened = await workSite(flags, { besideBroken: !runsCode })
   const site = flags['include-private'] ? includingPrivate(opened) : opened
   try {
     const chosen = workspace

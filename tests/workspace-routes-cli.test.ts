@@ -39,6 +39,10 @@ const OLD = `import { ok, route } from '@crombolo/crombolo/routes'
 
 export const old = route('/api/old/:id', { GET: () => ok('old') })
 `
+const ACTION = `import { ok } from '@crombolo/crombolo/server'
+
+export const hello = async () => ok('hello')
+`
 const NEW = OLD.replace('/api/old/:id', '/api/new').replace(
   "GET: () => ok('old') }",
   "POST: () => ok('new') }, { csrf: false }",
@@ -137,6 +141,18 @@ describe('a workspace’s routes from the command line (story 769)', () => {
         expect(stopped.out).toContain('You can put it right in this workspace, then publish.')
       }
       expect(existsSync(join(site(), 'components/routes/autumn.ts'))).toBe(false)
+      // What runs the site's code stops at the file, as the site's own start does.
+      writeFiles(site(), { 'components/actions/greet.ts': ACTION })
+      for (const args of [
+        ['start'],
+        ['components', 'intercept', 'greet.hello'],
+        ['workspace', 'render', 'Autumn', '/'],
+      ]) {
+        const stopped = command(args, { cwd: site(), env: { ...env(), PORT: '0' } })
+        expect(stopped.code, args.join(' ')).not.toBe(0)
+        expect(stopped.out + stopped.err, args.join(' ')).toContain('These views cannot serve')
+      }
+      rmSync(join(site(), 'components/actions'), { recursive: true })
       await changed('Autumn', 'helpers.ts', OLD.replace('/api/old/:id', '/api/mended'))
       const rehearsed = ok('workspace', 'publish', 'Autumn', '--dry-run')
       expect(rehearsed).toContain('/api/mended')
