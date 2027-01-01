@@ -34,7 +34,7 @@ It answers 200 each time. An item with nothing in it arrives whole, and so does 
 - **`crombolo site apply` of a package that holds pages only** still begins “Site package: replaces this site's code, config and dependencies” (`packages/cli/src/support/describe.ts`).
 - **`crombolo site import` of the same folder** still lists seven of the site's files to remove, and offers `--replace`.
 
-The last two are no part of this story.
+The last two are story 1316.
 
 ## Where it is
 
