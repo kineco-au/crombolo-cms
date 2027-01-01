@@ -316,6 +316,7 @@ point at `docs/stories/`.
 
 - **Changes waiting, scheduled and published are in one list, and each has a page (1149).** *Changes* is beside *Workspaces* in the menu under Content, and lists every change to the site, made in a workspace or not, with what it does, whose it is and its time. *Published* shows the latest 20, and *Show more* the next 20.
   - A change with no workspace has a page with *Scheduling*, *Edit in workspace* and *Discard*. One from another site is applied or rejected there, and its conflicts are settled there without making it a workspace.
+  - Where a change with no workspace and Main have changed the same thing, you choose which to keep on the change's own page (1333). `crombolo workspace conflicts` and `workspace resolve` take a change's name or id too. One that is scheduled, sent for approval or in a release is withdrawn from that first.
   - A published change's page says what it changed, and has *Undo*. *Published* is gone from the list of workspaces. *See the change* on an entry in the History of a page, a media item or a Library item opens the change that made it.
   - One you may not open says whose it is, what it does and its time, and nothing else.
   - *Changes* in Settings is now *Upgrades and imports*. Every address there was still works.

@@ -154,7 +154,7 @@ Each row ends in one of three:
 
 ### A workspace, and another published since it was opened
 
-“Here” is the workspace, and “there” is what another published meanwhile, or what a change with no workspace did. Several published at once, or as a release, come out as they would one after the other (`published-together.test.ts`).
+“Here” is the workspace, and “there” is what another published meanwhile, or what a change with no workspace did. “Here” may be a change with no workspace too: what is asked is settled on it, as in a workspace (`change-conflicts.test.ts`). Several published at once, or as a release, come out as they would one after the other (`published-together.test.ts`).
 
 | Row | Here | There, since | What comes of it | Held by |
 | --- | --- | --- | --- | --- |

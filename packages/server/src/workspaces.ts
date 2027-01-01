@@ -3604,14 +3604,20 @@ export function createWorkspacesApi(
     })
 
   /**
-   * Story 1149: a change from another site as its conflicts are answered while it is only that,
-   * by whoever may apply it. Anything else read only is refused.
+   * Stories 1149 and 1333: a change with no workspace as its conflicts are answered while it is
+   * only that: one from another site by whoever may apply it, any other by whoever it is for.
+   * Anything else read only is refused.
    */
   const settling = (found: Workspace, principal: Principal, request: Request) => {
     if (!found.stagedReadOnly || request.method !== 'POST') return found
-    if (!found.stagedAsCame || found.sent || found.goLive || found.release)
-      return refused(takenWhole(found), 409)
-    if (!mayApply(principal)) return refused(APPLY_REFUSED, 403)
+    if (!found.stagedAsCame && !found.changeOnly) return refused(takenWhole(found), 409)
+    const busy = notEditable(found)
+    if (busy) return refused(busy, 409)
+    if (found.stagedAsCame ? !mayApply(principal) : !mayUse(found, principal))
+      return refused(
+        found.stagedAsCame ? APPLY_REFUSED : 'Only its members change a workspace.',
+        403,
+      )
     return { ...found, stagedAsCame: false, changeOnly: false }
   }
 
@@ -6318,7 +6324,7 @@ export function createWorkspacesApi(
           }
           return (
             notTaken(outcome, 'That page has no conflict to answer.') ??
-            answer(planView(await merging.preview(found, principal, seesAll)))
+            answer(planView(await merging.preview(opened.found, principal, seesAll)))
           )
         }
         const item = UUID.test(page) ? await changedItem(found, principal, { page }) : undefined
@@ -6346,7 +6352,7 @@ export function createWorkspacesApi(
             return refused(error.message, 409)
           throw error
         }
-        const plan = await merging.preview(found, principal, seesAll)
+        const plan = await merging.preview(opened.found, principal, seesAll)
         if (!plan.conflicts.some((c) => sameKey(c.key, page)))
           await workspaces.settled(found.id, { key: page })
         return answer(planView(plan))

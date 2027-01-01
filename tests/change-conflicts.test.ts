@@ -1,6 +1,8 @@
 /** Story 1333: the conflicts of a change with no workspace, settled while it is only that. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { UserGroupRepository } from '@crombolo/data'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { UserGroupRepository, WorkspaceFileRepository } from '@crombolo/data'
 import { inOne } from './support/change-only.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
@@ -214,5 +216,24 @@ describe(`conflicts of a change with no workspace (${dialectUnderTest}, story 13
       expect([side, now.body]).toEqual([side, side === 'mine' ? 'Note changed' : 'Note of Main'])
       expect(now.state).not.toBe('Published')
     }
+  })
+
+  test.each(['mine', 'theirs'] as const)('of a file are settled with %s', async (side) => {
+    const s = await site()
+    const path = 'components/content-types/note.tsx'
+    const text = (said: string) => `export default () => <main>${said}</main>\n`
+    const { change } = await s.admin.server.inOneStep(
+      { name: 'Look', owner: { key: await s.keyOf(s.admin), name: 'Admin' } },
+      (workspace) => new WorkspaceFileRepository(s.db).write(workspace.id, path, text('mine')),
+    )
+    const key = change?.key as string
+    writeFileSync(join(s.root, path), text('theirs'))
+    const resolve = (who: Harness) => s.call(who, 'POST', on(key, 'files/resolve'), { path, side })
+    expect((await resolve(s.people.editor)).status).toBe(404)
+    await s.ok(await resolve(s.admin))
+    expect((await s.viewOf(key, s.admin)) as unknown).toMatchObject({ changeOnly: true })
+    if (side === 'theirs') return
+    await published(s, s.admin, key)
+    expect(readFileSync(join(s.root, path), 'utf8')).toBe(text(side))
   })
 })

@@ -46,7 +46,6 @@ export const SCHEDULING_WORDS = {
   reject: 'Reject',
   sendBack: 'Reject and send back',
   workIn: 'Edit in workspace',
-  settleThere: 'Edit in workspace to settle this.',
   notYours: 'You may not publish this workspace.',
   viewAll: 'View all changes',
   request: REQUEST_LABEL,
@@ -58,16 +57,14 @@ export const SCHEDULING_WORDS = {
 }
 
 /**
- * How the conflicts of a workspace or a change are settled: here; in a workspace, for a change made
- * in one step; or not by this reader, for one from another site. Pure.
+ * Whether this reader settles its conflicts: those of a change with no workspace, whoever may act on
+ * it; of one from another site, whoever may apply it. Pure.
  *
  * @param {any} [workspace]
- * @returns {'here' | 'workspace' | 'no'}
  */
-export function settledWhere({ staged, changeOnly, member, mayPublish, covered } = {}) {
-  if (staged === true) return mayPublish === true || covered === true ? 'here' : 'no'
-  if (changeOnly !== true) return 'here'
-  return member === true ? 'workspace' : 'no'
+export function settlesConflicts({ staged, changeOnly, member, mayPublish, covered } = {}) {
+  if (staged === true) return mayPublish === true || covered === true
+  return changeOnly !== true || member === true
 }
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

@@ -173,3 +173,34 @@ test('a change from another site is applied from its page, its conflict settled 
   await expect(section(page, 'What it changed')).toContainText(`Page ${name}`, { timeout: 20_000 })
   expect(await titleOf(page, key)).toBe('Their title')
 })
+
+test('a change made here keeps its conflict with Main on its own page, and is published settled', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push('Tree context is not set', 'repository is missing')
+  const word = Math.random().toString(36).slice(2, 7)
+  const [name, mains] = [`Ours ${word}`, `Mains ${word}`]
+  await signIn(page)
+  const key = await publishedPage(page, `Page ${name}`)
+  await change(page, { name, page: key, title: 'Our title' })
+  await change(page, { name: mains, page: key, title: 'Main title' })
+
+  await page.goto('/crombolo/section/content/changes')
+  await settle(page)
+  await openChange(page, mains)
+  await publishNow(page)
+  await expect(section(page, 'What it changed')).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('link', { name: 'Back to Changes' }).click()
+
+  await openChange(page, name)
+  await expect(scheduling(page)).toContainText('Conflicts with Main', { timeout: 20_000 })
+  await expect(scheduling(page)).toContainText('Our title')
+  await expect(scheduling(page)).toContainText('Main title')
+  await expect(page.getByRole('button', { name: 'Edit in workspace' })).toBeVisible()
+  await scheduling(page).getByRole('button', { name: "Keep the change's" }).click()
+  await expect(scheduling(page)).toContainText("Settled: kept the change's.", { timeout: 20_000 })
+  await publishNow(page)
+  await expect(section(page, 'What it changed')).toContainText(`Page ${name}`, { timeout: 20_000 })
+  expect(await titleOf(page, key)).toBe('Our title')
+})

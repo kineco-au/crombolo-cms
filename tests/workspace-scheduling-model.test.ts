@@ -11,7 +11,7 @@ import {
   schedulingButtons,
   schedulingLines,
   schedulingState,
-  settledWhere,
+  settlesConflicts,
   takesDownAgain,
   untilWrong,
 } from '../packages/backoffice-host/plugin/workspace-scheduling-model.js'
@@ -363,15 +363,15 @@ describe('a time to unpublish (story 1117)', () => {
   })
 })
 
-describe('where a conflict is settled', () => {
+describe('who settles a conflict', () => {
   test.each([
-    ['a workspace: here', {}, 'here'],
-    ['a change made in one step: in a workspace', { changeOnly: true, member: true }, 'workspace'],
-    ['one of somebody else’s: not by this reader', { changeOnly: true }, 'no'],
-    ['one from another site: by whoever may apply it', { staged: true, mayPublish: true }, 'here'],
-    ['or whose workflow covers it', { staged: true, changeOnly: true, covered: true }, 'here'],
-    ['and nobody else', { staged: true, member: true }, 'no'],
-  ] as const)('%s', (_, workspace, where) => {
-    expect(settledWhere(workspace)).toBe(where)
+    ['of a workspace: whoever sees it there', {}, true],
+    ['of a change with no workspace: who may act on it', { changeOnly: true, member: true }, true],
+    ['and nobody else', { changeOnly: true }, false],
+    ['of one from another site: who may apply it', { staged: true, mayPublish: true }, true],
+    ['or whose workflow covers it', { staged: true, changeOnly: true, covered: true }, true],
+    ['and nobody else', { staged: true, member: true }, false],
+  ] as const)('%s', (_, workspace, may) => {
+    expect(settlesConflicts(workspace)).toBe(may)
   })
 })

@@ -12,6 +12,9 @@ export const changeArg = Args.string({
   description: 'one change, by its id, or by its name where only one has it',
 })
 
+export const WORKSPACE_OR_CHANGE =
+  'the workspace, or the change with no workspace, by its name, key or id, or main for what the site holds'
+
 /** What a change is named by, and the key its routes answer. */
 export interface ChosenChange {
   id: string
@@ -71,6 +74,18 @@ export function changeAmong(
       hint: `Name one by its id: ${byName.map(idOf).join(', ')}.`,
     })
   return { id: idOf(found), key: found.key, name: found.name }
+}
+
+/** For a workspace's command that takes a change with no workspace too: the one `named`, if any is. */
+export async function orChange(site: WorkSite, named: string): Promise<ChosenChange | undefined> {
+  const { openPlaces } = await import('./work-site.ts')
+  const changes = (await openPlaces(site)).filter((one) => one.changeOnly)
+  try {
+    return changeAmong(changes, named, 'conflicts', site.where())
+  } catch (error) {
+    if (error instanceof CliError && error.kind === 'not_found') return undefined
+    throw error
+  }
 }
 
 /** Opens the site, finds the change there, says where it is and runs `work`. */

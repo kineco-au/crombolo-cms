@@ -524,7 +524,7 @@ export async function waitingUndo(undone: Response): Promise<string | undefined>
 
 /**
  * Publishes a change that waits, going ahead with all it asks about. Where it and Main changed the
- * same thing it is made a workspace first, as only one of those can be answered in.
+ * same thing, its own side is kept on it (story 1333).
  */
 export async function waitingPublished(s: OperationsSite, change: string): Promise<Response> {
   const at = `${WORKSPACES}/${change}`
@@ -535,7 +535,6 @@ export async function waitingPublished(s: OperationsSite, change: string): Promi
   }
   const view = async () => (await (await s.send('GET', `${at}/publish`)).json()) as Asked
   let plan = await view()
-  if (plan.conflicts.length > 0) await (await s.send('POST', `${at}/editable`)).text()
   for (const { key, field } of plan.conflicts)
     await (
       await s.send('POST', `${at}/conflicts`, { page: key, answers: { [field]: 'mine' } })

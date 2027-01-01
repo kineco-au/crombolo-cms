@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
+import { orChange, WORKSPACE_OR_CHANGE } from '../../support/change-commands.ts'
+import { onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
 
 const LINKED = 'linked:'
 const MARKERS = /^(<{7}|={7}|>{7})( |$)/m
@@ -15,7 +16,7 @@ export default class WorkspaceResolve extends BaseCommand {
     '<%= config.bin %> workspace resolve "Spring sale" linked:components/banner.tsx --theirs',
   ]
   static override args = {
-    workspace: workspaceArg,
+    workspace: Args.string({ required: true, description: WORKSPACE_OR_CHANGE }),
     item: Args.string({
       required: true,
       description:
@@ -25,7 +26,7 @@ export default class WorkspaceResolve extends BaseCommand {
   static override flags = {
     ...siteFlags,
     mine: Flags.boolean({
-      summary: 'keep the workspace’s',
+      summary: 'keep the workspace’s, or the change’s',
       exclusive: ['theirs', 'file', 'value'],
     }),
     theirs: Flags.boolean({
@@ -52,38 +53,44 @@ export default class WorkspaceResolve extends BaseCommand {
     const { args, flags } = await this.parse(WorkspaceResolve)
     if (!flags.mine && !flags.theirs && flags.file === undefined && flags.value === undefined)
       this.fail('usage', 'Say how: --mine, --theirs, --file <path> or --value <text>.')
-    return onSite(this, flags, args.workspace, async (site, chosen) => {
-      // Story 730: one with the workspace it is linked to on another site.
-      const linked = args.item.startsWith(LINKED)
-      const named = linked ? args.item.slice(LINKED.length) : args.item
-      const [, item, against] = /^(.*?)(?:@([0-9a-f]{12}))?$/s.exec(named) as unknown as [
-        string,
-        string,
-        string | undefined,
-      ]
-      const page = /^([0-9a-f-]{36})#(.+)$/i.exec(item)
-      if (page) {
-        if (!flags.mine && !flags.theirs)
-          this.fail('usage', 'A page’s part is settled with --mine or --theirs.')
-        await site.json('POST', `workspaces/${chosen?.key}/conflicts`, {
-          page: page[1],
-          answers: { [page[2] as string]: flags.mine ? 'mine' : 'theirs' },
-          ...(against ? { against: { [page[2] as string]: against } } : {}),
-          ...(linked ? { linked } : {}),
-        })
-      } else {
-        const text = flags.file !== undefined ? readFileSync(flags.file, 'utf8') : flags.value
-        if (text !== undefined && MARKERS.test(text))
-          this.fail('refused', `${args.item} still holds conflict markers: settle them first.`)
-        await site.json('POST', `workspaces/${chosen?.key}/files/resolve`, {
-          path: item,
-          ...(against ? { against } : {}),
-          ...(linked ? { linked } : {}),
-          ...(text !== undefined ? { text } : { side: flags.mine ? 'mine' : 'theirs' }),
-        })
-      }
-      this.say(`  resolved ${args.item}`)
-      return { item: args.item, resolved: true }
-    })
+    return onSite(
+      this,
+      flags,
+      args.workspace,
+      async (site, chosen) => {
+        // Story 730: one with the workspace it is linked to on another site.
+        const linked = args.item.startsWith(LINKED)
+        const named = linked ? args.item.slice(LINKED.length) : args.item
+        const [, item, against] = /^(.*?)(?:@([0-9a-f]{12}))?$/s.exec(named) as unknown as [
+          string,
+          string,
+          string | undefined,
+        ]
+        const page = /^([0-9a-f-]{36})#(.+)$/i.exec(item)
+        if (page) {
+          if (!flags.mine && !flags.theirs)
+            this.fail('usage', 'A page’s part is settled with --mine or --theirs.')
+          await site.json('POST', `workspaces/${chosen?.key}/conflicts`, {
+            page: page[1],
+            answers: { [page[2] as string]: flags.mine ? 'mine' : 'theirs' },
+            ...(against ? { against: { [page[2] as string]: against } } : {}),
+            ...(linked ? { linked } : {}),
+          })
+        } else {
+          const text = flags.file !== undefined ? readFileSync(flags.file, 'utf8') : flags.value
+          if (text !== undefined && MARKERS.test(text))
+            this.fail('refused', `${args.item} still holds conflict markers: settle them first.`)
+          await site.json('POST', `workspaces/${chosen?.key}/files/resolve`, {
+            path: item,
+            ...(against ? { against } : {}),
+            ...(linked ? { linked } : {}),
+            ...(text !== undefined ? { text } : { side: flags.mine ? 'mine' : 'theirs' }),
+          })
+        }
+        this.say(`  resolved ${args.item}`)
+        return { item: args.item, resolved: true }
+      },
+      orChange,
+    )
   }
 }
