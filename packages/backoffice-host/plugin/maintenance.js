@@ -46,7 +46,7 @@ export async function showNotice(notice) {
     room.id = 'crombolo-maintenance-room'
     document.head.append(room)
   }
-  room.textContent = `umb-app { display: block; position: fixed; inset: ${above + lines * BANNER_HEIGHT}px 0 0 0; }`
+  room.textContent = `umb-app { display: block; position: fixed; inset: ${above + lines * BANNER_HEIGHT}px 0 0 0; height: auto; }`
   const left = notice.paused ? msUntilBack(notice.paused) : null
   if (left !== null)
     ends = setTimeout(() => void showNotice({ ...notice, paused: null }), left + 250)
