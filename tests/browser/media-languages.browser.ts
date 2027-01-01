@@ -265,9 +265,10 @@ test('Save pressed while a file is on its way goes on without it where it fails 
   const { early, saves, letGo, danish } = await savedEarly(page, workspace.headers, key)
   expect(early).toBe(0)
   letGo((route) => route.fulfill({ status: 500, json: { title: 'No room', status: 500 } }))
-  await expect(page.getByText('No room').first()).toBeVisible()
   await expect.poll(async () => (await danish()).there).toBe(true)
   expect(await danish()).toEqual({ there: true, file: undefined })
+  // What the upload says of it, and still does once the rest is saved.
+  await expect(page.getByText('An error occurred')).toBeVisible()
   expect(saves).toHaveLength(1)
 })
 
