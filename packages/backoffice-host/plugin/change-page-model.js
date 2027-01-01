@@ -13,7 +13,7 @@ export const PAGE_WORDS = {
   changed: 'What it changed',
   nothing: 'Nothing.',
   discard: 'Discard',
-  undo: 'Undo',
+  undo: 'Revert',
   open: 'Open',
   bin: 'Recycle bin',
   inbox: 'Back to Inbox',

@@ -6,9 +6,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { atStopPoints } from '@crombolo/core'
 import type { DialectName } from '@crombolo/data'
 import { installBundleContent, VERSION } from '@crombolo/server'
 import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
+import { finishImports, importsToFinish } from '../../packages/server/src/import-finish.ts'
 import { settleAnswers } from './answers.ts'
 import { BACKOFFICE, V1 } from './harness.ts'
 import { askedBack, askedFirst } from './operation-asked.ts'
@@ -517,6 +519,11 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
     }),
   ),
   importFiles: { kinds: ['file'], only: 'published', run: ({ s }) => filesImported(s) },
+  importCutShortAndUndone: {
+    kinds: ['file'],
+    only: 'published',
+    run: ({ s }) => cutShortAndUndone(s),
+  },
   saveFile: asItem(['file'], ({ s, key, workspace }) =>
     s.send('PUT', key, { content: `body { color: ${s.fresh('saved')} }\n` }, workspace),
   ),
@@ -554,6 +561,25 @@ const IMPORTS = new WeakMap<OperationsSite, Set<string>>()
 
 /** The bundle's id, the same each time it is imported. */
 export const FILES_BUNDLE = '1f0c5a52-1082-4c7e-8d55-3b1f6a0e9c44'
+
+/** An import of files that is killed before they are in, undone, and looked for by the next start (story 1322). */
+async function cutShortAndUndone(s: OperationsSite): Promise<Response> {
+  const over = atStopPoints((at) => {
+    if (at === 'import:committed') throw new Error('killed')
+  })
+  await filesImported(s)
+    .catch((error) => {
+      if (error.message !== 'killed') throw error
+    })
+    .finally(over)
+  const [left] = await importsToFinish(s.db)
+  if (!left) throw new Error('It left nothing to finish.')
+  IMPORTS.set(s, (IMPORTS.get(s) ?? new Set()).add(left.run))
+  const undone = await undoneIn(s, left.run)
+  const finished = await finishImports(s.db, s.h.server.config)
+  if (finished.length > 0) throw new Error('An import that was undone was finished.')
+  return undone
+}
 
 /** Imports a site file that writes the stylesheet, and a component the site hasn't got. */
 export async function filesImported(s: OperationsSite): Promise<Response> {

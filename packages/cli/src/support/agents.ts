@@ -37,7 +37,10 @@ This is a [crombolo](https://github.com/kineco-au/crombolo-cms) site, made with 
 - **Schema is files.** Change a type by editing its file, then \`crombolo types check\`
   and \`crombolo types sync\`. \`crombolo schema\` describes every command for a machine.
 - **Types:** a template imports its type from the file beside it: \`PageProps<typeof home>\`.
-- **Work in a workspace, and move it as one change:** \`crombolo workspace open <name>\`, change
+- **Main is read only.** Main is what visitors see. A command that changes pages, media, the Library,
+  types, code or settings needs \`--workspace <name>\`, and \`--new\` to make that workspace first.
+  Nothing is live until \`crombolo workspace publish <name> --yes\`.
+- **Move a workspace to another site as one change:** \`crombolo workspace open <name>\`, change
   it, \`crombolo workspace check <name>\`, then \`crombolo workspace push <name> --to <site> --to-env
   <env> --yes\` and \`crombolo workspace publish <name> --profile <site> --env <env> --yes\` there.
   Every command says where it acts first and answers with \`-o json\`; nothing asks a question, and

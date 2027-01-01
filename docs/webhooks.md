@@ -116,7 +116,7 @@ approval, where a workflow covered it.
 
 **A publish says what a direct change says** (story 1171): each page, media item and Library item a
 workspace's publish makes, changes, moves, bins or deletes raises the event of its own kind, with the same
-fields as one changed straight in Main. An undo held in a workspace is a publish too.
+fields as one changed straight in Main. A revert held in a workspace is a publish too.
 A blueprint has no events: nothing is raised when one is made, changed or deleted (story 1311).
 
 **Every event is `Crombolo.` and Umbraco's word for it** (story 440), whatever names it: a
@@ -194,7 +194,7 @@ in the back office (**Settings → Webhooks**) or with `crombolo webhooks`, loca
 a remote profile.
 
 Because no copy of the site carries one, a webhook is never held by a workspace, and its
-writes are never refused by a workspace-only Main or held for a workflow: making, changing or
+writes are never held for a workspace or a workflow: making, changing or
 deleting one is done straight away, as a user group with Settings may.
 
 A header is kept in one of two ways:

@@ -37,11 +37,11 @@ export const passing = (failure: unknown): boolean =>
 const STAGES = {
   staging: 'staging',
   publishing: 'publishing',
-  undoing: 'undoing',
+  undoing: 'reverting',
   finishing: 'finishing',
 } as const
 
-const LOST = 'The connection was lost. Asking the site how it went…'
+const LOST = 'The connection was lost. Trying to reconnect…'
 
 export interface JobSends {
   /** The request itself, as a job of this key. */
@@ -66,7 +66,7 @@ export async function throughJob(sends: JobSends): Promise<Response> {
   const headers = { prefer: 'respond-async', 'crombolo-job': key }
   let job: ChangeJobShown | undefined
   const goesOn = () =>
-    `It is still going on at ${sends.where}. See how it went: crombolo jobs show ${job?.id.slice(0, 8)}${sends.flags}`
+    `Still running on ${sends.where}. To check on it, run: crombolo jobs show ${job?.id.slice(0, 8)}${sends.flags}`
   const interrupted = () => {
     if (job) process.stderr.write(`\n${goesOn()}\n`)
     process.exit(130)

@@ -22,6 +22,8 @@ bun run dev
 
 The back office is at <http://localhost:8080/crombolo>, and the start prints how to sign in.
 
+Main, which is what visitors see, is read only there. To change something, open it, choose *Edit in workspace*, save your change and publish the workspace.
+
 To host the app, `cd web && bun run build` writes it to `web/out`, for any static host that answers an unknown address with `index.html`.
 
 ## Folders

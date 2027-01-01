@@ -1696,6 +1696,16 @@ export const KEPT: readonly Kept[] = [
     trees: ['library'],
     steps: ['one workspace: import Below', 'one workspace: go live', 'published: undo step 2'],
   },
+  ...[true, false].map((first) => ({
+    name: `carried: an import cut short and undone, ${first ? 'before' : 'after'} a file is saved (1322)`,
+    carried: true as const,
+    trees: ['mixed'] as const,
+    steps: [
+      ...(first ? [] : ['published: saveFile the stylesheet']),
+      'published: importCutShortAndUndone the stylesheet',
+      ...(first ? ['published: saveFile the stylesheet'] : []),
+    ],
+  })),
   ...['saveAnother', 'saveFile'].flatMap((save) => [
     {
       name: `carried: an import of files undone after ${save} (1082)`,

@@ -47,6 +47,7 @@ import {
   ADMIN_GROUP_ALIAS,
   DocumentPermissions as D,
   type DocumentAggregate,
+  type EventMessage,
   isPublicFileKey,
   maySharedFields,
   normaliseUuid,
@@ -132,6 +133,7 @@ import { recordAudit } from './adapters/audit.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import { ApprovalRefused, type Approvals } from './approvals.ts'
 import type { ReadyToMerge } from './approved-ready.ts'
+import { fixesCodeIn, heldBackTold } from './broken-before.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import { areaOfFile } from './change-areas.ts'
 import { doneIn } from './change-does.ts'
@@ -181,6 +183,7 @@ import { createReleaseRoutes } from './release-routes.ts'
 import { createReleases, mayManageReleases, type ReleasesService } from './releases.ts'
 import { restoreRefusal } from './restore-one.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
+import { tellingIn } from './said-beside.ts'
 import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
 import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
@@ -433,11 +436,13 @@ export function createWorkspaceScope(db: Db, options: WorkspaceScopeOptions = {}
         editedWhere(found),
       )
     const workspace = found
+    const notifications: EventMessage[] = []
     return {
+      notifications,
       run: async <T>(fn: () => Promise<T>): Promise<T> => {
         // Story 558: the types it has not changed are read as Main has them now.
         await options.schema?.()?.follow({ id: workspace.id, key: workspace.key })
-        return held.run(workspace, fn)
+        return held.run(workspace, () => tellingIn(notifications, fn))
       },
     }
   }
@@ -867,6 +872,17 @@ export const notEditable = (
         ? `It is ${sentState(workspace)}: withdraw its request first.`
         : undefined
 
+/**
+ * Story 1333: why the conflicts of one that is sent can't be answered, and what to do first where
+ * this person `may` take its time off, or withdraw it. Pure.
+ */
+export const resolvedAfter = (workspace: SentWorkspace, may: boolean): string =>
+  workspace.goLive
+    ? `Scheduled.${may ? ' Unschedule it to resolve this.' : ''}`
+    : workspace.approvedAt || workspace.asks
+      ? sentReadOnly(workspace)
+      : `Waiting for approval.${may ? ' Withdraw it to resolve this.' : ''}`
+
 /** Story 664: what is still done to a workspace waiting for approval: looking, sharing, its request. */
 const OPEN_WHILE_SENT = new Set([
   // Story 793: that its people have seen what goes live with it now.
@@ -919,7 +935,7 @@ export const COVERED = 'A workflow covers this workspace: send it for approval.'
 
 /** Story 457: what a staged workspace offers instead of being settled where it is staged. */
 export const STAGED_WHOLE =
-  'A staged change is applied whole or rejected whole: reject it, send it back to where it was made, or open it to work in to settle it here.'
+  'A staged change is applied whole or rejected whole: reject it, send it back to where it was made, or open it to work in to resolve it here.'
 
 /** Why one that is read only as it was made is not settled a part at a time. Pure. */
 export const takenWhole = (workspace: Pick<Workspace, 'stagedChanges'>): string =>
@@ -2180,6 +2196,10 @@ export function createWorkspacesApi(
   const mayApply = options.mayApplyChanges
   const NOBODY_ASKING: Client = { ipAddress: null, forwardedFor: null, source: 'job' }
 
+  /** Whether this person may take the time off one that has one. */
+  const mayUnschedule = (workspace: Workspace, principal: Principal): boolean =>
+    !workspace.release && (principal.isAdmin || mayMergeOpen(workspace, principal, mayApply))
+
   const audit = (
     by: Principal,
     action: string,
@@ -2778,6 +2798,7 @@ export function createWorkspacesApi(
       return [
         ...(lockedMerge([one]) ? [GO_LIVE_REASONS.locked] : []),
         ...(files?.problems ?? []),
+        ...(files?.heldBack ?? []),
         ...(files?.refusals ?? []),
         ...(files?.inUse ?? []).map((one) => typeKept(one)),
         ...mergeBlockers(await merging.preview(one), accepted),
@@ -3173,8 +3194,7 @@ export function createWorkspacesApi(
                   : 'scheduled',
             reason: reasons.get(w.id) ?? null,
             ...(toSettle.has(w.id) ? { settle: true as const } : {}),
-            mayUnschedule:
-              !w.release && (principal.isAdmin || mayMergeOpen(w, principal, mayApply)),
+            mayUnschedule: mayUnschedule(w, principal),
           },
         ]
       }),
@@ -3641,7 +3661,12 @@ export function createWorkspacesApi(
             w.found.asks !== undefined,
         )
       )
-        return refused(sentReadOnly(w.found), 409)
+        return refused(
+          answersConflict(sub, member)
+            ? await whyNotResolved(w.found, call.principal)
+            : sentReadOnly(w.found),
+          409,
+        )
       const answer = await handle(call, w, sub, member)
       // Published meanwhile, it holds nothing more, and what it lacks is not the reason.
       const refusal = answer && answer.status >= 400 && answer.status < 500
@@ -3653,15 +3678,35 @@ export function createWorkspacesApi(
         : answer
     })
 
+  /** Whether it is a conflict answered, of an item or a file. */
+  const answersConflict = (sub: string | undefined, member: string | undefined) =>
+    (sub === 'conflicts' && !member) || (sub === 'files' && member === 'resolve')
+
+  const whyNotResolved = async (found: Workspace, principal: Principal): Promise<string> =>
+    found.release
+      ? (notEditable(found) as string)
+      : resolvedAfter(
+          found,
+          found.goLive
+            ? mayUnschedule(found, principal)
+            : (await requests.ofWorkspace(principal, found)).request?.can.withdraw === true,
+        )
+
   /**
-   * Story 1149: a change from another site as its conflicts are answered while it is only that,
-   * by whoever may apply it. Anything else read only is refused.
+   * Stories 1149 and 1333: a change with no workspace as its conflicts are answered while it is
+   * only that: one from another site by whoever may apply it, any other by whoever it is for.
+   * Anything else read only is refused.
    */
   const settling = (found: Workspace, principal: Principal, request: Request) => {
     if (!found.stagedReadOnly || request.method !== 'POST') return found
-    if (!found.stagedAsCame || found.sent || found.goLive || found.release)
-      return refused(takenWhole(found), 409)
-    if (!mayApply(principal)) return refused(APPLY_REFUSED, 403)
+    if (!found.stagedAsCame && !found.changeOnly) return refused(takenWhole(found), 409)
+    const busy = notEditable(found)
+    if (busy) return refused(busy, 409)
+    if (found.stagedAsCame ? !mayApply(principal) : !mayUse(found, principal))
+      return refused(
+        found.stagedAsCame ? APPLY_REFUSED : 'Only its members change a workspace.',
+        403,
+      )
     return { ...found, stagedAsCame: false, changeOnly: false }
   }
 
@@ -5615,7 +5660,11 @@ export function createWorkspacesApi(
             ...(behind.has(c.path) ? { changedInMain: true } : {}),
           })),
           conflicts: planned.conflicts.filter((c) => theirs(c.path)),
-          problems: [...planned.problems, ...(await refusalsTold(planned, principal, found.id))],
+          problems: [
+            ...planned.problems,
+            ...heldBackTold(planned.heldBack, fixesCodeIn(principal, found)),
+            ...(await refusalsTold(planned, principal, found.id)),
+          ],
         })
       }),
     ),
@@ -5796,7 +5845,7 @@ export function createWorkspacesApi(
         if (!found.stagedChanges)
           return refused('It holds no staged change: there is nothing to send back.', 409)
         if (!found.stagedReadOnly)
-          return refused('It was opened to work in: its conflicts are settled here.', 409)
+          return refused('It was opened to work in: its conflicts are resolved here.', 409)
         if (!mayApply(principal)) return refused(APPLY_REFUSED, 403)
         if (options.mayPull && !options.mayPull(principal))
           return refused('Sending changes back takes them from this site, which needs Pull.', 403)
@@ -6212,6 +6261,7 @@ export function createWorkspacesApi(
                     : files.conflicts,
                   problems: [
                     ...files.problems,
+                    ...heldBackTold(files.heldBack, fixesCodeIn(principal, found)),
                     ...(await refusalsTold(files, principal, found.id)),
                   ],
                   class: files.change,
@@ -6369,7 +6419,7 @@ export function createWorkspacesApi(
           }
           return (
             notTaken(outcome, 'That page has no conflict to answer.') ??
-            answer(planView(await merging.preview(found, principal, seesAll)))
+            answer(planView(await merging.preview(opened.found, principal, seesAll)))
           )
         }
         const item = UUID.test(page) ? await changedItem(found, principal, { page }) : undefined
@@ -6397,7 +6447,7 @@ export function createWorkspacesApi(
             return refused(error.message, 409)
           throw error
         }
-        const plan = await merging.preview(found, principal, seesAll)
+        const plan = await merging.preview(opened.found, principal, seesAll)
         if (!plan.conflicts.some((c) => sameKey(c.key, page)))
           await workspaces.settled(found.id, { key: page })
         return answer(planView(plan))

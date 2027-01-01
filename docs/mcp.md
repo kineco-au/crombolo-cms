@@ -65,7 +65,7 @@ can do, sign it out and allow it again.
 | Set | Offers |
 |---|---|
 | `read` — **Look only** | every command that changes nothing |
-| `content` — **Pages and media**, the default | those, and what changes pages, media, translation, the inbox, approvals, the recycle bin, the dictionary and SEO, with sending a workspace for approval and withdrawing it (`workspace send`, `workspace withdraw`, story 676), since a page a workflow covers is changed in a workspace |
+| `content` — **Pages and media**, the default | those, and what changes pages, media, translation, the inbox, approvals, the recycle bin, the dictionary and SEO, with sending a workspace for approval and withdrawing it (`workspace send`, `workspace withdraw`, story 676), since a page is changed in a workspace |
 | `all` — **Everything you can do** | every command, types, settings, users and workspaces included |
 
 Commands for the machine the site runs on are in no set: those that declare `access: none`
@@ -76,6 +76,10 @@ what it allows.
 
 Within a set, a tool does no more than its command would for you: your groups, sections and
 language permissions apply, and a command for administrators is refused to anyone else.
+
+Main is read only for an agent as for anyone: a tool that changes what a workspace can hold takes `workspace`, and `new` to make
+it first, and is refused without one ([`workspaces.md`](workspaces.md)). Nothing it does is live until the workspace is published.
+`workspace_publish` and `changes_publish` are in `all` alone: with `content` an agent sends the workspace for approval, or asks for it to be published with `workspace_request`.
 
 ## The tools
 

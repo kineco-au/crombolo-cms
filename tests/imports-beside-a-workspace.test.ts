@@ -1,5 +1,5 @@
 /**
- * Story 1016: a package that waits in a workspace, or in two, is imported straight to Main as
+ * Story 1016: a package that waits in a workspace, or in two, is imported into Main as
  * one Main doesn't have, and the workspace that holds it still publishes.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -70,8 +70,9 @@ describe(`a package that waits in a workspace (story 1016, ${dialectUnderTest})`
       const only = s.brings(kind)[0]?.key as string
       const { answer } = await s.importInto(kind, only)
       expect(answer.status).toBe(409)
-      expect(((await answer.json()) as { message: string }).message).toContain(
-        'What it is imported into isn’t here.',
+      // It goes into a workspace of its own, which doesn't have it either (stories 1052 and 1119).
+      expect(((await answer.json()) as { message: string }).message).toBe(
+        'What it is imported into isn’t here. Choose another place.',
       )
       expect(await inMain()).toEqual([])
     })

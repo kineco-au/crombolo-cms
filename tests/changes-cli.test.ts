@@ -85,7 +85,7 @@ describe('changes <id>', () => {
     expect(some('--skip', '1')).toHaveLength(1)
     expect(ok('changes')).toContain('Autumn  1 page new')
     await undoneByCommand((args) => cliLive(here, [...args], env), change.id, ['page-deleted'])
-    expect(ok('changes', change.id)).toContain('undone')
+    expect(ok('changes', change.id)).toContain('reverted')
     expect(cliLive(here, ['changes', change.id, '--state', 'open'], env).code).not.toBe(0)
   }, 180_000)
 

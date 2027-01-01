@@ -1159,7 +1159,9 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
         const code = ((await bundle.json()) as { code?: unknown }).code
         assert(
           bundle.status === 409
-            ? code === 'bundle-before-files' || code === 'undo-not-finished'
+            ? code === 'bundle-before-files' ||
+                code === 'undo-not-finished' ||
+                code === 'import-not-finished'
             : code === 'change-too-large',
           `a change not given answered ${bundle.status} ${String(code)}`,
         )

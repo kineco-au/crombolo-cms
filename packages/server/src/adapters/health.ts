@@ -48,7 +48,9 @@ import { type EmailPort, emailAvailability } from '../email.ts'
 import type { MediaStore } from '../media-store.ts'
 import { groupNames, missingGroupWords, missingMemberGroups } from '../member-groups-missing.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from '../members-remote.ts'
+import { packagesMissing } from '../packages-wait.ts'
 import { restartPending, restartPendingSays } from '../restart-pending.ts'
+import { type NextStart, nextStart } from '../schema.ts'
 import { unopenedHere, unopenedSays } from '../sealed-here.ts'
 import { usableSecretKey } from '../secrets.ts'
 import { needsRestart } from '../servers-to-restart.ts'
@@ -79,6 +81,7 @@ const CHECKS = {
   memberGroups: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000f', name: 'Member groups' },
   unfinished: { id: '6f1d4a8e-0047-4c1a-9e7d-000000000010', name: 'Work cut short' },
   secrets: { id: '6f1d4a8e-0047-4c1a-9e7d-000000000011', name: 'Keys and secrets' },
+  typeFiles: { id: '6f1d4a8e-0047-4c1a-9e7d-000000000012', name: 'Type files' },
 } as const
 
 /** What is said of a file whose text is lost, by where it was kept (story 924). */
@@ -87,7 +90,7 @@ const lostTextSaid = ({ in: place, name, path }: LostText): string =>
     ? `The text of ${path} in the workspace "${name}" is lost. Save the file there again, or undo its changes to have Main's.`
     : place === 'main'
       ? `The text of ${path} kept for Main is lost. The file itself is used as it is.`
-      : `The text of ${path} kept with the change "${name ?? 'Unnamed'}" is lost, so that change can't be shown, undone or moved.`
+      : `The text of ${path} kept with the change "${name ?? 'Unnamed'}" is lost, so that change can't be shown, reverted or moved.`
 
 /** Waiting longer than this means nothing is sending: no server is running its jobs, or one is stuck. */
 export const BACKLOG_AFTER_MS = 10 * 60_000
@@ -103,7 +106,7 @@ const GROUPS: HealthCheckGroup[] = [
       },
       {
         ...CHECKS.unfinished,
-        description: 'Whether an import, an undo of one or a restore was stopped partway.',
+        description: 'Whether an import, a revert of one or a restore was stopped partway.',
       },
     ],
   },
@@ -189,6 +192,10 @@ const GROUPS: HealthCheckGroup[] = [
       {
         ...CHECKS.secrets,
         description: 'Whether the keys and secrets kept on this site can be opened.',
+      },
+      {
+        ...CHECKS.typeFiles,
+        description: 'Whether the site would start again on the type files it has now.',
       },
     ],
   },
@@ -304,6 +311,28 @@ const result = (
 ): HealthCheckResult => ({ resultType, message })
 
 const failure = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+const sentence = (text: string) => text.trimEnd().replace(/[.!?]?$/, (end) => end || '.')
+
+/** Story 1285: what is said of the files the site would start on; never an error, as it runs. */
+export function nextStartResults({ reads, problems, reason }: NextStart): HealthCheckResult[] {
+  if (!reads) return [result('Info', 'This site doesn’t read type files as it starts.')]
+  if (reason !== undefined)
+    return [
+      result(
+        'Warning',
+        `The site is running, but it wouldn’t start again with its files as they are: ${sentence(reason)}`,
+      ),
+    ]
+  if (problems.length === 0)
+    return [result('Success', 'The site would start again with the type files it has.')]
+  return problems.map(({ file, line, path, message }) =>
+    result(
+      'Warning',
+      `${file}${line ? `, line ${line}` : ''}: ${path ? `${path}: ` : ''}${sentence(message)} The site is running, but it wouldn’t start again with this file as it is. Put the file right before the site is restarted.`,
+    ),
+  )
+}
 
 function ago(then: Date, now: Date): string {
   const seconds = Math.max(0, Math.round((now.getTime() - then.getTime()) / 1000))
@@ -542,6 +571,13 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
         ? [result('Success', 'The keys and secrets kept here can be opened.')]
         : unopened.map((each) => result('Error', unopenedSays(each)))
     },
+    [CHECKS.typeFiles.id]: async () => {
+      try {
+        return nextStartResults(await nextStart(db, config))
+      } catch (error) {
+        return [result('Warning', `The type files could not be checked: ${failure(error)}`)]
+      }
+    },
     [CHECKS.unfinished.id]: async () => {
       const said = await cutShort(db, options.config)
       return said.length === 0
@@ -718,7 +754,9 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
             `The extension ${failed.id} is granted but could not start: ${failed.reason}`,
           ),
         )
-      const pending = restartPending(config.siteDir)
+      const missing = packagesMissing(config.siteDir)
+      const pending = missing ? undefined : restartPending(config.siteDir)
+      if (missing) results.push(result('Warning', missing))
       if (pending) results.push(result('Warning', restartPendingSays(pending)))
       return results
     },

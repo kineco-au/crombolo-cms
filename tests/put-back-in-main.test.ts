@@ -370,7 +370,7 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
         const notes = (await there.apply(await here.take(change.id))).map(({ says }) => says)
         for (const name of ['Below', 'Deep'])
           expect(notes).toContain(
-            `"Restore Item": "${name}" couldn’t be read where this change was made, and is not part of it.`,
+            `"${name}" isn’t in "Restore Item": it couldn’t be read on the site the change came from.`,
           )
       }))
 

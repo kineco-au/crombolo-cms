@@ -229,7 +229,7 @@ export interface ChangeItemInput {
 const lostIn = (path: string) =>
   new LostTextError(
     path,
-    `The text of ${path} kept with this change is lost, so the change can't be shown, undone or moved.`,
+    `The text of ${path} kept with this change is lost, so the change can't be shown, reverted or moved.`,
   )
 
 export class ChangeRepository {
@@ -694,14 +694,20 @@ export class ChangeRepository {
   }
 
   /** Story 690: the run expected for a bundle not yet imported, if one is. */
-  async expected(): Promise<{ id: string; bundleId: string } | undefined> {
+  async expected(): Promise<{ id: string; bundleId: string; since: Date } | undefined> {
     const row = await this.#db.q
       .selectFrom('content_transfer_run')
-      .select(['id', 'bundle_id'])
+      .select(['id', 'bundle_id', 'started_at'])
       .where('status', '=', EXPECTED)
       .orderBy('started_at', 'desc')
       .executeTakeFirst()
-    return row ? { id: String(row.id), bundleId: String(row.bundle_id) } : undefined
+    return row
+      ? {
+          id: String(row.id),
+          bundleId: String(row.bundle_id),
+          since: DbDate.fromDb(row.started_at) ?? new Date(0),
+        }
+      : undefined
   }
 
   /**
@@ -979,6 +985,16 @@ export class ChangeRepository {
           for (const input of some) await this.#listed(tx, changeId, input)
         },
       )
+  }
+
+  /** Takes back what a change says of these, which it turned out not to hold (story 1322). */
+  async withoutItems(changeId: string, paths: readonly string[]): Promise<void> {
+    for (const some of inChunks(paths))
+      await this.#db.q
+        .deleteFrom('change_item')
+        .where('run_id', '=', changeId)
+        .where('path', 'in', some)
+        .execute()
   }
 
   /** Story 493: a file a change wrote is what the site's list holds, and the change names that list. */

@@ -5,7 +5,7 @@
 import { WorkspaceRepository } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import type { Harness } from './harness.ts'
-import { kindOf, plain, publish, type Run, step } from './operation-pairs.ts'
+import { goLive, kindOf, plain, publish, type Run, step } from './operation-pairs.ts'
 import {
   breaks,
   closedText,
@@ -32,7 +32,9 @@ export async function editedInWorkspace(h: Harness, key: string): Promise<Respon
   return h.post(`${WORKSPACES}/${key}/editable`, {})
 }
 
-export const THEN = ['published', 'made a workspace, changed and published'] as const
+const MET = 'changed by Main too, settled on it and published'
+const BINS = new Set(['bin', 'delete'])
+export const THEN = ['published', 'made a workspace, changed and published', MET] as const
 
 /** Why an operation isn't done in one step here. */
 export function whyNotOnce(tree: Tree, operation: string): string | undefined {
@@ -75,14 +77,25 @@ export async function triedOnce(tree: Tree, operation: string, then: (typeof THE
       if ((await seen()) !== true) fault('it is not marked as only a change')
       const [on, its] =
         tree === 'library' ? [s.keys.deep, 'element' as const] : [s.keys.spare, kind]
-      if (then !== 'published') {
+      // Story 1333: what both changed is answered while it is only a change.
+      if (then === MET) {
+        await step(run, { operation: 'change', key, kind, inWorkspace: false })
+        if (PUBLISHED.has(kind) && operation !== 'publish') {
+          await s.ok('PUT', `/${kind}/${key}/publish`, { publishSchedules: [{ culture: null }] })
+          await closeChanges(s)
+        }
+      } else if (then !== 'published') {
         const opened = await editedInWorkspace(s.h, change.key)
         if (!opened.ok) fault(`it was not made a workspace: ${await opened.text()}`)
         if ((await seen()) !== false) fault('it is only a change still')
         await step(run, { operation: 'change', key: on, kind: its, inWorkspace: true })
       }
-      await publish(run, true, other)
-      if ((await seen()) !== undefined) fault('it is open still')
+      // What Main changed since isn't binned over, from a change or a workspace.
+      const held = then === MET && kind !== 'folder' && BINS.has(operation)
+      if (held) {
+        if (await goLive(run, false)) fault('it was binned, though Main changed it since')
+      } else await publish(run, true, then === MET ? undefined : other)
+      if (((await seen()) !== undefined) !== held) fault(held ? 'it is gone' : 'it is open still')
     }
   } finally {
     for (const each of [s, other])

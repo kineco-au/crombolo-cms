@@ -9,7 +9,7 @@ import { onSite, siteFlags, whereField, workspaceArg } from '../../../support/wo
 export default class WorkspaceCodeSet extends BaseCommand {
   static override summary = 'add a file of the site’s own code to a workspace, or replace one'
   static override description =
-    'Its package.json and lockfile, a package in bundles/, its config, routes and jobs, and what its package.json names as its code, text or not. It is put in place when the workspace is published, packages are installed then, and it takes effect once the site restarts. The undo puts back what was there. Without --as, it keeps its path from this folder.'
+    'Its package.json and lockfile, a package in bundles/, its config, routes and jobs, and what its package.json names as its code, text or not. It is put in place when the workspace is published, packages are installed then, and it takes effect once the site restarts. Reverting it puts back what was there. Without --as, it keeps its path from this folder.'
   static override examples = [
     '<%= config.bin %> workspace public set "Spring sale" ../crm-1.2.0.tgz --as bundles/crm-1.2.0.tgz',
     '<%= config.bin %> workspace public set "Spring sale" package.json --profile riverside --env production',

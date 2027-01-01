@@ -150,8 +150,8 @@ test('a workspace scheduled after another settles what both change', async ({
   await page.reload()
   await settle(page)
   await expect(place).toContainText('Can’t be published', { timeout: 60_000 })
-  await section.getByRole('button', { name: 'Settle', exact: true }).click()
-  await expect(section.getByRole('button', { name: 'Settle', exact: true })).toHaveCount(0, {
+  await section.getByRole('button', { name: 'Resolve', exact: true }).click()
+  await expect(section.getByRole('button', { name: 'Resolve', exact: true })).toHaveCount(0, {
     timeout: 30_000,
   })
 })

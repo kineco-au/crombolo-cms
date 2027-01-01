@@ -2,8 +2,8 @@
 
 /** What is done to an item’s place that is no operation of `operations.ts`. */
 export const OTHER_STEPS = [
-  'an undo asked for, then published',
-  'an undo done at once',
+  'a revert asked for, then published',
+  'a revert done at once',
   'the recycle bin clearing itself',
   'a workspace published until a time',
   'a Library folder deleted with what is in it',

@@ -204,7 +204,7 @@ export class ChangeSourceRepository {
 
   /**
    * Story 1119: the change each undoes, published or not, and the published change that undid it,
-   * for as long as that one stands. docs/changes.md, "An undo is a change to publish".
+   * for as long as that one stands. docs/changes.md, "A revert is a change to publish".
    */
   async undos(
     list: ReadonlyArray<{ id: string; workspaceKey?: string | null }>,

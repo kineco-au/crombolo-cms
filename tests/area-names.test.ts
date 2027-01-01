@@ -669,7 +669,7 @@ describe('a production site the release before left, its group file as it was', 
 
     const check = cli(local, ['upgrade', 'check'], PRODUCTION)
     expect(check.code, check.out + check.err).toBe(0)
-    expect(check.out + check.err).not.toContain('without a new version')
+    expect(check.out + check.err).not.toContain('but their version is still')
     expect(check.out).toContain('names    schema/user-groups/modellers.ts')
 
     const fixed = cli(local, ['upgrade', 'check', '--fix', '--backup-taken'], PRODUCTION)
@@ -678,7 +678,7 @@ describe('a production site the release before left, its group file as it was', 
 
     const run = cli(local, ['upgrade', '--backup-taken'], PRODUCTION)
     expect(run.code, run.out + run.err).toBe(0)
-    expect(run.out + run.err).not.toContain('without a new version')
+    expect(run.out + run.err).not.toContain('but their version is still')
     const now = loadSchemaDirectory(join(local.dir, 'schema'))
     expect(now.set.userGroups?.[0]?.sections).toEqual(NOW_SECTIONS)
     expect(await storedHash(local)).toBe(hashSchemaSet(now.set))

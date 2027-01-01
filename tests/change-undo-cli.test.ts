@@ -256,6 +256,48 @@ describe('crombolo revert in a site folder', () => {
     expect(await served((h) => titleOf(h, home))).toBe('Longer')
   }, 120_000)
 
+  test('a change is named by its name too, and one that is not there is refused (story 1343)', async () => {
+    const twice: string[] = []
+    const mine = await served(async (h) => {
+      const one = await published(h, home, 'Autumn hours', 'Autumn')
+      for (const title of ['First', 'Second']) twice.push(await published(h, home, 'Twice', title))
+      return one
+    })
+    const last = twice[1] as string
+    await keepSignIn(here, await sessionFor(here, EDITOR))
+    for (const how of [[], ['--yes']])
+      expect(run('revert', crypto.randomUUID(), ...how).code).toBe(ERROR_KINDS.not_found.exitCode)
+    // Who may not list the changes is told to give the id, which is enough.
+    const unlisted = run('revert', 'Autumn hours')
+    expect(unlisted.code, unlisted.out).toBe(ERROR_KINDS.auth.exitCode)
+    expect(unlisted.err).toContain('give its id')
+    expect(run('revert', mine).code).toBe(0)
+
+    await keepSignIn(here, await sessionFor(here, 'admin@crombolo.local'))
+    for (const how of [[], ['--yes']]) {
+      for (const none of [crypto.randomUUID(), 'No such hours']) {
+        const refused = run('revert', none, ...how)
+        expect(refused.code, `${none} ${how}\n${refused.out}${refused.err}`).toBe(
+          ERROR_KINDS.not_found.exitCode,
+        )
+        expect(refused.out).not.toContain('--yes reverts it')
+      }
+      const both = run('revert', 'Twice', ...how)
+      expect(both.code, both.out).toBe(ERROR_KINDS.usage.exitCode)
+      for (const id of twice) expect(both.err).toContain(id)
+    }
+    const undone = json<Reverted>(run('revert', last, '--yes', '-o', 'json'))
+    const waiting = run('revert', 'Revert of Twice')
+    expect(waiting.err).toContain('This is not published')
+    expect(waiting.code).toBe(ERROR_KINDS.conflict.exitCode)
+    expect(run('changes', 'publish', undone.undoWorkspace as string, '--yes').code).toBe(0)
+    expect(await served((h) => titleOf(h, home))).toBe('First')
+    const named = json<Reverted>(run('revert', 'revert of twice', '-o', 'json'))
+    expect(named.items).toMatchObject([{ name: 'Home', becomes: 'back' }])
+    const byName = json<Reverted>(run('revert', 'revert of twice', '--yes', '-o', 'json'))
+    expect(byName.undoWorkspace).toMatch(/^[0-9a-f-]{36}$/)
+  }, 120_000)
+
   test('a page it made stays as a draft for someone who may not delete, and what is lost is named', async () => {
     aboutMain('1123')
     const offers = await served(async (h) => {
@@ -341,6 +383,15 @@ describe('crombolo revert with --profile', () => {
     const writer = await as(await signInAsGroup(site.h, 'writer', WRITER))
     const editor = await as(await signInAsGroup(site.h, 'editor', EDITOR))
 
+    // By its name, and one that is not there, there too (story 1343).
+    const admin = await as(site.h)
+    const named = json<Reverted>(await admin('revert', 'Spring sale', '-o', 'json'))
+    expect(named.items).toMatchObject([{ name: 'Home', becomes: 'back' }])
+    for (const how of [[], ['--yes']])
+      expect((await editor('revert', crypto.randomUUID(), ...how)).code, String(how)).toBe(
+        ERROR_KINDS.not_found.exitCode,
+      )
+
     const refused = await writer('revert', change, '--yes')
     expect(refused.code, refused.out).toBe(ERROR_KINDS.auth.exitCode)
     expect(refused.err).toContain('You may not make every change it holds')
@@ -355,7 +406,6 @@ describe('crombolo revert with --profile', () => {
     expect(goes.code, goes.err).toBe(0)
     expect(await titleOf(site.h, home)).toBe(was)
 
-    const admin = await as(site.h)
     await dutchUndone(admin, await addsDutch(site.h))
     expect(await isoCodes(site.h)).not.toContain('nl-NL')
 

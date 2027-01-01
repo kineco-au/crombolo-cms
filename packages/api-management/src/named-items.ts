@@ -6,8 +6,8 @@ import { hasPathAccess } from '@crombolo/core'
 import { type ChangeKind, startOf } from './authorization.ts'
 import type { RequestContext } from './router.ts'
 
-export const HIDDEN_PAGE = 'A page you may not open'
-export const HIDDEN_ITEM = 'An item you may not open'
+export const HIDDEN_PAGE = 'A page you can’t open'
+export const HIDDEN_ITEM = 'An item you can’t open'
 
 export type PickedKind = Exclude<ChangeKind, 'blueprint'>
 

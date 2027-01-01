@@ -26,6 +26,8 @@ export type StopPoint =
   | 'redirects:to-record'
   /** An upload is copied to where it is served from, and nothing saved names it yet. */
   | 'media:placed'
+  /** The same, of a File's upload. */
+  | 'media:file-placed'
   /** An import has its files staged and its media placed, and its content isn't in. */
   | 'import:staged'
   /** An import's content has committed, and none of its files are in place. */
@@ -36,6 +38,10 @@ export type StopPoint =
   | 'backup:written'
   /** A restore has noted that it begins, or has put back the database, the files or the media. */
   | 'restore:step'
+  /** Who a workspace sent for approval asks is worked out, and nothing of it is written. */
+  | 'send:worked-out'
+  /** What waits on workflows being turned off is decided, and they are still on. */
+  | 'workflows:decided'
   /** A change to pages is written, and hasn't committed. */
   | 'content:written'
   /** A definition saved, moved or deleted in Main, or a language or address setting, is written and noted, and hasn't committed. */
@@ -43,6 +49,13 @@ export type StopPoint =
   /** Then has, with none of its files in place; then one of them is. */
   | 'definitions:committed'
   | 'definitions:file'
+  /** A server that starts has finished what others left, and hasn't read the definitions. */
+  | 'start:work-finished'
+  /** A sync of the site's files holds its lock, and hasn't read them; then has, and hasn't begun to write. */
+  | 'sync:to-read'
+  | 'sync:read'
+  /** A save of a definition has copied the site's files, and hasn't begun to write. */
+  | 'definitions:copied'
   /** A step of an upgrade has run, and hasn't committed; then has, with others to come. */
   | 'upgrade:in-step'
   | 'upgrade:step'

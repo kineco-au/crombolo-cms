@@ -18,6 +18,7 @@ import {
   seedIdentity,
 } from '@crombolo/data'
 import {
+  emptySyncReport,
   exportSchemaSet,
   generateTypes,
   hashSchemaSet,
@@ -32,7 +33,7 @@ import {
   typeKeyFor,
   writeKeysBack,
 } from '@crombolo/schema'
-import { describeSync } from '../packages/cli/src/support/describe.ts'
+import { describeSync, notApplied } from '../packages/cli/src/support/describe.ts'
 import { canConnect, dialectUnderTest, migratedDb } from './support/db.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 
@@ -228,7 +229,7 @@ export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
       schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) }),
     )
     expect(older.action).toBe('skipped-older')
-    expect(older.reason).toContain('compatibility mode')
+    expect(older.reason).toContain('are older than the site')
     // Nothing from the older files landed
     const type = await new ContentTypeRepository(db).byAlias('article')
     expect(type?.properties.map((p) => p.alias)).toEqual(['title'])
@@ -276,7 +277,7 @@ export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
 
     const refused = await sync(db, changed, NODE, prod)
     expect(refused.action).toBe('refused')
-    expect(refused.reason).toContain('without a new version')
+    expect(refused.reason).toContain('but their version is still')
 
     const applied = await sync(db, changed, NODE, dev)
     expect(applied.action).toBe('applied')
@@ -685,6 +686,16 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
       ['title', KEYS.title],
       ['intro', KEYS.summary],
     ])
+  })
+
+  test('a refusal is said once, with one full stop (story 1097)', () => {
+    const says = (reason: string) => notApplied(emptySyncReport('refused', { reason }))
+    expect(says('the files were being changed')).toBe(
+      "The schema wasn't applied: the files were being changed.",
+    )
+    expect(says('it isn’t in the files yet. Try again in a minute.')).toBe(
+      "The schema wasn't applied: it isn’t in the files yet. Try again in a minute.",
+    )
   })
 
   test('a renamed field and a new one with its old alias are one of each (story 977)', async () => {

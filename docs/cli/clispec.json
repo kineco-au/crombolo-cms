@@ -3092,7 +3092,7 @@
         {
           "name": "items",
           "type": "array",
-          "description": "each change: `state` is open, scheduled, not-published, published or undone; `does`, what it does in a few words; `workspace`, its key and name, where it is one you may open; `goLive.at` when it has a time",
+          "description": "each change: `state` is open, scheduled, not-published, published, or undone for one that was reverted; `does`, what it does in a few words; `workspace`, its key and name, where it is one you may open; `goLive.at` when it has a time",
           "items": {
             "type": "object"
           }
@@ -8968,7 +8968,7 @@
     },
     {
       "name": "content history compare",
-      "description": "two of a page's versions compared, property by property, or one with the draft",
+      "description": "two of a page's versions compared, property by property, or one with the current one",
       "effects": "read_only",
       "cardinality": "single",
       "output_fields": [
@@ -8983,7 +8983,7 @@
         {
           "name": "to",
           "type": "string",
-          "description": "the later version, or `draft`"
+          "description": "the later version, or `draft` for the current one"
         },
         {
           "name": "rows",
@@ -9047,7 +9047,7 @@
         {
           "name": "to",
           "type": "string",
-          "description": "the later version; the draft when left out"
+          "description": "the later version; the current one when left out"
         },
         {
           "name": "--culture",
@@ -9160,7 +9160,7 @@
     },
     {
       "name": "content history show",
-      "description": "one of a page's versions: its values and blocks, or with --diff what differs from the draft",
+      "description": "one of a page's versions: its values and blocks, or with --diff what differs from the current one",
       "effects": "read_only",
       "cardinality": "single",
       "stdout_schema": {},
@@ -9180,7 +9180,7 @@
         {
           "name": "--diff",
           "type": "boolean",
-          "description": "only what differs from the current draft"
+          "description": "only what differs from the current version"
         },
         {
           "name": "--workspace",
@@ -11476,7 +11476,7 @@
           "name": "change",
           "type": "string",
           "nullable": true,
-          "description": "the change it is in, which `revert` undoes; null where nothing changed"
+          "description": "the change it is in, which `revert` takes back; null where nothing changed"
         }
       ],
       "args": [
@@ -11596,7 +11596,7 @@
           "name": "change",
           "type": "string",
           "nullable": true,
-          "description": "the change it is in, which `revert` undoes; null where nothing changed"
+          "description": "the change it is in, which `revert` takes back; null where nothing changed"
         }
       ],
       "args": [
@@ -11669,7 +11669,7 @@
           "name": "change",
           "type": "string",
           "nullable": true,
-          "description": "the change it is in, which `revert` undoes; null where nothing changed"
+          "description": "the change it is in, which `revert` takes back; null where nothing changed"
         }
       ],
       "args": [
@@ -11738,7 +11738,7 @@
           "name": "change",
           "type": "string",
           "nullable": true,
-          "description": "the change it is in, which `revert` undoes; null where nothing changed"
+          "description": "the change it is in, which `revert` takes back; null where nothing changed"
         }
       ],
       "args": [
@@ -11808,7 +11808,7 @@
           "name": "change",
           "type": "string",
           "nullable": true,
-          "description": "the change it is in, which `revert` undoes; null where nothing changed"
+          "description": "the change it is in, which `revert` takes back; null where nothing changed"
         }
       ],
       "args": [
@@ -14823,7 +14823,7 @@
                 "name": "change",
                 "type": "string",
                 "nullable": true,
-                "description": "of a change published or undone on a hosted site, that change's id"
+                "description": "of a change published or reverted on a hosted site, that change's id"
               },
               {
                 "name": "workspace",
@@ -14997,7 +14997,7 @@
           "name": "change",
           "type": "string",
           "nullable": true,
-          "description": "of a change published or undone on a hosted site, that change's id"
+          "description": "of a change published or reverted on a hosted site, that change's id"
         },
         {
           "name": "workspace",
@@ -15119,7 +15119,7 @@
           "name": "change",
           "type": "string",
           "nullable": true,
-          "description": "of a change published or undone on a hosted site, that change's id"
+          "description": "of a change published or reverted on a hosted site, that change's id"
         },
         {
           "name": "workspace",
@@ -21732,7 +21732,7 @@
     },
     {
       "name": "revert",
-      "description": "undo a change with a change of its own, which is published as any other",
+      "description": "revert a change with a change of its own, which is published as any other",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -21749,7 +21749,7 @@
           "name": "undoWorkspace",
           "type": "string",
           "nullable": true,
-          "description": "the change the undo is, by its key: `crombolo changes publish` takes it"
+          "description": "the change the revert is, by its key: `crombolo changes publish` takes it"
         },
         {
           "name": "items",
@@ -21789,7 +21789,7 @@
           "name": "change",
           "type": "string",
           "required": true,
-          "description": "the change, by its id"
+          "description": "one change, by its id, or by its name where only one has it"
         },
         {
           "name": "--accept",
@@ -21820,7 +21820,7 @@
         {
           "name": "--yes",
           "type": "boolean",
-          "description": "make the undo, rather than only saying what would change"
+          "description": "make the revert, rather than only saying what would change"
         }
       ],
       "errors": [
@@ -32093,6 +32093,28 @@
           }
         },
         {
+          "name": "typesWithNoFile",
+          "type": "array",
+          "description": "each type with no file, which stays as it is, and the file --fix writes where nothing else in the files has changed (story 1285)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "alias",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "file",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
           "name": "unstatedSkip",
           "type": "array",
           "description": "each workflow whose file does not say publishersMaySkip, now off (story 671)",
@@ -37357,7 +37379,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
+          "description": "the workspace, or the change with no workspace, by its name, key or id, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -39128,7 +39150,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, or the change with no workspace, by its name, key or id, or main for what the site holds"
         },
         {
           "name": "item",
@@ -39154,7 +39176,7 @@
         {
           "name": "--mine",
           "type": "boolean",
-          "description": "keep the workspace’s"
+          "description": "keep the workspace’s, or the change’s"
         },
         {
           "name": "--theirs",
@@ -39630,7 +39652,7 @@
           "name": "change",
           "type": "object",
           "nullable": true,
-          "description": "its change: `id`, as `changes <id>` takes it, `key`, and `state`: open, scheduled, not-published, published or undone"
+          "description": "its change: `id`, as `changes <id>` takes it, `key`, and `state`: open, scheduled, not-published, published, or undone for one that was reverted"
         },
         {
           "name": "goLive",

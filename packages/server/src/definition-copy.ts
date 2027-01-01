@@ -27,6 +27,8 @@ export interface DefinitionCopy {
   dirs: { schemaDir: string; componentsDir: string }
   /** What was changed in the copy since it was made. */
   changed(): FilesChanged
+  /** Whether the site's own files are no longer what was copied. */
+  overtaken(): boolean
   close(): void
 }
 
@@ -94,6 +96,7 @@ export function copyDefinitions(given: FilesDirs): DefinitionCopy {
           gone: [...before.folders].filter((key) => !after.folders.has(key)),
         }
       },
+      overtaken: () => !Bun.deepEquals(found(site), before),
       close,
     }
   } catch (error) {

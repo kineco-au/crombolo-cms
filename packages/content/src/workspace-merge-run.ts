@@ -206,6 +206,8 @@ export interface WorkspaceMergeOptions {
   mayOpenPage?(tx: Db): (key: string) => Promise<boolean>
   /** Story 787: asked on the merge's transaction: why it may not go ahead, or undefined. */
   still?(tx: Db): Promise<string | undefined>
+  /** Story 1314: run with the merge's locks held, before its transaction opens. */
+  ahead?(): Promise<void>
   /** Story 788: the last thing on the merge's transaction, once the change it made is known. */
   closing?(tx: Db, change: { id: string; key: string; pages: WorkspacePagesDone }): Promise<void>
   /** Story 1119: what the publish's event says of its change besides its name, once it is written. */
@@ -988,7 +990,7 @@ function itsOwnDoing(
 }
 
 const madeUnderBinned = (name: string, parent: string) =>
-  `"${name}" is made under ${parent}, which was moved to the recycle bin in Main: move it somewhere else in the workspace first.`
+  `"${name}" is under ${parent} now in the recycle bin. Move "${name}" somewhere else in this workspace, then publish.`
 
 /**
  * What Main changed under a workspace's pages since: a parent it sent to the recycle
@@ -1017,8 +1019,8 @@ async function sharedNoLongerFits(
           key: page.key,
           name,
           blocking: true,
-          says: madeUnderBinned(name, `"${parent.text ?? page.parentKey}"`),
-          tells: { keys: [parent.key], untold: madeUnderBinned(name, 'a page you may not open') },
+          says: madeUnderBinned(name, `"${parent.text ?? page.parentKey}", which is`),
+          tells: { keys: [parent.key], untold: madeUnderBinned(name, 'a page that is') },
         })
     }
     const asked = new Set<string>()
@@ -1117,7 +1119,7 @@ function betweenThem(
         if (both !== undefined) taken.set(id, { workspace: workspace.name, value: both })
         else
           out.push(
-            `"${page.name}": ${fieldWords(field.field)} is changed differently in "${before.workspace}" and "${workspace.name}"; settle it in one of them.`,
+            `"${page.name}": ${fieldWords(field.field)} is changed differently in "${before.workspace}" and "${workspace.name}"; resolve it in one of them.`,
           )
       }
   return out
@@ -1225,8 +1227,9 @@ export async function runWorkspaceMerge(
     return files ? options.db.locks.withLock(Locks.Schema, whole) : whole()
   }
   try {
-    await locked(() =>
-      documents.atomically(async (shared, tx) => {
+    await locked(async () => {
+      await options.ahead?.()
+      await documents.atomically(async (shared, tx) => {
         const workspaces = new WorkspaceRepository(tx)
         const brought: BroughtItems = {}
         const first: Array<{ workspace: Workspace; plan: MergePlan }> = []
@@ -1652,8 +1655,8 @@ export async function runWorkspaceMerge(
           await lookAtCheckpoint()
           throw new Rehearsed()
         }
-      }),
-    )
+      })
+    })
   } catch (error) {
     if (!committed) {
       undo.undo()

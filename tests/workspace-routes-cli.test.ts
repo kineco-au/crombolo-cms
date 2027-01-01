@@ -4,7 +4,7 @@
  * away stops the merge, naming the files that may call it, until it is accepted.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { command } from './support/command.ts'
@@ -39,21 +39,29 @@ const OLD = `import { ok, route } from '@crombolo/crombolo/routes'
 
 export const old = route('/api/old/:id', { GET: () => ok('old') })
 `
+const ACTION = `import { ok } from '@crombolo/crombolo/server'
+
+export const hello = async () => ok('hello')
+`
 const NEW = OLD.replace('/api/old/:id', '/api/new').replace(
   "GET: () => ok('old') }",
   "POST: () => ok('new') }, { csrf: false }",
 )
 
-/** The workspace's `old.ts`, changed as the back office saves it. */
-async function changed() {
+/** A route of the workspace's, `old.ts` unless named, changed as the back office saves it. */
+async function changed(name = 'Spring', file = 'old.ts', text = NEW) {
   const db = await connect({ dialect: 'sqlite', file: join(site(), 'site.sqlite') })
   try {
     const listed = JSON.parse(ok('workspace', 'list', '-o', 'json')) as {
       items: Array<{ key: string; name: string }>
     }
-    const key = listed.items.find((one) => one.name === 'Spring')?.key as string
+    const key = listed.items.find((one) => one.name === name)?.key as string
     const open = await new WorkspaceRepository(db).byKey(key)
-    await new WorkspaceFileRepository(db).write(open?.id as number, 'components/routes/old.ts', NEW)
+    await new WorkspaceFileRepository(db).write(
+      open?.id as number,
+      `components/routes/${file}`,
+      text,
+    )
   } finally {
     await db.close()
   }
@@ -108,5 +116,55 @@ describe('a workspace’s routes from the command line (story 769)', () => {
     ok('workspace', 'publish', 'Spring', '--yes', '--accept-lossy', 'route-removed')
     expect(readFileSync(join(site(), 'components/routes/old.ts'), 'utf8')).toBe(NEW)
     expect(existsSync(join(site(), 'components/routes/gift.ts'))).toBe(true)
+  }, 240_000)
+
+  test('beside a route broken in Main a type is published, and code only once that is mended (story 1283)', async () => {
+    const broken = join(site(), 'components/routes/helpers.ts')
+    writeFileSync(broken, 'export const format = String\n')
+    const named = 'components/routes/helpers.ts was broken before this was published'
+    const refused = 'components/routes/helpers.ts is broken'
+    try {
+      ok('types', 'new', 'content-type', 'leaflet', '--no-view', '--workspace', 'Winter', '--new')
+      expect(ok('workspace', 'publish', 'Winter', '--dry-run')).toContain(named)
+      const done = JSON.parse(ok('workspace', 'publish', 'Winter', '--yes', '-o', 'json')) as {
+        published: boolean
+        warnings: string[]
+      }
+      expect(done.published).toBe(true)
+      expect(done.warnings.join(' ')).toContain(named)
+
+      ok('components', 'new', 'routes/autumn', '--workspace', 'Autumn', '--new')
+      for (const how of ['--dry-run', '--yes']) {
+        const stopped = run('workspace', 'publish', 'Autumn', how)
+        expect(stopped.code).toBe(22)
+        expect(stopped.out).toContain(refused)
+        expect(stopped.out).toContain('Fix it in this workspace, then publish.')
+      }
+      expect(existsSync(join(site(), 'components/routes/autumn.ts'))).toBe(false)
+      // What runs the site's code stops at the file, as the site's own start does.
+      writeFiles(site(), { 'components/actions/greet.ts': ACTION })
+      for (const args of [
+        ['start'],
+        ['components', 'intercept', 'greet.hello'],
+        ['workspace', 'render', 'Autumn', '/'],
+      ]) {
+        const stopped = command(args, {
+          cwd: site(),
+          env: { ...env(), PORT: '0', CROMBOLO_BOOT_ATTEMPTS: '1' },
+        })
+        expect(stopped.code, args.join(' ')).not.toBe(0)
+        expect(stopped.out + stopped.err, args.join(' ')).toContain('These views cannot serve')
+      }
+      rmSync(join(site(), 'components/actions'), { recursive: true })
+      await changed('Autumn', 'helpers.ts', OLD.replace('/api/old/:id', '/api/mended'))
+      const rehearsed = ok('workspace', 'publish', 'Autumn', '--dry-run')
+      expect(rehearsed).toContain('/api/mended')
+      expect(rehearsed).not.toContain('helpers.ts is broken')
+      ok('workspace', 'publish', 'Autumn', '--yes')
+      expect(readFileSync(broken, 'utf8')).toContain('/api/mended')
+      expect(existsSync(join(site(), 'components/routes/autumn.ts'))).toBe(true)
+    } finally {
+      rmSync(broken, { force: true })
+    }
   }, 240_000)
 })

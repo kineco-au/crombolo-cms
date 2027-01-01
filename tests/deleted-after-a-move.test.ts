@@ -16,7 +16,7 @@ import { type OperationsSite, operationsSite, WORKSPACES } from './support/works
 setDefaultTimeout(60_000)
 
 const BINS = [-20, -21, -22]
-const NO = 'To keep it there, undo its deletion in the workspace.'
+const NO = 'To keep it, undo its deletion in the workspace.'
 
 describe('what was moved since it was deleted elsewhere', () => {
   const row = (kind: 'trash' | 'delete' | 'move', baseParentId: number | null, folder = false) => ({
@@ -132,16 +132,16 @@ describe(`deleted in one workspace, and moved by another since (${dialectUnderTe
       const above = node.parentId > 0 ? await nodes.byId(node.parentId) : undefined
       return `${node.trashed ? 'bin' : 'site'}: ${above?.text ?? 'the top'}`
     }
-    const begun = async (by?: Harness) => {
+    const begun = async (by?: Harness, forGood = false) => {
       const offers = await s.make(kind, 'Offers', home)
       const here = by
         ? ((await (await by.post(WORKSPACES, { name: 'Theirs' })).json()) as { key: string }).key
         : await s.opened()
       const call = by ?? s.h
-      const binned = await call.call(`${V1}/${kind}/${offers}/move-to-recycle-bin`, {
-        method: 'PUT',
-        headers: { 'crombolo-workspace': here },
-      })
+      const binned = await call.call(
+        `${V1}/${kind}/${offers}${forGood ? '' : '/move-to-recycle-bin'}`,
+        { method: forGood ? 'DELETE' : 'PUT', headers: { 'crombolo-workspace': here } },
+      )
       expect(binned.status, await binned.clone().text()).toBe(200)
       return { offers, here }
     }
@@ -168,23 +168,41 @@ describe(`deleted in one workspace, and moved by another since (${dialectUnderTe
         { title: 'Offers was moved to Shop. Delete it anyway?', loses: NO },
       ])
       expect(findings[0]?.says).toBe(
-        `"Offers" was moved to "Shop" in Main since. Delete it anyway? It goes to the recycle bin from there. ${NO} Accept "page-deleted" to go ahead.`,
+        `"Offers" was moved to "Shop" in Main. Delete it anyway? It will go to the recycle bin. ${NO} Accept "page-deleted" to go ahead.`,
       )
       // What was accepted before it moved is no answer to this.
       const early = await publish(here, [before?.accept as string])
       expect(early.status).toBe(409)
-      expect(await early.text()).toContain('was moved to \\"Shop\\" in Main since')
+      expect(await early.text()).toContain('was moved to \\"Shop\\" in Main.')
       // Nor is one for a place it has left again.
       const late = await place('Later')
       await move(offers, late)
       const moved = await publish(here, [toAccept[0]?.accept as string])
       expect(moved.status).toBe(409)
-      expect(await moved.text()).toContain('was moved to \\"Later\\" in Main since')
+      expect(await moved.text()).toContain('was moved to \\"Later\\" in Main.')
       expect(await where(offers)).toBe('site: Later')
       const [now] = (await planOf(here)).toAccept
       const done = await publish(here, [now?.accept as string])
       expect(done.status, await done.clone().text()).toBe(200)
       expect((await where(offers)).split(':')[0]).toBe('bin')
+    })
+
+    test(`${kind}: one deleted for good is asked about the same, and yes deletes it from there`, async () => {
+      await ready()
+      const { offers, here } = await begun(undefined, true)
+      await move(offers, shop)
+      const { toAccept, findings } = await planOf(here)
+      expect(toAccept).toMatchObject([
+        { title: 'Offers was moved to Shop. Delete it anyway?', loses: NO },
+      ])
+      expect(findings[0]?.says).toContain('Delete it anyway? It will be deleted permanently.')
+      const refused = await publish(here, [])
+      expect(refused.status).toBe(409)
+      expect(await refused.text()).toContain('was moved to \\"Shop\\" in Main.')
+      expect(await where(offers)).toBe('site: Shop')
+      const done = await publish(here, [toAccept[0]?.accept as string])
+      expect(done.status, await done.clone().text()).toBe(200)
+      expect(await where(offers)).toBe('gone')
     })
 
     test(`${kind}: no leaves it where it was moved to, as the deletion is undone there`, async () => {

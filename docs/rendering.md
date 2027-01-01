@@ -1997,7 +1997,7 @@ drawn, slowest first, with the lookups it made and the render's total.
 workspace's. Whoever works on pages has *Edit*, *Data* and *Head*, on any site. Whoever may ask for the report above has the
 other tools too, and *Data* and *Head* as a developer reads them.
 
-- **Edit** is the page's own editor, with its fields, blocks, *Save* and *Save and publish*. With *Pick from page* on, as it is
+- **Edit** is the page's own editor, with its fields, blocks and, in a workspace, *Save*. Main's preview shows it read only. With *Pick from page* on, as it is
   at first, a click on a part of the page opens the field it came from ("How a click finds its field"), and the page's own
   links and buttons do nothing. *Tab* goes from part to part, *Enter* opens one, and *Escape* turns picking off.
 - **A block's fields** show in the page's place, below the path to them. What is typed is saved with the page.
@@ -2621,7 +2621,7 @@ visitor's browser whatever is done after. Answer `302` or `307` until one is sur
 **In the back office,** the Middleware row of Components lists what runs by stage, in order, the config's
 too, beside the order a request goes through. The site's own are made, saved, renamed and deleted
 there under an action's rules: with the Code permission, never while `CROMBOLO_CODE=locked`, compiled
-first, audited, and by a publish where Main takes changes only by one. Moving one up or down rewrites
+first, audited, and in a workspace. Moving one up or down rewrites
 the numbers in the files, and is refused where one's `order` is worked out in place of written. With a
 workspace chosen the row is the workspace's own, which its site and preview run
 ([`workspaces.md`](workspaces.md#components-stylesheets-and-scripts-story-377), "Its middleware").
@@ -3268,8 +3268,11 @@ again on the server, so one is never published. The checks are one module,
 **Where the bytes live.** A text body is the item's property value, in the
 database, so versions, workspaces and changes carry it as any text. An upload is
 at most 10 MB and goes to the site's file store (the media store's folder, S3 or
-Azure) under `files/<item key>/<version>/<name>`, and the value holds that key.
-Each version keeps its own object, so history and revert work; one no version
+Azure) under `files/<item key>/<number>/<name>`, and the value holds that key.
+The number is a random one, made for each upload. Before 0.118.0 it was the
+version's, and a file stored then keeps its address. It says nothing of the
+version: what a version's file is, is asked of the value it stores, never worked
+out. Each version keeps its own object, so history and revert work; one no version
 names any more goes with the hourly version cleanup. `/media/` never serves the
 prefix and the store's public address is never given for it, so the only ways in
 are the File's own address and the Delivery API's file route, with their checks.

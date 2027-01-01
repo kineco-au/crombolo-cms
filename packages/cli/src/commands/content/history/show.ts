@@ -12,7 +12,7 @@ const shown = (value: unknown) => shownValue(value) || JSON.stringify(value)
 /** One version of a page, as `content show` shows a page (story 353). */
 export default class ContentHistoryShow extends BaseCommand {
   static override summary =
-    "one of a page's versions: its values and blocks, or with --diff what differs from the draft"
+    "one of a page's versions: its values and blocks, or with --diff what differs from the current one"
   static override examples = [
     '<%= config.bin %> content history show /Home previous',
     '<%= config.bin %> content history show /Home 1042 --diff',
@@ -28,7 +28,7 @@ export default class ContentHistoryShow extends BaseCommand {
     }),
   }
   static override flags = {
-    diff: Flags.boolean({ summary: 'only what differs from the current draft' }),
+    diff: Flags.boolean({ summary: 'only what differs from the current version' }),
     workspace: workspaceFlag,
     ...profileFlags,
   }
@@ -73,13 +73,11 @@ export default class ContentHistoryShow extends BaseCommand {
           if (change.change === 'added')
             this.say(`  ${label} only in this version: ${shown(change.version)}`)
           else if (change.change === 'removed')
-            this.say(`  ${label} only in the draft: ${shown(change.draft)}`)
+            this.say(`  ${label} only in the current one: ${shown(change.draft)}`)
           else
-            this.say(
-              `  ${label} draft ${shown(change.draft)}, this version ${shown(change.version)}`,
-            )
+            this.say(`  ${label} now ${shown(change.draft)}, this version ${shown(change.version)}`)
         }
-        if (changes.length === 0) this.say('  Its values are the same as the draft’s.')
+        if (changes.length === 0) this.say('  Its values are the same as the current one’s.')
         const { values: _values, ...rest } = version
         return { ...rest, date: entry.date, by: entry.by, kind: entry.kind, diff: changes }
       },

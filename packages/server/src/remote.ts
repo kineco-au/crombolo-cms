@@ -71,6 +71,7 @@ import {
 import { createNodeLookup } from './access.ts'
 import { readAuditPageQuery, recordAudit } from './adapters/audit.ts'
 import type { MemberPortOptions } from './adapters/members.ts'
+import { schemaFiles } from './adapters/schema-files.ts'
 import { createUserPorts } from './adapters/users.ts'
 import { ANALYTICS, type AnalyticsHost } from './analytics.ts'
 import { askedBySignedIn } from './answer-limits.ts'
@@ -199,7 +200,6 @@ import {
 } from './route-table.ts'
 import { askFor, inTheWayOfJob } from './scheduled-in-main.ts'
 import { mayWriteDefinitions } from './schema-follow.ts'
-import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { exportSite } from './site-file.ts'
@@ -656,16 +656,10 @@ export function createRemote(options: RemoteOptions): Remote {
         workflowsSwitch: () =>
           workflowsSwitchFor({
             db,
-            schemaDir: config.schemaDir,
-            componentsDir: config.componentsDir,
+            files: schemaFiles(config),
             codeLocked: contentFilesLocked(config),
             writable: mayWriteDefinitions(config),
             requests: () => options.workspaces?.()?.requests,
-            onChanged: config.schemaStore
-              ? async () => {
-                  await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
-                }
-              : undefined,
           }),
         lockedRefusal: (workspace) =>
           contentLocked(config) && !workspace.stagedChanges
@@ -2077,7 +2071,7 @@ export function createRemote(options: RemoteOptions): Remote {
       return problem(409, {
         code: 'change-run',
         title: 'That run is a change made here',
-        detail: 'It is undone with `crombolo revert`.',
+        detail: 'It is reverted with `crombolo revert`.',
       })
     // A run that installed code or changed templates changes code back, which needs what it did.
     const { installed } = await sectionsOf(db, runId)

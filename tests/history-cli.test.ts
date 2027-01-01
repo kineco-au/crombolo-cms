@@ -128,6 +128,10 @@ export const localised = pageType({
     ])
     const text = ok('content', 'history', 'compare', '/Home', then).out
     expect(text).toContain('"Bonjour"  →  "Salut"')
+    expect(text).toContain('against the current one')
+    const differs = ok('content', 'history', 'show', '/Home', then, '--diff').out
+    expect(differs).toContain('now "Salut", this version "Bonjour"')
+    expect(`${text}${differs}`).not.toContain('draft')
     const history = json<History>(run('content', 'history', '/Home', '-o', 'json'))
     const first = history.versions.at(-1)?.id as string
     const both = json<Compared>(

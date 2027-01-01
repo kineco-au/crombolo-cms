@@ -155,7 +155,7 @@ the action's is, and logged, but not listed on the page. The rest is in
   timer, a listener or a connection started at a module's top level; a warning never
   refuses. A module that must start something exports `dispose()`, called when its
   generation stops serving or the node stops; an error in it is logged and changes nothing
-  else. A generation that is returned to, after a change is undone, is not loaded again:
+  else. A generation that is returned to, after a change is reverted, is not loaded again:
   what its `dispose()` stopped stays stopped. Running actions in workers of their own,
   which would unload them, is proposed for after 1.0
   ([`actions-in-workers.md`](proposals/actions-in-workers.md)).

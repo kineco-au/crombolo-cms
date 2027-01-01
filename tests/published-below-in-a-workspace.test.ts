@@ -155,7 +155,7 @@ describe(`with the pages below, in a workspace (${dialectUnderTest}, story 1271)
       const done = await s.command('unpublish')(who, more)
       expect([done.status, done.pages]).toEqual([
         200,
-        ['A page you may not open', 'Came', 'Rota', 'Team'],
+        ['A page you can’t open', 'Came', 'Rota', 'Team'],
       ])
       expect(done.changed).toEqual(done.pages)
     }

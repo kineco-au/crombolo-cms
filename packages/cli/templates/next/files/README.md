@@ -20,6 +20,8 @@ bun run dev
 
 The back office is at <http://localhost:8080/crombolo>, and the start prints how to sign in.
 
+Main, which is what visitors see, is read only there. To change something, open it, choose *Edit in workspace*, save your change and publish the workspace.
+
 ## Folders
 
 ```text
@@ -57,4 +59,4 @@ The first start adds the database, unless it is on Postgres, with `media/`, `log
 
 ## Where to look first
 
-Add a type and a page with `bunx crombolo types new` and `bunx crombolo content new`, then draw it in `web/app/`.
+Add a type and a page with `bunx crombolo types new` and `bunx crombolo content new`, each with `--workspace Start --new`, and publish them with `bunx crombolo workspace publish Start --yes`. Then draw the page in `web/app/`.

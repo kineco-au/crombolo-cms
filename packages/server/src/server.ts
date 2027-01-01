@@ -386,6 +386,7 @@ import { closeTables, tablesReport } from './custom-tables.ts'
 import { createDataApi } from './data-api.ts'
 import { folderAction, folderHoldsFiles, folderResponse, foldersIn } from './definition-folders.ts'
 import { definitionsRefusedResponse } from './definitions-refused.ts'
+import { definitionsWaiting } from './definitions-waiting.ts'
 import { deletedMedia } from './deleted-media.ts'
 import { createDeliveryMediaPort } from './delivery-media.ts'
 import { createDeliveryMemberSecurity } from './delivery-members.ts'
@@ -512,7 +513,7 @@ import { createPeopleExchange } from './remote-people.ts'
 import { createRemoteSeo } from './remote-seo.ts'
 import { createUndoRoutes } from './remote-undo.ts'
 import { createRemoteWebhooks } from './remote-webhooks.ts'
-import { createSchemaTransfer, UPLOAD_LIMITS } from './schema-transfer.ts'
+import { createSchemaTransfer, FILES_BEHIND, UPLOAD_LIMITS } from './schema-transfer.ts'
 import { createServedApi } from './served-api.ts'
 import {
   isSchemaWrite,
@@ -538,6 +539,7 @@ import {
   restartField,
   StagingUnavailable,
 } from './staging-unavailable.ts'
+import { savedSynced, wasTaken } from './synced-save.ts'
 import { createSynonyms, SYNONYMS } from './synonyms.ts'
 import { SiteTailwind, TAILWIND_PATH, tailwindClassesResponse, tailwindPlace } from './tailwind.ts'
 import {
@@ -1040,6 +1042,8 @@ export interface ServerOptions {
    * isn't counted among the site's servers, and logs to stderr, as stdout is the command's answer.
    */
   besideSite?: boolean
+  /** A command that shows no page: broken actions, routes or middleware don't stop it (story 1283). */
+  showsNothing?: boolean
   /** How often a server says that it is still at a job, in whole seconds; shorter for a test. */
   jobBeatSeconds?: number
   /** Shorter waits on a host that installs (story 824), for a test. */
@@ -1104,6 +1108,7 @@ export async function createServer(
     openDatabase: serverOptions.openDatabase,
     mainWritten,
     besideSite: serverOptions.besideSite,
+    showsNothing: serverOptions.showsNothing,
     memory: serverOptions.memory,
     // Declared further down; read only as a request is answered.
     settingsScope: () => settingsScope,
@@ -3377,12 +3382,16 @@ export async function createServer(
   const processRows = new WorkspaceProcessRepository(db)
   let failingWorkspaces = 0
   let failingCheckedAt = 0
+  let waitingDefinitions = 0
   const refreshFailing = async () => {
     if (Date.now() - failingCheckedAt < 5000) return
     failingCheckedAt = Date.now()
     failingWorkspaces = await processRows
       .failing(PROCESS_FAILURES_REPORTED)
       .catch(() => failingWorkspaces)
+    waitingDefinitions = await definitionsWaiting(db)
+      .then((waiting) => waiting?.files.length ?? 0)
+      .catch(() => waitingDefinitions)
   }
   const processReports: WorkspaceProcessReports = {
     started: (workspace) => {
@@ -3488,6 +3497,8 @@ export async function createServer(
       ...(config.role === 'web' ? {} : { jobs: core.workerWatch.status() }),
       // Reported, never drained on: one workspace failing is its owner's to fix.
       workspaces: { failing: failingWorkspaces },
+      // Reported, never drained on: it serves what the database has (story 1097).
+      definitions: { waiting: waitingDefinitions },
       // Story 461: reported, never drained on: a site whose members another holds runs
       // on its own otherwise, and draining it would make that site's outage this one's.
       ...(membersSource ? { members: membersSource.health() } : {}),
@@ -6964,14 +6975,22 @@ export async function createServer(
                 ? null
                 : 'code',
           inWorkspace: Boolean(named),
-          apply: async () => {
-            const result = await importSchema(db, config, schema, { materialise: false })
-            const report = result.report
-            if (report) await afterSync(report)
+          apply: async (change) => {
+            const saved = await savedSynced(
+              db,
+              config,
+              { nodeId: schema.nodeId, state: schema.nodeState },
+              { ...change, redirects: true },
+            )
+            if ('failure' in saved)
+              return { applied: false, reason: saved.failure.reason, problems: [] }
+            const { report } = saved
+            await afterSync(report)
+            const older = report.action === 'skipped-older'
             return {
-              applied: report?.action === 'applied' || report?.action === 'skipped-same',
-              reason: report?.reason,
-              problems: report?.problems ?? [],
+              applied: wasTaken(report),
+              reason: older ? FILES_BEHIND : report.reason,
+              problems: report.problems,
             }
           },
           by: principal.id,
@@ -8622,7 +8641,7 @@ export async function createServer(
                   changed: () => workspaceMiddleware.follow(workspace),
                 }
               : {
-                  files: mainMiddlewareFiles(db, config.componentsDir, principal.id),
+                  files: mainMiddlewareFiles(db, config, principal.id),
                   tried: core.tryMiddleware,
                   changed: middlewareTrial.changed,
                 }),
@@ -9069,15 +9088,14 @@ export async function createServer(
         return new Response('Forbidden', { status: 403 })
       const approvals = managementDeps.approvals as Approvals | undefined
       if (!approvals) return new Response('Not Found', { status: 404 })
-      const approvalsIn = async (place: SchemaPlace) =>
+      // Story 674: workflows are set in Main whatever workspace the request names.
+      const response =
         (await handleApprovalsApi(request, rest, {
           db,
           approvals,
           principal,
-          schemaDir: place.schemaDir,
-          componentsDir: place.componentsDir,
-          writable: place.writable,
-          inWorkspace: place.inWorkspace,
+          files: schemaFiles(config),
+          writable: mayWriteDefinitions(config),
           codeLocked: contentFilesLocked(config),
           gate: pluginGate,
           workspaceRequests: workspacesApi.requests,
@@ -9085,20 +9103,7 @@ export async function createServer(
             contentLocked(config) && !workspace.stagedChanges
               ? lockedRefusal(config.contentEditedAt ?? null)
               : undefined,
-          onChanged:
-            config.schemaStore && !place.inWorkspace
-              ? async () => {
-                  await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
-                }
-              : undefined,
         })) ?? new Response('Not Found', { status: 404 })
-      // Story 674: workflows are set in Main whatever workspace the request names.
-      const response = await approvalsIn({
-        schemaDir: config.schemaDir,
-        componentsDir: config.componentsDir,
-        writable: mayWriteDefinitions(config),
-        inWorkspace: false,
-      })
       if (response.status !== 404) {
         if (request.method !== 'GET')
           log.info('{user} {verb} on approvals: {status}', {

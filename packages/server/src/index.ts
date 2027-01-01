@@ -116,6 +116,7 @@ export {
   MainMovedOn,
   PASSED_OVER,
 } from './definition-tree.ts'
+export { definitionsNotReady, definitionsOvertaken } from './definitions-waiting.ts'
 export { deletedMedia } from './deleted-media.ts'
 export * from './diagnostics.ts'
 export * from './dictionary-file.ts'
@@ -468,6 +469,11 @@ export * from './two-factor.ts'
 export * from './type-template-rename.ts'
 export { readingWorkspaceFiles } from './type-tree.ts'
 export * from './type-uses.ts'
+export {
+  type TypesGivenFiles,
+  type TypeWithNoFile,
+  typesGivenFiles,
+} from './types-given-files.ts'
 export * from './udt.ts'
 export * from './undo.ts'
 export * from './upgrade-holding.ts'

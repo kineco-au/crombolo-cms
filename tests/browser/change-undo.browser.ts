@@ -1,6 +1,6 @@
 /**
- * Story 833: a published workspace is undone from its page. The dialog says what becomes of
- * each thing; the undo is a change of its own, and once it is published the page says so; and
+ * Story 833: a published workspace is reverted from its page. The dialog says what becomes of
+ * each thing; the revert is a change of its own, and once it is published the page says so; and
  * what was changed again since stands in the way.
  */
 import type { Page } from '@playwright/test'
@@ -76,7 +76,7 @@ const openPublished = async (page: Page, change: string) => {
   await expect(page.locator('crombolo-change-page h1')).toBeVisible({ timeout: 20_000 })
 }
 
-test('a published workspace is undone from its page, unless it was changed again since', async ({
+test('a published workspace is reverted from its page, unless it was changed again since', async ({
   page,
 }) => {
   const word = Math.random().toString(36).slice(2, 7)
@@ -94,21 +94,23 @@ test('a published workspace is undone from its page, unless it was changed again
     changed(page, key, about, 'Open late', space),
   )
 
-  const undo = page.locator('crombolo-change-page').getByRole('button', { name: 'Undo' })
+  const revert = page
+    .locator('crombolo-change-page')
+    .getByRole('button', { name: 'Revert', exact: true })
   const dialog = page.locator('dialog.crombolo-undo-dialog')
   await openPublished(page, sale)
-  await undo.click()
-  await expect(dialog).toContainText(`Sale ${word} can't be undone`)
+  await revert.click()
+  await expect(dialog).toContainText(`Sale ${word} can't be reverted`)
   await expect(dialog.locator('li')).toHaveText([`${about}Hours ${word}`])
   await dialog.getByRole('button', { name: 'Close' }).click()
 
   await openPublished(page, hours)
-  await undo.click()
-  await expect(dialog).toContainText(`Undo Hours ${word}?`)
+  await revert.click()
+  await expect(dialog).toContainText(`Revert Hours ${word}?`)
   await expect(dialog.locator('li')).toHaveText([`${about}Goes back`])
-  await dialog.getByRole('button', { name: 'Undo', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Revert', exact: true }).click()
   // It makes a change to publish, and nothing changes until then.
-  await expect(page.locator('crombolo-change-page h1')).toHaveText(`Undo Hours ${word}`, {
+  await expect(page.locator('crombolo-change-page h1')).toHaveText(`Revert of Hours ${word}`, {
     timeout: 20_000,
   })
   expect(await titleOf(page, key)).toBe('Open late')
@@ -117,6 +119,6 @@ test('a published workspace is undone from its page, unless it was changed again
 
   await openPublished(page, hours)
   const head = page.locator('crombolo-change-page .head')
-  await expect(head).toContainText(`Undone by Undo Hours ${word}`, { timeout: 20_000 })
-  await expect(undo).toHaveCount(0)
+  await expect(head).toContainText(`Reverted by Revert of Hours ${word}`, { timeout: 20_000 })
+  await expect(revert).toHaveCount(0)
 })

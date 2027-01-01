@@ -111,7 +111,7 @@ travel sealed with the values) and `redirects` (the routes it used to answer on,
 `tracked` rules). They are applied after every node exists. A protected page
 whose sign-in page is in neither the bundle nor the site is blocking; a member
 group that does not exist here is reported, and nobody can see the page until
-it does. Usernames the file leaves out (story `1019`) keep those the page has here. A blueprint's rule, kept for the pages made from it, goes the same way, and an undo of the import puts it back (story `1137`). A change moved between sites carries a page's rule the same way where the change
+it does. Usernames the file leaves out (story `1019`) keep those the page has here. A blueprint's rule, kept for the pages made from it, goes the same way, and a revert of the import puts it back (story `1137`). A change moved between sites carries a page's rule the same way where the change
 set it (story `460`), with the usernames readable, as a change's values are
 ([`changes.md`](changes.md)). Neither carries a page's template: a page is drawn by
 its type's (stories `498`, `505`).
@@ -461,7 +461,7 @@ The most specific answer wins: a property in one culture, then the property, the
 the node (`"*"`), then `--resolve-all`. So `9a1f…=take-bundle` with
 `9a1f…/title=keep-local` takes everything from the bundle except the title. A
 mixed answer still writes **one** version holding each chosen value, and a revert
-undoes it whole. Keeping every property that differs writes nothing.
+reverts it whole. Keeping every property that differs writes nothing.
 
 - **A value for one environment** ([`environments.md`](environments.md)) is answered as `apiAddress@production` (story `982`). An answer for
   `apiAddress` covers the shared value and each environment's that has no answer of its own.
@@ -526,7 +526,7 @@ hurt:
    `tests/content-import.test.ts` pins it.
 3. **One lock and one transaction for the whole run**, so a failure anywhere
    leaves nothing behind. Both dialects join an enclosing transaction, so an
-   import nested in a larger one is undone whole with it.
+   import nested in a larger one is reverted whole with it.
 4. **Two passes.** Every node is created, with its name and no values, before
    any value is written. A page that links to a page that links back therefore
    needs no ordering cleverness — there is no order that would satisfy both in
@@ -552,8 +552,8 @@ no workspace, and end with the line that publishes it: `workspace publish <name>
   `content bring-back` line (`staysDown` in `-o json`).
 - **`--keep-edits` into a name nobody has opened,** with `--new`, stays a change of that name until `changes edit` makes it a
   workspace, so that the next import can take its place. It is published by `changes publish <id>`.
-- **It is undone** by `crombolo revert <change>`, once published. `site revert` and `site runs` have only the imports written straight
-  into Main: a new site's first content, and those of a release before 0.118.0. So `site revert --last` never undoes one of these.
+- **It is reverted** by `crombolo revert <change>`, once published. `site revert` and `site runs` have only the imports written straight
+  into Main: a new site's first content, and those of a release before 0.118.0. So `site revert --last` never reverts one of these.
 - **What is named once it is published** is the running servers that wait for a restart, as for `workspace publish`.
 - **The site's own code goes in the change** (story `1220`), all that a package carries: `crombolo.config.ts`, `package.json` and the
   lockfile, those of each extension's folder, what is in `routes/`, `jobs/`, `middleware/` and `handlers/`, and what `package.json`
@@ -719,7 +719,7 @@ The next check compares each field three ways:
   doesn't say whose, so it counts as no record of it. The next import that writes the node records each.
 - **Into a workspace** an import remembers and compares as one straight to Main does (story `980`): see
   [below](#what-a-staged-import-remembers-story-980).
-- **No record:** without one (a node no import has written), names are taken, except of an item an import made that was undone since: a name
+- **No record:** without one (a node no import has written), names are taken, except of an item an import made that was reverted since: a name
   that differs is asked about (story `1022`), as somebody may have given it since. Straight to Main its place and order stay, and are named
   (`place-left`, `order-left`), unless it is answered `take-bundle`. Into a workspace they are the bundle's.
 - **A replace** puts every item where the bundle has it, in the bundle's order, whatever was imported before.
@@ -730,8 +730,8 @@ Pulls, pushes, `start --bundle` and a site's content files
 
 #### What a staged import remembers (story 980)
 
-An import staged into a workspace makes the same comparison, before anything is staged, whoever asked for the workspace: a workflow,
-Main workspace-only, a command, `--delete-file` or `--keep-edits`.
+An import staged into a workspace makes the same comparison, before anything is staged, whoever asked for the workspace: a command,
+a workflow, `--delete-file` or `--keep-edits`, or nobody, as every import to a site with content is staged.
 
 - **What only an editor changed in Main since the last import is kept,** and named in the answer. What only the file changed is
   staged. What both changed stops the import, with nothing staged, as `local-edit`: a value, a name, a place, or an order.
@@ -740,8 +740,8 @@ Main workspace-only, a command, `--delete-file` or `--keep-edits`.
   with the one it had at the last import, so an item somebody adds beside them is no change of order. Straight to Main an
   order somebody changed is kept, whatever the file has.
 - **What it brought is remembered once its workspace is published,** by the change that makes: `content_applied` as above. Until then
-  it is held with the workspace (`change_source_staged`), and goes with it when it is discarded. Undoing the publish forgets it,
-  straight to Main or through a workspace of its own, and undoing that remembers it again. What people changed in the workspace
+  it is held with the workspace (`change_source_staged`), and goes with it when it is discarded. Reverting the publish forgets it,
+  straight to Main or through a workspace of its own, and reverting that remembers it again. What people changed in the workspace
   before they published it is theirs, and is kept by the next import.
 - **An import that finds nothing to change** opens no workspace. It is remembered at once, so an edit made after it is kept.
 - **With nothing remembered,** as for the first import, or the first after upgrading to 0.117.0, the file's side is taken. Each value,
@@ -865,7 +865,7 @@ named "before site import", which `crombolo restore` puts back (story 637); on
 Postgres without `pg_dump` here or in Docker, a refusal without `--backup-taken`
 or a configured `CROMBOLO_PG_DUMP`. That is the coarse layer underneath the fine-grained revert,
 for the case where somebody wants the whole database back rather than one run
-undone.
+reverted.
 
 ## The revert
 
@@ -902,24 +902,24 @@ outstanding:
 | --- | --- | --- |
 | `run-not-applied` | blocking | no such run, or it is already reverted |
 | `later-run` | blocking | a later run touched the same content; revert that first, or `--force` |
-| `edited-since` | person | somebody saved after the import, or in the recycle bin after the undo that moved it there (story `1017`); reverting discards it. `discard` / `skip` |
+| `edited-since` | person | somebody saved after the import, or in the recycle bin after the revert that moved it there (story `1017`); reverting discards it. `discard` / `skip` |
 | `children-added` | person | nodes were added under one the revert will recycle, and go with it |
 | `parent-in-bin` | person | it goes back under a page or folder that is in the recycle bin now. Take that out first, or `skip` |
-| `type-gone` | person | it would come out of the recycle bin with a type that is gone, and that the undo doesn't bring back (story `1041`). Bring the type back first, or `skip` to leave it there |
+| `type-gone` | person | it would come out of the recycle bin with a type that is gone, and that the revert doesn't bring back (story `1041`). Bring the type back first, or `skip` to leave it there |
 | `moved-since` | person | a media item, Library item or folder it made or moved was moved elsewhere since (stories `1022`, `1018`). `discard` moves it to the bin, or back where it was, and `skip` leaves it there, with what is in it |
 | `place-left` | auto | what it moved stays where it is, as what it was in has been deleted or is in the recycle bin (story `1018`). A blueprint made again goes to the top level where its folder is gone |
 | `dictionary-changed-since` | person | words of the dictionary were changed since, which are named (story `985`). `--resolve dictionary=discard` puts them back, `--resolve dictionary=skip` leaves those items as they are |
 | `media-file-changed-since` | person | a media item has another file, under the address the import put its own at (story `1140`). `--resolve <key>=discard` puts the earlier one back, and `skip` leaves the item and its file. Answered with `edited-since` where both are asked |
 | `file-changed-since` | person | a file of the site the import wrote was changed, deleted or made again since (story `1139`). `--resolve <path>=discard` puts back what was there before the import, `--resolve <path>=skip` leaves it as it is |
-| `types-not-taken` | blocking | the site can't take the types as the undo would leave their files, for instance as a type made since needs one it takes away (story `1139`). `--resolve <path>=skip` keeps a file that is needed |
+| `types-not-taken` | blocking | the site can't take the types as the revert would leave their files, for instance as a type made since needs one it takes away (story `1139`). `--resolve <path>=skip` keeps a file that is needed |
 | `node-gone` | auto | the node has since been deleted outright; nothing to put back |
 
 A Library folder the run made goes to the recycle bin with all that is in it, as one item there, and comes back so (story `1017`). One with something
 else in it stays, and what the run put in it goes by itself.
 
-**A type the run removed** comes back with the files, which are put back after the content. So the definitions the undo will put back
+**A type the run removed** comes back with the files, which are put back after the content. So the definitions the revert will put back
 are first tried in a transaction that is not kept (`typesReverted` in `packages/server/src/bundle-install.ts`), and `type-gone` is asked
-of the types they leave. Where the site can't take them, the undo is refused with nothing changed. They go back whatever
+of the types they leave. Where the site can't take them, the revert is refused with nothing changed. They go back whatever
 their version while the site's files are the definitions the database has, or those are still what the run left. Without the files, as for a change of people, it is asked of
 the types there now.
 
@@ -933,25 +933,25 @@ none: every item that differs from what goes back is then asked about. On a host
 other answer. Uninstalling an extension asks nothing, and leaves the words changed since.
 Where words are kept, one changed since stays in what it is in now. If that would go back into the one kept, it stays where it is too, so neither is lost (story `1134`).
 
-**A media file** goes with its item (story `1140`): one told to `skip` keeps its file as well as its fields, and undoing that undo leaves both alone. The run's folder says whose each replaced file is and the
-hash of what the import, or the last undo of it, put there (`media.json`), to tell what came since. A run of a release before 0.118.0 has none. It takes the files the item names now for its own, asks nothing, and
+**A media file** goes with its item (story `1140`): one told to `skip` keeps its file as well as its fields, and reverting that revert leaves both alone. The run's folder says whose each replaced file is and the
+hash of what the import, or the last revert of it, put there (`media.json`), to tell what came since. A run of a release before 0.118.0 has none. It takes the files the item names now for its own, asks nothing, and
 otherwise puts its file back. On a hosted site `--force` puts it back. Uninstalling an extension asks nothing, and leaves a file that came since.
 
 ### Files changed since
 
-An undo puts back the files its run wrote and removes those it made. Every other file of the site stays as it is, one saved or made
+A revert puts back the files its run wrote and removes those it made. Every other file of the site stays as it is, one saved or made
 since among them (story `1139`; `packages/server/src/written-files.ts` and `revert-files.ts`).
 
 - **The run's folder says what it wrote** (`written.json`): each file by its path in the site, with the hash of what was there and of what
-  the run left, the site's folders and its code apart. An undo writes there what it put back, so undoing that goes by the same rules.
+  the run left, the site's folders and its code apart. A revert writes there what it put back, so reverting that goes by the same rules.
 - **A file that is as the run left it** goes back without a question. One that isn't is asked about (`file-changed-since`), by its path:
   `components/blog/card.tsx`, `stylesheets/site.css`, `public/logo.png`. `package.json` and its `bun.lock` are one question, under `package.json`.
 - **`--resolve-all`** answers for those asked about. A file named with `--resolve <path>=skip` stays even where it wasn't. A hosted site takes the
   same answers, and `--force` discards what nothing else answers for.
 - **`schema/schema.ts`** whose version alone was raised since, as saving a type does, stays without a question.
 - **A type is retired only with its file.** The file of a type the import brought stays where an item made since uses it, in a page or a block, with the
-  definitions it imports. The undo names them.
-- **Where the types can't be taken in at the end,** as when a type file was broken meanwhile, the undo says so and isn't finished. It is finished as one cut short is.
+  definitions it imports. The revert names them.
+- **Where the types can't be taken in at the end,** as when a type file was broken meanwhile, the revert says so and isn't finished. It is finished as one cut short is.
 - **Removing an extension with its content** asks nothing. It leaves what was changed since, and names it.
 
 **An import made before 0.118.0** kept no hashes. What it left of a file is read from its change, where that holds the file: types, templates, styles and scripts.
@@ -961,15 +961,15 @@ A file its change lists by name alone, a public file or code, is asked about whe
 
 The content goes back in one transaction, and the files, types, dictionary, code and media files after it. A server or a command
 stopped between the two leaves items out of the bin whose types are still gone, which `crombolo content check` names. Such a revert is
-finished (story `1064`) by the site's next start, or by undoing the same run again, which says so and undoes nothing else. `site revert --last`
-does that too, before it looks for a run to undo.
+finished (story `1064`) by the site's next start, or by reverting the same run again, which says so and reverts nothing else. `site revert --last`
+does that too, before it looks for a run to revert.
 
 - **The database says that a revert is to be finished,** in a note written in the content's own transaction (`packages/server/src/revert-progress.ts`)
   and deleted once all of it is back.
 - **The folder of the import says how far it got** (`reverting.json`). Each step can be done twice, so one that was done and not noted
   is done again. The answers a revert goes by, such as which words to keep, are kept there too, as they can't be told once some of it is back.
-- **What was changed after the undo asked stays,** whatever the answer was, as nobody was asked of it (story `1140`). The dictionary and the hash of each file as they were then are in the folder
-  (`asked-<id>.json`, named by the note), and what differs once the undo gets there is left as it is. Its answer names each, as `wordsKept`, `mediaKept` and `filesKept`, and so does the log of a server that finishes it as it starts.
+- **What was changed after the revert asked stays,** whatever the answer was, as nobody was asked of it (story `1140`). The dictionary and the hash of each file as they were then are in the folder
+  (`asked-<id>.json`, named by the note), and what differs once the revert gets there is left as it is. Its answer names each, as `wordsKept`, `mediaKept` and `filesKept`, and so does the log of a server that finishes it as it starts.
   One cut short by 0.117.0 kept none of that. It finishes as it did where it had begun to move the site's folders, and else leaves the files changed since.
 - **The schema lock is held** from before the content goes back until the types and words are, so a server that starts meanwhile waits and then
   finds nothing to finish. Code and media files follow without it, as installing the site's packages can take minutes.
@@ -988,8 +988,17 @@ does that too, before it looks for a run to undo.
 - **An import that replaces the whole site clears what it left** (story `1295`). So does the same bundle again, where that goes straight into Main as a site's first content does. An ordinary import goes into a workspace since 0.118.0, and publishing that clears nothing. Its files are in with the later import's, so the
   later one ends the earlier, and names it in its answer and the log. One that is refused, or cut short itself, clears nothing. An import made without the
   code, the files or the schema doesn't clear one that had them.
+- **One stopped while the site's folders were being swapped is swapped through first** (story `1322`), before another import looks at the site's files: until then the site's own are in its folder alone.
 - **An older import never puts its files over those of a later one that clears it,** though its folder comes back. It waits while the later one is still to finish.
-- **An import so cleared can still be undone,** once the later one is. Its content goes back. Its files never went in, so none are put back, and no file that another import put in is changed.
+- **An import so cleared can still be reverted,** once the later one is. Its content goes back. Its files never went in, so none are put back, and no file that another import put in is changed.
+- **Reverting an import that isn't finished ends it** (story `1322`), in the transaction that puts its content back. No server puts its files in after that, though its folder comes back,
+  and the next start takes out of the folder what was staged there. A revert that is refused leaves the import to be finished.
+  - **The revert looks at the files under the schema lock** then, not before it, as a server may be putting them in. One stopped while the site's folders were being swapped is swapped through first, and then taken out.
+  - **Whoever is still installing its code** is waited for, outside the lock and as long as a write waits for one. After that the revert is answered as busy, with nothing reverted. A process of another host is taken to be at it for an hour, as above, where its folder is on both.
+  - **Reverting that revert** brings the content back and not the files, as they are gone by then. Its answer says so (`filesMissing`), and importing the package again puts them in.
+  - **One that 0.117 reverted** is ended by the next start. It is told by its run, which says in the revert's own transaction whether the import stands. One whose revert was reverted since stands, and is finished.
+- **Another site can take one that was ended so as a change** (story `1322`), and it names only the files that it put in: one the later import put in is the later one's. Components and definitions that went in before the site listed them are in a change between the two, as files changed outside the back office are. How far it got is told by the
+  site's list of its files and by the import's folder. Where that folder is gone and only some of the code may have been in, each code file that the site has is named, to be moved with the site's files.
 - **Until then `crombolo health` says so,** under “Work cut short”, for an import and for a revert, and names the folder that a server needs to finish it.
 
 ### A revert is itself a run
@@ -999,7 +1008,7 @@ than restoring values: the run records `recycle` as the action for a node it put
 in the bin, so reverting the revert knows to bring it back out rather than only
 rolling its values forward. What it takes *out* of the bin it records as `unrecycle`, so that goes back in.
 
-It can go on, there and back, any number of times (story `957`, [changes](changes.md#undoing-an-undo-story-957)). The folder of the import keeps both sides: what the import
+It can go on, there and back, any number of times (story `957`, [changes](changes.md#reverting-a-revert-story-957)). The folder of the import keeps both sides: what the import
 replaced, and what its revert took out (`reverted/`, `dictionary-reverted.udt`, `media-reverted/`, `code-reverted/`). So a revert of the revert puts back the files, types, dictionary,
 media files and code of the import as well as its content, and asks the rights the first revert asked. Before 0.117.0 it put back the content alone.
 Of an import reverted by such a release only the site's folders were kept, so its dictionary, media files and code stay as they are.
@@ -1082,7 +1091,7 @@ leaves one that does where it is. It refuses a language the site has not got,
 where an import skips one. `--missing` lists items with no translation in that
 language, or an empty one.
 
-Each change is listed by `crombolo changes` and undone with `crombolo revert <change>`, here and with `--profile`
+Each change is listed by `crombolo changes` and reverted with `crombolo revert <change>`, here and with `--profile`
 (story 864, [changes](changes.md#direct-edits)). `-o json` gives its id as `change`.
 
 Every command here tells running servers in the transaction that writes, so a
@@ -1261,7 +1270,7 @@ store holds under its key:
   files. No flag allows it.
 
 **Staged, a file with other bytes is never put over the one here** (story 1120). It takes an address made from
-its own bytes, so its item changes with it: what is live stays until the change is published, and undoing the change
+its own bytes, so its item changes with it: what is live stays until the change is published, and reverting the change
 brings the old file back. `mediaApart` in `packages/server/src/bundle-media-files.ts`.
 
 **Media in languages** (story 581). Each language's file is at its own `media/<key>`, and its entry
@@ -1276,7 +1285,7 @@ it arrives at, before anything is written:
   shared there and by language here is given to each language the item has;
 - another default language changes nothing: each file stays its language's.
 
-An import adds and replaces languages and takes none away; a replace of the whole site does. Undoing
+An import adds and replaces languages and takes none away; a replace of the whole site does. Reverting
 one takes away the languages it added.
 
 An import that is refused or fails after its files landed removes the ones it placed
@@ -1642,7 +1651,7 @@ serving, so `site revert <run-id>` can put the site back: values restored,
 the published state restored (a page that was live goes live again with the old
 values; one that was a draft stays a draft), and nodes the run created
 unpublished and moved to the recycle bin rather than deleted. It refuses to
-discard an edit somebody made since, or to undo a run a later one built on,
+discard an edit somebody made since, or to revert a run a later one built on,
 until told to; and to leave a page without its sign-in or no-access page (`access-page-used`,
 story `816`; `access-page-gone` where they were deleted for good), or to show what it puts back to more people than before the import (`opened-since`, story `955`,
 [changes](changes.md#who-may-see-what-comes-back)), whatever it is told. `--resolve <key>=skip` leaves that one page as it is and reverts the rest. The revert is itself a run, so it can be reverted in turn. Two imports of one page are reverted one after the other, last first, with no `--force` (story `956`).

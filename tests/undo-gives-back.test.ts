@@ -328,6 +328,12 @@ describe(`a whole site brought over (${dialectUnderTest}, story 1119)`, () => {
     const inner = await s.folder('Later', outer, 'blueprint')
     const run = await wholeSite(s, file)
     expect(await s.where(outer)).toBeUndefined()
+    const preview = await s.h.json<{ atOnce?: string }>(
+      `${BACKOFFICE}/crombolo/api/changes/${run}/revert`,
+    )
+    expect(preview.atOnce).toBe(
+      'This replaced the whole site, so only an administrator can revert it.',
+    )
     await undone(s.h, run)
     expect([await s.where(outer), await s.where(inner)]).toEqual([null, 'Plans'])
   })

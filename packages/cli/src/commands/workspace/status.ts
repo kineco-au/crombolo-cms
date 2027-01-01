@@ -54,7 +54,7 @@ export default class WorkspaceStatus extends BaseCommand {
         type: 'object',
         nullable: true,
         description:
-          'its change: `id`, as `changes <id>` takes it, `key`, and `state`: open, scheduled, not-published, published or undone',
+          'its change: `id`, as `changes <id>` takes it, `key`, and `state`: open, scheduled, not-published, published, or undone for one that was reverted',
       },
       goLiveField,
       untilField,

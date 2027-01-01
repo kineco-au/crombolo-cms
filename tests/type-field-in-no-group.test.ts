@@ -215,8 +215,8 @@ describe('which field is in no group', () => {
     ['in no group', [at(null)], [], [], []],
     ['in one sent', [at('a')], [a], [], []],
     ['in one it has and the save leaves out', [at('a')], [], [a], []],
-    ['in neither', [at('a'), at('c')], [a], [b], ['"Extra"', ': c.']],
-    ['with no name', [at('c', '')], [a], [], ['"extra"', ': c.']],
+    ['in neither', [at('a'), at('c')], [a], [b], ['"Extra"', '(c).']],
+    ['with no name', [at('c', '')], [a], [], ['"extra"', '(c).']],
   ]
   test.each(cases)('%s', (_, properties, containers, had, says) => {
     const why = fieldInNoGroup({ properties, containers }, had)

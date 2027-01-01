@@ -69,7 +69,7 @@ describe(`work had back after an undo (${dialectUnderTest}, story 1119)`, () => 
         method === 'GET' ? undefined : {},
       )
       expect(answer.status).toBe(409)
-      expect(await answer.text()).toContain('This is not published, so there is nothing to undo')
+      expect(await answer.text()).toContain('This is not published, so there is nothing to revert')
     }
     await s.ok('DELETE', `${WORKSPACES}/${waiting}`)
     expect(await nameOf(key)).toBe(now)
@@ -80,7 +80,7 @@ describe(`work had back after an undo (${dialectUnderTest}, story 1119)`, () => 
     const before = (await s.read<{ total: number }>(CHANGES)).total
     const asked = await s.send('POST', `${CHANGES}/${change}/revert`, { toWorkspace: true })
     expect(asked.status).toBe(409)
-    expect(await asked.text()).toContain('To have the work back, undo the undo.')
+    expect(await asked.text()).toContain('To have the work back, revert the revert.')
     expect((await s.send('GET', `${CHANGES}/${change}/revert?toWorkspace=true`)).status).toBe(409)
     expect(await nameOf(key)).toBe(now)
     expect((await s.read<{ total: number }>(CHANGES)).total).toBe(before)

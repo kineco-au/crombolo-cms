@@ -21,6 +21,8 @@ bun start
 
 The back office is at <http://localhost:8080/crombolo>, and the start prints how to sign in.
 
+Main, which is what visitors see, is read only there. To change something, open it, choose *Edit in workspace*, save your change and publish the workspace.
+
 ## Folders
 
 ```text

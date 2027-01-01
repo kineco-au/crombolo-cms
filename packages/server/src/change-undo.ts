@@ -1384,7 +1384,7 @@ export async function undoInTheWay(
     says.push(
       parent
         ? `"${name}" goes back into ${shown}, which is in the recycle bin. Take that out first.`
-        : `"${name}" goes back into something that has been deleted. Undo that deletion first.`,
+        : `"${name}" goes back into something that has been deleted. Revert that deletion first.`,
     )
   }
   for (const folder of undo.folders)
@@ -1813,10 +1813,11 @@ async function losesDraft(documents: DocumentRepository, page: UndoPage): Promis
 }
 
 /** What the change that undoes one is called. */
-export const undoName = ({ name }: { name: string | null }): string => `Undo ${name ?? 'a change'}`
+export const undoName = ({ name }: { name: string | null }): string =>
+  `Revert of ${name ?? 'a change'}`
 
 const BACK_IN_BIN = 'All it does is put things back in the recycle bin.'
-const WHOLE_SITE = 'It is a whole site brought over, which an administrator undoes in one go.'
+const WHOLE_SITE = 'This replaced the whole site, so only an administrator can revert it.'
 
 /** Whether all it does is put things back within the recycle bin. */
 export const onlyBackInBin = ({ pages, files, folders, orders }: ChangeUndo): boolean =>
@@ -1836,7 +1837,7 @@ export function cannotHold(undo: ChangeUndo): string | undefined {
   if (undo.folders.some((folder) => !folder.made && !fromBin(folder)))
     return 'The Library’s folders are the site’s, and are changed in Main.'
   if (undo.remadeFolders.size > 0)
-    return 'The folders of blueprints are the site’s, and are changed in Main.'
+    return 'Blueprint folders belong to the whole site. Change them in Main.'
   return onlyBackInBin(undo) ? BACK_IN_BIN : undefined
 }
 
@@ -2078,7 +2079,7 @@ function parentsBackFirst(pages: readonly UndoPage[]): UndoPage[] {
 }
 
 const cannotGoBack = ({ name }: UndoPage) =>
-  `"${name}" can’t go back to where it was. Move it by hand, then undo the rest.`
+  `"${name}" can’t go back to where it was. Move it by hand, then revert the rest.`
 
 /** One page as it was, in the workspace: live, a draft on top of that is not held. */
 async function pageBack(own: DocumentRepository, page: UndoPage): Promise<void> {

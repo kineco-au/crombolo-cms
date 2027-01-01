@@ -123,6 +123,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1217` | The Inbox asks only for what its reader may see (0.118.0) | should | S | done | — |
 | `1332` | The links on Home and on a workspace's approval can be read in Dark (0.118.0) | should | S | done | — |
 | `1346` | A banner doesn’t hide the row with Save (0.118.0) | must | S | done | — |
+| `1328` | Health Check says when a change's packages aren't installed (0.118.0) | must | S | done | 1285 |
 
 ### Epic D — Members and identity
 
@@ -379,6 +380,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1309` | Four answers say what a person can use (0.118.0) | should | S | done | 1119 |
 | `1274` | A picker doesn't name what is outside a person's start folders (0.118.0) | should | M | done | — |
 | `1317` | A command that can't be loaded says why (0.118.0) | should | S | done | — |
+| `1306` | A workspace sent for approval as a workflow is removed waits under one that is there (0.118.0) | must | S | done | 1097 |
+| `1314` | No file is read or written in the store while a transaction is open (0.118.0) | must | L | done | — |
+| `1322` | An import that was undone is never finished afterwards (0.118.0) | must | S | done | — |
 
 ### Epic J — Forms
 
@@ -1047,6 +1051,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1293` | An import brings the folders that hold nothing (0.118.0) | must | M | done | 1119 |
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | done | — |
 | `1302` | An undo made in a workspace leaves the bin, what the change made and the order as they were (0.118.0) | must | M | done | 1119 |
+| `1333` | A change with no workspace has its conflicts settled on its own page (0.118.0) | must | S | done | 1148, 1149, 1302 |
+| `1283` | A publish is stopped by what it breaks, not by a file that was broken before it (0.118.0) | must | S | done | 1119 |
+| `1343` | The command line says why a publish or a revert was refused (0.118.0) | must | S | done | 1325 |
 
 ### Epic T — Types and templates
 
@@ -1102,6 +1109,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1242` | A field renamed in a workspace is told as a rename (0.118.0) | should | S | done | — |
 | `1251` | A type takes the name another leaves in the same publish (0.118.0) | must | S | done | 1242 |
 | `1261` | A site taken to an earlier version keeps drawing what it has (0.118.0) | must | S | done | — |
+| `1337` | A field in a group or tab its type doesn’t have is refused by name (0.118.0) | must | S | done | — |
+| `1285` | A type that is broken in Main can be mended, and stops no other type being saved (0.118.0) | must | M | done | 1119 |
 
 
 ### Epic U — The Components tab

@@ -23,6 +23,7 @@ import {
   ObjectTypes,
   Outcome,
   PRODUCT_CATALOGUE_TYPE_ALIAS,
+  reached,
 } from '@crombolo/core'
 import {
   addressesToRedirect,
@@ -252,6 +253,8 @@ export interface CoreHooks {
   mainWritten?: () => boolean
   /** Whether a site may be running in this folder, whose views are left where they are. */
   besideSite?: boolean
+  /** A command that shows no page: broken actions, routes or middleware don't stop it (story 1283). */
+  showsNothing?: boolean
   /** Story 544: where a settings request works, for an extension's redirects. */
   settingsScope?: () => SettingsScope
   /** A site's stylesheets and scripts, or its `public/` folder, changed elsewhere (story 285). */
@@ -678,6 +681,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       }),
     )
   }
+  await reached('start:work-finished')
   if (config.schemaStore)
     schemaLog.info('Schema read from {store}: {count} files in {dir}', {
       store: config.schemaStore.description,
@@ -884,7 +888,8 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
   const views = snapshots.status()
   // A first generation whose actions, routes or middleware are broken stops the boot; one over the
   // size limits does not.
-  if (bootRefused && !views.hash && views.refused) throw new Error(views.refused)
+  if (bootRefused && !views.hash && views.refused && !hooks.showsNothing)
+    throw new Error(views.refused)
   // Before the poller, which tells it to look again on a `views` instruction
   // from another node: a closure over a `const` declared later would be a
   // temporal dead zone waiting for the first instruction to land.

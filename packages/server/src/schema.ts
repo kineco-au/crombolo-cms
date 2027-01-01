@@ -4,8 +4,10 @@
  * node's caches coherent with the others. docs/schema-as-code.md.
  */
 
-import { existsSync, watch } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, watch } from 'node:fs'
+import { dirname } from 'node:path'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
+import { reached } from '@crombolo/core'
 import {
   acknowledgeHolding,
   CACHE_INSTRUCTION_CHANNEL,
@@ -54,6 +56,7 @@ import {
   loadSchemaDirectory,
   loadValueMigrations,
   runCheck,
+  type SchemaProblem,
   type SyncOptions,
   type SyncReport,
   syncSchema,
@@ -62,10 +65,11 @@ import {
 import { listComponents } from './components.ts'
 import { type CromboloConfig, groupsManaged, VERSION } from './config.ts'
 import { folderNameFindings, PASSED_OVER } from './definition-tree.ts'
+import { definitionsFinished, definitionsOvertaken, waitingSaid } from './definitions-waiting.ts'
 import { placeOf } from './journal.ts'
 import { logger } from './logging.ts'
-import { filesHeldBack, startedHere } from './schema-follow.ts'
-import { useSchemaStore } from './schema-store.ts'
+import { filesHeldBack, holdFilesBack, startedHere } from './schema-follow.ts'
+import { materialiseSchema, useSchemaStore } from './schema-store.ts'
 
 export interface SchemaBoot {
   /** The state this node runs at: the files' version, the deploy's revision. */
@@ -210,21 +214,32 @@ function movedOn(state: NodeSchemaState | undefined, version: string, revision: 
   return movesOn(state, { version, revision })
 }
 
-/** One sync of the directory, with key write-back in development; `node.state` moves on with it. */
+/**
+ * One sync of the directory, with key write-back in development; `node.state` moves on with it.
+ * What an earlier change still has to write there is written first, and nothing is read from files
+ * that wait for one. `copied`: the files are a change's own, in a folder apart from the site's.
+ */
 export async function syncSchemaDirectory(
   db: Db,
   config: CromboloConfig,
   node: { nodeId: string; version?: string; revision: string; state?: NodeSchemaState },
-  options: Partial<SyncOptions> = {},
+  { copied = false, ...options }: Partial<SyncOptions> & { copied?: boolean } = {},
+  tries = 5,
 ): Promise<SyncReport> {
   // The files are read under the lock the backoffice's schema writes hold, so a
   // sync never applies a snapshot that a later backoffice change has overtaken.
   return db.locks.withLock(Locks.Schema, async () => {
     const held = options.dryRun ? undefined : filesHeldBack(config)
     if (held) return emptySyncReport('refused', { reason: held })
+    const own = !options.dryRun && !copied
+    const waiting = own ? await definitionsFinished(db, config) : undefined
+    if (waiting) return emptySyncReport('refused', { reason: waitingSaid(waiting) })
+    if (own) await reached('sync:to-read')
+    const overtaken = own ? definitionsOvertaken(config) : undefined
     const loaded = loadSchemaDirectory(config.schemaDir, {
       componentsDir: config.componentsDir,
     })
+    if (own) await reached('sync:read')
     for (const file of folderNameFindings(config).passedOver)
       logger('schema').warning('{file} {why}', { file, why: PASSED_OVER })
     const moves = options.dryRun
@@ -236,11 +251,21 @@ export async function syncSchemaDirectory(
         db,
         loaded,
         { nodeId: node.nodeId, version: loaded.set.version, revision: node.revision },
-        { ...syncOptionsFor(config), ...options },
+        {
+          ...syncOptionsFor(config),
+          ...options,
+          ...(overtaken ? { overtaken } : {}),
+        },
       )
     } finally {
       if (report?.action === 'applied') moves?.made()
       else moves?.back()
+    }
+    // By another process on SQLite, where the lock is this one's alone, or by what a stopped server
+    // had sent on Postgres, which can land after its lock is free.
+    if (report.overtaken && tries > 1) {
+      await Bun.sleep(50)
+      return syncSchemaDirectory(db, config, node, options, tries - 1)
     }
     if (
       report.action === 'applied' &&
@@ -263,6 +288,64 @@ const OLDER_THAN_SETTINGS = {
   deleted:
     "The workflow \"{name}\" was deleted in Settings and the site's files still have it. It doesn't apply. Take {file} out of the site's code: a deployment with a new version and the file brings the workflow back.",
 } as const
+
+/** The site's files taken in as it starts, or why it doesn't; `dryRun` changes nothing. */
+async function takenAtStart(
+  db: Db,
+  config: CromboloConfig,
+  node: { nodeId: string; revision: string },
+  { dryRun = false } = {},
+): Promise<SyncReport> {
+  if (!config.development) {
+    // A rolling deploy expands; anything needing data refuses and names the command.
+    const check = await checkSchemaDirectory(db, config, node)
+    // What the sync itself refuses is said by it, below: no data work settles that.
+    const work = check.outstanding.some((finding) => finding.code !== 'sync-refused')
+    if (check.sync.action === 'would-apply' && work) throw new UpgradeRequiredError(check)
+  }
+  const report = await syncSchemaDirectory(db, config, node, { redirects: true, dryRun })
+  if (report.action === 'refused') throw new SchemaBootError(report)
+  return report
+}
+
+/** What would stop the site's next start: the files that are broken, or why it takes none. */
+export interface NextStart {
+  /** Whether a start reads the files. */
+  reads: boolean
+  problems: SchemaProblem[]
+  /** Why, where no one file is to blame. */
+  reason?: string
+}
+
+/** Story 1285: whether the site would start on the definitions it has now, asked while it runs. */
+export async function nextStart(db: Db, config: CromboloConfig): Promise<NextStart> {
+  const owns = config.role === 'all' || config.role === 'api'
+  if (!config.syncSchemaAtBoot || !owns) return { reads: false, problems: [] }
+  const { schemaStore: store, schemaCacheDir } = config
+  if (store) mkdirSync(dirname(schemaCacheDir), { recursive: true })
+  // A start takes the store's files, copied here beside where it would, to find the same imports.
+  const copy = store && mkdtempSync(`${schemaCacheDir}-next-`)
+  try {
+    if (store && copy) await materialiseSchema(store, copy)
+    const from = copy ? { ...config, schemaDir: copy } : config
+    if (!existsSync(from.schemaDir)) return { reads: false, problems: [] }
+    await takenAtStart(
+      db,
+      from,
+      { nodeId: config.nodeId, revision: config.schemaRevision },
+      { dryRun: true },
+    )
+    return { reads: true, problems: [] }
+  } catch (error) {
+    if (error instanceof SchemaBootError && error.report.problems.length > 0)
+      return { reads: true, problems: error.report.problems }
+    if (error instanceof SchemaBootError || error instanceof UpgradeRequiredError)
+      return { reads: true, problems: [], reason: error.message }
+    throw error
+  } finally {
+    if (copy) rmSync(copy, { recursive: true, force: true })
+  }
+}
 
 /** `listed: false` for a command, which is no server of the site's (story 1111). */
 export async function bootSchema(
@@ -301,21 +384,27 @@ export async function bootSchema(
   })
   const nodeState = { version: loaded.set.version, revision: config.schemaRevision, ...own }
   await record(nodeState)
+  const waiting = config.syncSchemaAtBoot
+    ? await db.locks.withLock(Locks.Schema, () => definitionsFinished(db, config))
+    : undefined
+  if (waiting) {
+    logger('schema').warning('Started on the definitions the database has: {why}', {
+      why: waitingSaid(waiting),
+    })
+    holdFilesBack(config, `The site’s files can’t be read or changed here: ${waitingSaid(waiting)}`)
+    await ensureSystemMemberTypes(db)
+    await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
+    const followed = await followRaised(db, nodeState, VERSION)
+    const behind = compareStates(nodeState, await currentSchemaState(db)) < 0
+    return { nodeState, nodeId, report: undefined, compatibilityMode: behind, followed }
+  }
   if (!config.syncSchemaAtBoot) {
     const followed = await followRaised(db, nodeState, VERSION)
     return { nodeState, nodeId, report: undefined, compatibilityMode: false, followed }
   }
 
   const node = { nodeId, revision: config.schemaRevision }
-  if (!config.development) {
-    // A rolling deploy expands; anything needing data refuses and names the command.
-    const check = await checkSchemaDirectory(db, config, node)
-    // What the sync itself refuses is said by it, below: no data work settles that.
-    const work = check.outstanding.some((finding) => finding.code !== 'sync-refused')
-    if (check.sync.action === 'would-apply' && work) throw new UpgradeRequiredError(check)
-  }
-  const report = await syncSchemaDirectory(db, config, node, { redirects: true })
-  if (report.action === 'refused') throw new SchemaBootError(report)
+  const report = await takenAtStart(db, config, node)
   for (const ahead of report.workflowsAhead ?? [])
     logger('schema').warning(OLDER_THAN_SETTINGS[ahead.how], { ...ahead })
   await ensureSystemMemberTypes(db)
@@ -364,7 +453,9 @@ export function watchSchema(
     }
     running = true
     try {
-      onReport(await syncSchemaDirectory(db, config, node, { running: true, redirects: true }))
+      const report = await syncSchemaDirectory(db, config, node, { running: true, redirects: true })
+      // Still being changed: whatever changes them has this called again.
+      if (!report.overtaken) onReport(report)
     } catch (error) {
       if (!closed) logger('schema').error('Watching the schema files failed', { error })
     } finally {

@@ -172,7 +172,7 @@ describe(`a note (${dialectUnderTest})`, () => {
     expect(await finishWork(db, kind(), failing, id)).toBe('failed')
     expect(await held(db)).toMatchObject([{ stepsDone: ['one'], problem: 'The disk is full.' }])
     expect(await unfinishedSaid(db, [kind() as WorkKind])).toEqual([
-      'a change isn’t finished. The site finishes it within a minute, or when it is next started. The last try failed: The disk is full.',
+      'a change isn’t finished. The site will finish it within a minute, or when it next starts. The last try failed: The disk is full.',
     ])
     expect(await finishWork(db, kind(), hands(did), id)).toBe('done')
     expect(did).toEqual(['one a change', 'two a change'])
@@ -256,7 +256,7 @@ describe(`work noted before its files (${dialectUnderTest})`, () => {
     expect(await finishWork(db, needs, hands(did), id, { place: mine })).toBe('waiting')
     expect(did).toEqual([])
     expect(await unfinishedSaid(db, [needs as WorkKind], mine)).toEqual([
-      'an install isn’t finished. Only the server that began it has the files it needs, on web-2. Start that server, which finishes it.',
+      'an install isn’t finished. Only the server that began it has the files it needs, on web-2. Start that server, and it will finish it.',
     ])
     expect(await finishWork(db, needs, hands(did), id, { place: theirs })).toBe('taken-back')
   })

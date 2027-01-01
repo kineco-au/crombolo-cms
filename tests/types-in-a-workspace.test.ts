@@ -100,7 +100,7 @@ describe(`a type an earlier release left with no file (${dialectUnderTest})`, ()
     // Said once, and nothing of the place it is noted at.
     const said = await refused.text()
     expect(
-      said.split('The type \\"Left\\" had no file, so its deletion can’t be undone.'),
+      said.split('The type \\"Left\\" had no file, so its deletion can’t be reverted.'),
     ).toHaveLength(2)
     expect(said).not.toContain('.type.ts')
     expect(await s.statusOf(PAGE, key)).toBe(404)

@@ -350,7 +350,7 @@ describe('a command cut off while a site stages, publishes or undoes', () => {
     })
     expect(await asked('POST', `changes/${keyOf(1)}/revert`, dropped)).toMatchObject({
       kind: 'timeout',
-      message: expect.stringContaining('It may still be undoing the change there'),
+      message: expect.stringContaining('It may still be reverting the change there'),
       hint: expect.stringContaining('crombolo changes --profile riverside'),
     })
     const stage = await asked(

@@ -6,7 +6,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { connect, type DialectName, NodeRepository } from '@crombolo/data'
+import { connect, type Db, type DialectName, NodeRepository } from '@crombolo/data'
 import { encodePng, installBundleContent, revertImport, VERSION } from '@crombolo/server'
 import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
 import { someone } from './content-site.ts'
@@ -313,7 +313,7 @@ async function copiedFromRun(
   admin: (statement: string) => Promise<void>,
 ): Promise<void> {
   const own = Bun.env.CROMBOLO_TEST_RUN
-  if (!own || !run.endsWith(`_${own}`))
+  if (!own || !run.replace(/(_start_\w+)?$/, '').endsWith(`_${own}`))
     throw new Error(`${run} is not this run's own database, so nobody is put out of it.`)
   for (let tries = 1; ; tries++) {
     await admin(
@@ -326,6 +326,9 @@ async function copiedFromRun(
     }
   }
 }
+
+/** The databases on Postgres of the sites begun from a start, which go as each is closed. */
+const copies = new WeakMap<Db, string>()
 
 /** The database as it stands, and how a copy of it is opened. */
 async function kept(s: OperationsSite, dir: string): Promise<() => Promise<typeof s.db>> {
@@ -356,8 +359,9 @@ async function kept(s: OperationsSite, dir: string): Promise<() => Promise<typeo
       await sql.close()
     }
   }
-  await s.h.db.close()
-  await copiedFromRun(base.pathname.slice(1), start, admin)
+  const copy = copies.get(s.db)
+  if (!copy) await s.h.db.close()
+  await copiedFromRun(copy ?? base.pathname.slice(1), start, admin)
   return async () => {
     const name = `${start}_${crypto.randomUUID().slice(0, 8)}`
     await admin(`CREATE DATABASE "${name}" TEMPLATE "${start}"`)
@@ -369,6 +373,7 @@ async function kept(s: OperationsSite, dir: string): Promise<() => Promise<typeo
       await close()
       await admin(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`)
     }
+    copies.set(db, name)
     return db
   }
 }
@@ -518,7 +523,7 @@ export async function waitingUndo(undone: Response): Promise<string | undefined>
 
 /**
  * Publishes a change that waits, going ahead with all it asks about. Where it and Main changed the
- * same thing it is made a workspace first, as only one of those can be answered in.
+ * same thing, its own side is kept on it (story 1333).
  */
 export async function waitingPublished(s: OperationsSite, change: string): Promise<Response> {
   const at = `${WORKSPACES}/${change}`
@@ -529,7 +534,6 @@ export async function waitingPublished(s: OperationsSite, change: string): Promi
   }
   const view = async () => (await (await s.send('GET', `${at}/publish`)).json()) as Asked
   let plan = await view()
-  if (plan.conflicts.length > 0) await (await s.send('POST', `${at}/editable`)).text()
   for (const { key, field } of plan.conflicts)
     await (
       await s.send('POST', `${at}/conflicts`, { page: key, answers: { [field]: 'mine' } })

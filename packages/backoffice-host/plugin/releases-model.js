@@ -19,7 +19,7 @@ export const RELEASE_WORDS = {
   addWorkspace: 'Add workspace',
   addTo: 'Add to release',
   takeOut: 'Take out',
-  settle: 'Settle',
+  settle: 'Resolve',
   publish: GO_LIVE_WORDS.publish,
   change: 'Change time',
   unschedule: GO_LIVE_WORDS.unschedule,

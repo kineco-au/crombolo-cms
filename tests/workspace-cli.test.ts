@@ -277,6 +277,17 @@ describe('workspaces from the command line', () => {
         theirs: 'Edited in Main',
       }),
     ])
+    // Story 1343: a publish names it and is refused, rehearsed or not.
+    for (const how of ['--dry-run', '--yes']) {
+      const refused = cli(siteA(), ['workspace', 'publish', mine.key, how])
+      const all = refused.out + refused.err
+      expect(all, how).toContain('title was changed in both the workspace and Main.')
+      expect(all, how).toContain('crombolo workspace resolve')
+      expect(all, how).not.toContain('undefined')
+      expect(refused.code, how).toBe(OUTCOMES.conflicts_found.code)
+    }
+    expect(await titleIn(siteA(), HOME())).toBe('Edited in Main')
+
     ok(siteA(), 'workspace', 'resolve', mine.key, items[0]?.item as string, '--mine')
     expect(cli(siteA(), ['workspace', 'conflicts', mine.key]).code).toBe(0)
 
@@ -294,6 +305,26 @@ describe('workspaces from the command line', () => {
     expect(merge).toBeDefined()
     await undoneByCommand((args) => cli(siteA(), [...args]), merge.id)
     expect(await titleIn(siteA(), HOME())).toBe('Edited in Main')
+  }, 120_000)
+
+  test('the conflicts of a change with no workspace are listed and settled on it (story 1333)', async () => {
+    const { items } = json<{ items: Array<{ id: string; name: string }> }>(siteA(), 'changes')
+    const { undoWorkspace } = json<{ undoWorkspace: string }>(
+      siteA(),
+      'revert',
+      items[0]?.id as string,
+      '--yes',
+    )
+    await sharedEdit(siteA(), HOME(), 'Edited since')
+    const name = `Revert of ${items[0]?.name}`
+    const met = cli(siteA(), ['workspace', 'conflicts', name, '-o', 'json'])
+    expect(met.code, met.err).toBe(OUTCOMES.conflicts_found.code)
+    const [{ item }] = (JSON.parse(met.out) as { items: [{ item: string }] }).items
+    ok(siteA(), 'workspace', 'resolve', name, item, '--mine')
+    expect(cli(siteA(), ['workspace', 'conflicts', undoWorkspace]).code).toBe(0)
+    ok(siteA(), 'changes', 'publish', undoWorkspace, '--yes')
+    expect(await titleIn(siteA(), HOME())).toBe('Spring sale')
+    await sharedEdit(siteA(), HOME(), 'Edited in Main')
   }, 120_000)
 
   test('changes check renders what the site shares, and refuses a change it does not hold', () => {

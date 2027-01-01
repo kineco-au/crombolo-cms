@@ -48,7 +48,7 @@ describe('a site that has been worked in', () => {
     expect(ok('types', 'show', 'plain', '--workspace', 'Places')).toContain('place')
     const inMain = cliLive(here, added, hosted)
     expect(inMain.code).not.toBe(0)
-    expect(inMain.out + inMain.err).toContain('without a new version')
+    expect(inMain.out + inMain.err).toContain('but their version is still')
   }, 90_000)
 
   test('has none changed in a workspace where they change only with a deploy', () => {

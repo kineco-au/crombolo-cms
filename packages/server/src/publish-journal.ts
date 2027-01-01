@@ -61,7 +61,7 @@ export interface JournalSite {
 export const PUBLISHED_NOT_FINISHED =
   'It is published. Some of what follows isn’t finished yet. The site tries again every minute.'
 export const UNDONE_NOT_FINISHED =
-  'It is undone. Some of what follows isn’t finished yet. The site tries again every minute.'
+  'It’s reverted, but the site is still finishing up. It tries again every minute.'
 
 const DATABASE_ID = 'Crombolo.DatabaseId'
 

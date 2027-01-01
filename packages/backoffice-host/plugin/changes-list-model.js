@@ -30,14 +30,14 @@ export const CHANGE_TAGS = {
   staged: { says: 'From another site', ...GREY },
   ...GO_LIVE_TAGS,
   published: { says: 'Published', ...GREEN },
-  undone: { says: 'Undone', ...GREY },
+  undone: { says: 'Reverted', ...GREY },
 }
 
 const NAMED = {
   edit: 'Edits in Main',
   bundle: 'Import',
   replace: 'Import',
-  revert: 'Undo',
+  revert: 'Revert',
   outside: 'Changes to files',
   approval: 'Approval',
 }
