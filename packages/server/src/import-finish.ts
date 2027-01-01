@@ -8,6 +8,7 @@
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import {
+  ContentBusyError,
   classifyContention,
   currentSchemaState,
   type Db,
@@ -32,6 +33,7 @@ import {
   NEXT_DIR,
   promoteStaged,
   RUN_BACKUP_DIR,
+  swappedSections,
   swapStaged,
 } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
@@ -48,12 +50,15 @@ import { openSecret, sealSecret } from './secrets.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
 import { cancelExpected, markRunPending, reconcileSiteFiles } from './site-files.ts'
+import { beforeUndo, leftOut } from './undo-unfinished.ts'
 import { isThisProcess, stillAtWork, type WorkMark, workMark } from './work-mark.ts'
 
 const log = logger('transfer')
 
 const NOTE = 'Crombolo.ImportToFinish:'
 const CLEARED = 'Crombolo.ImportCleared:'
+/** An import undone before all of its files were in: undoing that doesn't bring them (story 1322). */
+const LEFT_OUT = 'Crombolo.ImportLeftOut:'
 const PLAN_FILE = 'importing.json'
 const SITE_DATA_FILE = 'site-data.sealed'
 const PENDING = 'pending-'
@@ -117,12 +122,20 @@ const importLeft = (run: string, folder: string): string =>
 const importOvertaken = (run: string): string =>
   `The import ${run} was cut short, and a later one has put in all it would have.`
 
+const importUndone = (run: string): string =>
+  `The import ${run} was cut short, and has been undone since.`
+
+export const importNeverWhole = (run: string): string =>
+  `Not all files of the import ${run} went in before it was undone. Import the package again to put them in.`
+
 export const importCleared = (run: string): string =>
   `The import ${run}, which was cut short, has nothing left to finish: this one put in all it would have.`
 
 export interface ImportToFinish extends NotedImport {
   /** Its folder's name until the run's own takes its place. */
   dir: string
+  /** Cleared as it was undone, not by a later import. */
+  undone?: true
 }
 
 /** Notes it in the transaction of its content, as later than each noted already. */
@@ -264,7 +277,7 @@ const withBundles = (db: Db, noted: ImportToFinish[]): Promise<ImportToFinish[]>
  * Takes out of each cleared import's folder what it would have put in, keeping what its undo needs.
  * One whose folder isn't on this server is remembered, as the folder may come back.
  */
-async function tidyCleared(db: Db, config: CromboloConfig): Promise<void> {
+export async function tidyCleared(db: Db, config: CromboloConfig): Promise<void> {
   for (const one of await notesUnder(db, CLEARED)) {
     const found = folderOf(config, one)
     const plan = found ? readPlan(found) : undefined
@@ -274,6 +287,87 @@ async function tidyCleared(db: Db, config: CromboloConfig): Promise<void> {
     for (const name of [...STAGED_DIRS, SITE_DATA_FILE, PLAN_FILE])
       rmSync(join(kept, name), { recursive: true, force: true })
     await deleteKeyValue(db, CLEARED + one.run)
+  }
+}
+
+/** Thrown where an import is still being finished as it is to be undone. */
+export class StillFinishingError extends ContentBusyError {
+  constructor() {
+    super('lockTimeout')
+  }
+}
+
+const notedFor = async (db: Db, run: string) =>
+  (await importsToFinish(db)).find((one) => one.run === run)
+
+export const isToFinish = async (db: Db, run: string): Promise<boolean> =>
+  (await notedFor(db, run)) !== undefined
+
+/**
+ * Story 1322: leaves an import that isn't whole as its undo can take it, under the schema lock:
+ * in its own folder, and its files either all in or none of them.
+ */
+export async function readyToUndo(db: Db, config: CromboloConfig, run: string): Promise<void> {
+  const noted = await notedFor(db, run)
+  const found = noted ? folderOf(config, noted) : undefined
+  const plan = found ? readPlan(found) : undefined
+  const own = join(runsDir(config), run)
+  const first = beforeUndo({
+    noted: noted !== undefined,
+    atWork: Boolean(plan?.by && stillAtWork(plan.by)),
+    swaps: Boolean(plan?.sections.length),
+    begun: found === own && new RevertProgress(own, run).begun,
+    swapped: swappedSections(config, run).length > 0,
+  })
+  if (first === 'wait') throw new StillFinishingError()
+  if (!noted || !found || !plan) return
+  // What it kept to put back is looked for in the run's own folder.
+  if (found !== own) promoteStaged(config, found, run)
+  if (first === 'swap')
+    await swapImport(db, plan.schemaDir ? { ...config, schemaDir: plan.schemaDir } : config, noted)
+}
+
+/** Ends an import in the transaction that undoes it, and remembers what never went in. */
+export async function clearUndone(tx: Db, config: CromboloConfig, run: string): Promise<void> {
+  const noted = await notedFor(tx, run)
+  if (!noted) return
+  const found = folderOf(config, noted)
+  const plan = found ? readPlan(found) : undefined
+  const left = leftOut(
+    found && plan
+      ? {
+          swaps: plan.sections.length > 0,
+          swapped: swappedSections(config, run).length > 0,
+          code: plan.code.length > 0,
+          coded: new RevertProgress(found, run).has('installed code'),
+          siteData: plan.siteData,
+        }
+      : undefined,
+  )
+  if (left) await writeKeyValue(tx, LEFT_OUT + run, run)
+  await writeKeyValue(tx, CLEARED + run, JSON.stringify({ ...noted, undone: true }))
+  await deleteKeyValue(tx, NOTE + run)
+}
+
+/** What to say as an import is brought back by undoing its undo, where not all of it was in. */
+export async function neverWhole(db: Db, run: string): Promise<string | undefined> {
+  const row = await db.q
+    .selectFrom('key_value')
+    .select('key')
+    .where('key', '=', LEFT_OUT + run)
+    .executeTakeFirst()
+  return row ? importNeverWhole(run) : undefined
+}
+
+/** An undo by a release before 0.118.0 left the import's note: it is cleared now. */
+async function clearUndoneBefore(db: Db, config: CromboloConfig): Promise<void> {
+  const runs = new TransferRunRepository(db)
+  const undone = async (run: string) => (await runs.byId(run))?.status === 'reverted'
+  for (const { run } of await importsToFinish(db)) {
+    if (!(await undone(run))) continue
+    await db.locks.withLock(Locks.Schema, async () => {
+      if (await undone(run)) await db.transaction((tx) => clearUndone(tx, config, run))
+    })
   }
 }
 
@@ -352,7 +446,8 @@ export async function afterFailure(
   }
   if (!noted && cleared) {
     leaveImport(config, cleared)
-    return { error: failedAfter(error, importOvertaken(cleared.run)) }
+    const words = cleared.undone ? importUndone(cleared.run) : importOvertaken(cleared.run)
+    return { error: failedAfter(error, words) }
   }
   if (!noted) return committed ? { error } : { tidy: true, error }
   if (!committed || classifyContention(error) === 'heldTooLong')
@@ -376,6 +471,7 @@ export async function afterFailure(
  */
 export async function finishImports(db: Db, config: CromboloConfig): Promise<string[]> {
   const finished: string[] = []
+  await clearUndoneBefore(db, config)
   await tidyCleared(db, config)
   for (const toFinish of await importsToFinish(db)) {
     const { run } = toFinish
@@ -390,9 +486,14 @@ export async function finishImports(db: Db, config: CromboloConfig): Promise<str
     }
     if (plan.by && stillAtWork(plan.by)) continue
     const there = plan.schemaDir ? { ...config, schemaDir: plan.schemaDir } : config
-    const swapped = await takeUp(db, there, toFinish)
-    if (!swapped) continue
-    await finishImport(db, there, run, swapped)
+    try {
+      const swapped = await takeUp(db, there, toFinish)
+      if (!swapped) continue
+      await finishImport(db, there, run, swapped)
+    } catch (error) {
+      leaveImport(config, toFinish)
+      throw error
+    }
     log.warning('The import {run}, which was cut short, is finished.', { run })
     finished.push(run)
   }

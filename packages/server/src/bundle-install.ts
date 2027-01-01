@@ -169,6 +169,7 @@ import {
   importCleared,
   importCutShort,
   leaveImport,
+  neverWhole,
   noteImport,
   planImport,
   swapImport,
@@ -1870,6 +1871,8 @@ export interface RevertedSections extends RestoredFiles {
   mediaKept?: string[]
   /** Story 1139: the site's files and code changed since that it left as they are, by path. */
   filesKept?: string[]
+  /** Story 1322: that not all of the import's files had gone in, where its undo is undone. */
+  filesMissing?: string
 }
 
 /** Puts the dictionary back as a run found it. */
@@ -2150,10 +2153,11 @@ export async function sectionsAfter(
    */
   begin: () => Promise<{ run: string | undefined } | undefined>,
   answer: DictionaryAnswer = {},
-  /** What was there as it asked; undefined where nothing kept that. */
-  asked?: AskedOfRevert,
+  /** What was there as it asked, or what asks it under the lock; undefined where nothing kept that. */
+  asks?: AskedOfRevert | (() => Promise<AskedOfRevert>),
 ): Promise<RevertedSections | undefined> {
   const { installed, again } = await sectionsOf(db, runId)
+  let asked: AskedOfRevert | undefined
   const undone = async () => {
     const begun = await begin()
     if (!begun) return undefined
@@ -2170,12 +2174,13 @@ export async function sectionsAfter(
   }
   // Types put back write items again. On Postgres `begin` holds the pages to the end, so what
   // comes before them in the order is taken first (story 1069).
-  const started = await db.locks.withLock(Locks.Schema, () =>
-    swappedSections(config, installed).includes('schema') ||
-    Object.keys(asked?.files?.put ?? {}).some(isDefinitionKey)
+  const started = await db.locks.withLock(Locks.Schema, async () => {
+    asked = typeof asks === 'function' ? await asks() : asks
+    return swappedSections(config, installed).includes('schema') ||
+      Object.keys(asked?.files?.put ?? {}).some(isDefinitionKey)
       ? holdingEveryItem(db, undone)
-      : undone(),
-  )
+      : undone()
+  })
   if (!started) return undefined
   // Not under the lock: installing the site's packages can take minutes.
   const { revertRunId, dir, progress, back } = started
@@ -2188,8 +2193,10 @@ export async function sectionsAfter(
   const media = await revertMedia(await mediaStoreFor(config), dir, again, progress, asked)
   if (revertRunId) await revertFinished(db, revertRunId)
   progress.over()
+  const filesMissing = again ? await neverWhole(db, installed) : undefined
   return {
     ...back,
+    ...(filesMissing ? { filesMissing } : {}),
     ...(media.put.length > 0 ? { media: media.put } : {}),
     ...(media.kept.length > 0 ? { mediaKept: media.kept } : {}),
     ...(filesKept.length > 0 ? { filesKept } : {}),
