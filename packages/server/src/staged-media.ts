@@ -38,17 +38,24 @@ export async function holdStaged(
   await store.put(stagedKey(workspaceKey, key), bytes)
 }
 
+/** A file that came with a change, or what reads it once it is known to be needed. */
+export type FileCame = Uint8Array | (() => Promise<Uint8Array>)
+const bytesOf = async (file: FileCame) => (typeof file === 'function' ? file() : file)
+
 /** Files held as one staging goes, so that what it held can be put back as it was. */
 export interface FilesHeld {
-  hold(workspaceKey: string, key: string, bytes: Uint8Array): Promise<void>
+  hold(workspaceKey: string, key: string, file: FileCame): Promise<void>
   /** Each file held is gone again, or as it was before. */
   letGo(): Promise<void>
+  /** The key of a workspace that the staging opens, which its files are held under before it is. */
+  readonly opens?: string
 }
 
 export function filesHeld(store: MediaStore): FilesHeld {
   const held: Array<{ workspaceKey: string; key: string; was: Uint8Array | undefined }> = []
   return {
-    async hold(workspaceKey, key, bytes) {
+    async hold(workspaceKey, key, file) {
+      const bytes = await bytesOf(file)
       const was = await openStaged(store, workspaceKey, key)
       held.push({ workspaceKey, key, was: was && new Uint8Array(await was.bytes()) })
       await holdStaged(store, workspaceKey, key, bytes)
@@ -58,6 +65,112 @@ export function filesHeld(store: MediaStore): FilesHeld {
         if (was) await holdStaged(store, workspaceKey, key, was)
         else await store.delete(stagedKey(workspaceKey, key))
     },
+  }
+}
+
+export interface FileToHold {
+  workspaceKey: string
+  key: string
+  file: FileCame
+  /** Taken only in place of one the workspace holds. */
+  onlyInPlace?: boolean
+}
+
+/** What becomes of a file that came: held as new, put in place of one unless it is the same, or left. Pure. */
+export function holdingOf(
+  file: { onlyInPlace?: boolean },
+  held: boolean,
+): 'new' | 'replaces' | 'left' {
+  if (held) return 'replaces'
+  return file.onlyInPlace ? 'left' : 'new'
+}
+
+/**
+ * The files of a staging whose work is one transaction (story 1314): held before it begins, under
+ * its locks, so that it waits for no store. `replaced` says whether one that takes another's place
+ * does so then, to be put back where the staging fails, or only once it has committed.
+ */
+export class StagingFiles implements FilesHeld {
+  readonly opens = crypto.randomUUID()
+  readonly #store: MediaStore
+  readonly #replaced: 'before' | 'after'
+  readonly #done = new Map<string, { undo: () => Promise<void>; last?: () => Promise<void> }>()
+  readonly #inPlaces = new Set<string>()
+  #used = new Set<string>()
+
+  constructor(store: MediaStore, replaced: 'before' | 'after') {
+    this.#store = store
+    this.#replaced = replaced
+  }
+
+  async before(files: readonly FileToHold[]): Promise<void> {
+    const keys = new Map<string, Set<string>>()
+    for (const { workspaceKey } of files)
+      if (!keys.has(workspaceKey))
+        keys.set(workspaceKey, new Set(await stagedKeys(this.#store, workspaceKey)))
+    for (const each of files) {
+      const { workspaceKey, key } = each
+      const as = holdingOf(each, keys.get(workspaceKey)?.has(key) === true)
+      if (as === 'left') continue
+      const bytes = await bytesOf(each.file)
+      if (as === 'new') {
+        this.#done.set(stagedKey(workspaceKey, key), {
+          undo: () => this.#store.delete(stagedKey(workspaceKey, key)),
+        })
+        await holdStaged(this.#store, workspaceKey, key, bytes)
+      } else await this.#inPlace(workspaceKey, key, bytes)
+    }
+  }
+
+  async #inPlace(workspaceKey: string, key: string, bytes: Uint8Array): Promise<void> {
+    const at = stagedKey(workspaceKey, key)
+    this.#inPlaces.add(at)
+    // The last of several that come for one key is the one it is left with.
+    const earlier = this.#done.get(at)
+    const now = await openStaged(this.#store, workspaceKey, key)
+    const was = now && new Uint8Array(await now.bytes())
+    const put = () => holdStaged(this.#store, workspaceKey, key, bytes)
+    if (was && Buffer.from(was).equals(Buffer.from(bytes))) {
+      if (!earlier) this.#done.set(at, { undo: async () => {} })
+    } else if (this.#replaced === 'after') this.#done.set(at, { undo: async () => {}, last: put })
+    else {
+      const back = () =>
+        was ? holdStaged(this.#store, workspaceKey, key, was) : this.#store.delete(at)
+      this.#done.set(at, { undo: earlier?.undo ?? back })
+      await put()
+    }
+  }
+
+  /** The staging's transaction begins, or begins again: which files it needs is said anew. */
+  begun(): void {
+    this.#used = new Set()
+  }
+
+  /** Whether one that came is for the place of one that the workspace holds. */
+  inPlace(workspaceKey: string, key: string): boolean {
+    return this.#inPlaces.has(stagedKey(workspaceKey, key))
+  }
+
+  /** The staging needs this one. One nobody foresaw is held now. */
+  async hold(workspaceKey: string, key: string, file: FileCame): Promise<void> {
+    const at = stagedKey(workspaceKey, key)
+    this.#used.add(at)
+    if (!this.#done.has(at)) await this.before([{ workspaceKey, key, file }])
+  }
+
+  /** The staging stands: what it came not to need goes, and what takes another's place last does so. */
+  async stands(): Promise<void> {
+    const done = [...this.#done]
+    this.#done.clear()
+    for (const [at, { undo, last }] of done)
+      if (!this.#used.has(at)) await undo()
+      else await last?.()
+  }
+
+  async letGo(): Promise<void> {
+    const done = [...this.#done.values()].reverse()
+    this.#done.clear()
+    for (const { undo } of done) await undo()
   }
 }
 

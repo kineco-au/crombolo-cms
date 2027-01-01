@@ -67,7 +67,7 @@ import {
   reconcile,
 } from './linked-state.ts'
 import { atMainsVersion } from './mains-version.ts'
-import { holdStaged, openStaged, stagedKey, stagedKeys, sweepStaged } from './staged-media.ts'
+import { type FilesHeld, StagingFiles, sweepStaged } from './staged-media.ts'
 import { createEnds } from './workspace-end.ts'
 import { STAGED_WHOLE, sentWords } from './workspaces.ts'
 
@@ -432,67 +432,58 @@ export async function stageAgain(
   })
   const store = options.media.store
   let done: Again | undefined
-  let replacing: Array<[key: string, bytes: Uint8Array]> = []
-  let held: string[] = []
-  const letGo = async () => {
-    for (const key of held) await store.delete(stagedKey(input.workspace.key, key))
-    held = []
+  // A file under a key the workspace lacks is held before the commit, one it has after, but every
+  // one is read before: a file changed since the check undoes it all.
+  const held = new StagingFiles(store, 'after')
+  const carried = [...media].flatMap(([url, file]) => {
+    const key = carriedKey(options.media, url)
+    return key ? [{ url, key, file }] : []
+  })
+  const stageHeld = async () => {
+    const now = await new WorkspaceRepository(options.db).byId(input.workspace.id)
+    const anew = now?.stagedAsCame === true
+    const inChange = namedByChange(input.change)
+    if (!input.check)
+      await held.before(
+        carried
+          .filter(({ url }) => !anew || inChange.has(url))
+          .map(({ url, key, file }) => ({
+            ...{ workspaceKey: anew ? held.opens : input.workspace.key, key, file },
+            onlyInPlace: !inChange.has(url),
+          })),
+      )
+    await new DocumentRepository(options.db, options.repository).atomically(async (_all, tx) => {
+      held.begun()
+      const { delta, ...staged } = await stageOn(options, tx, input, held)
+      done = staged
+      if (input.check) throw new Undone()
+      if (!staged.replaced) {
+        const named = namedByChange(delta)
+        for (const { url, key, file } of carried)
+          if (named.has(url) || held.inPlace(input.workspace.key, key))
+            await held.hold(input.workspace.key, key, file)
+      }
+      await workHappened(tx, { workspace: input.workspace.key })
+    })
+    await held.stands()
   }
   try {
     await options.db.locks.withLock(Locks.Schema, () =>
       options.db.locks.withLock(Locks.MediaTree, () =>
-        new DocumentRepository(options.db, options.repository).atomically(async (_all, tx) => {
-          held = []
-          try {
-            const staged = await stageOn(options, tx, input)
-            if (input.check) {
-              done = staged
-              throw new Undone()
-            }
-            if (staged.replaced) {
-              const { delta: _, ...outcome } = staged
-              done = outcome
-              await workHappened(tx, { workspace: input.workspace.key })
-              return
-            }
-            // A file under a key the workspace lacks is held before the commit, one it has after,
-            // but every one is read before: a file changed since the check undoes it all.
-            replacing = []
-            const has = new Set(await stagedKeys(store, input.workspace.key))
-            const named = namedByChange(staged.delta)
-            for (const [url, file] of media) {
-              const key = carriedKey(options.media, url)
-              if (!key || (!named.has(url) && !has.has(key))) continue
-              const bytes = typeof file === 'function' ? await file() : file
-              if (has.has(key)) {
-                const now = await openStaged(store, input.workspace.key, key)
-                if (!now || !Buffer.from(await now.bytes()).equals(Buffer.from(bytes)))
-                  replacing.push([key, bytes])
-              } else {
-                held.push(key)
-                await holdStaged(store, input.workspace.key, key, bytes)
-              }
-            }
-            const { delta: _, ...outcome } = staged
-            done = outcome
-            await workHappened(tx, { workspace: input.workspace.key })
-          } catch (error) {
-            await letGo()
-            throw error
-          }
+        stageHeld().catch(async (error: unknown) => {
+          await held.letGo()
+          throw error
         }),
       ),
     )
   } catch (error) {
     if (error instanceof Undone && done) return { ...done, workspace: undefined }
-    await letGo()
     // What a workspace that was not opened after all holds staged.
     if (input.workspace.stagedAsCame) await sweepStaged(options.db, store)
     if (error instanceof StagingStopped) return refusal(error.conflicts)
     throw error
   }
   if (done?.replaced) await sweepStaged(options.db, store)
-  for (const [key, bytes] of replacing) await holdStaged(store, input.workspace.key, key, bytes)
   return done as Again
 }
 
@@ -501,6 +492,7 @@ async function stageOn(
   options: ChangeTransferOptions,
   db: Db,
   input: AgainInput,
+  held: FilesHeld,
 ): Promise<Again & { delta: Difference }> {
   const { change, prune } = input
   const imported = input.imported === true
@@ -929,7 +921,7 @@ async function stageOn(
   async function replaced(old: Workspace): Promise<Again & { delta: Difference }> {
     const { principal, check, media } = input
     await workspaces.discard(old.id, principal.id, { quiet: check })
-    const outcome = await transfer.stage(
+    const outcome = await createChangeTransfer({ ...options, db, within: held }).stage(
       [{ change, media }],
       principal,
       undefined,

@@ -364,8 +364,10 @@ export class WorkspaceRepository {
     description?: string | null
     /** Opened only to see what something would do, then discarded: raises nothing. */
     quiet?: boolean
+    /** One made for it already, as its files were held before it is opened (story 1314). */
+    key?: string
   }): Promise<Workspace> {
-    const key = normaliseUuid(crypto.randomUUID())
+    const key = normaliseUuid(input.key ?? crypto.randomUUID())
     if (key === MAIN_WORKSPACE_KEY) throw new Error('No workspace may have the key of Main.')
     const now = DbDate.toDb(new Date())
     await this.#db.q

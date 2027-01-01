@@ -230,7 +230,14 @@ import { hashAhead, type PublicBytesFor, publicLineAt } from './public-bytes.ts'
 import { CODE_LEFT_OUT, type CodeLeftOut, sentCodeRefused, siteCodeIn } from './published-code.ts'
 import { revertsToFinish } from './revert-progress.ts'
 import { mediaGroupsSet, mediaPoliciesIn, withMediaAccessOf } from './settings-files.ts'
-import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
+import {
+  type FilesHeld,
+  type FileToHold,
+  filesHeld,
+  openStaged,
+  StagingFiles,
+  sweepStaged,
+} from './staged-media.ts'
 import {
   IMPORT_SOURCE,
   importSnapshot,
@@ -351,6 +358,12 @@ export interface StagedContent {
 
 /** The media files a change brings, by URL; a function reads one only as it is held. */
 export type CarriedMedia = ReadonlyMap<string, Uint8Array | (() => Promise<Uint8Array>)>
+
+/** A change, and the files that came with it. */
+interface Carrying {
+  change: ChangeBundle
+  media: CarriedMedia
+}
 
 /** What staging a site bundle did, or would do with `check`. */
 export type SiteStageOutcome =
@@ -2587,7 +2600,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   async function stage(...asked: Parameters<Stages['stage']>): Promise<StageOutcome> {
     const [bundles, , into, , , , linking] = asked
     if (into && !options.within && linking !== 'again')
-      return wholly((transfer) => transfer.stage(...asked))
+      return wholly((transfer) => transfer.stage(...asked), {
+        into,
+        bundles: await notHeldYet(bundles, into, linking === true),
+      })
     await assertWritable()
     const made: { undo?: () => Promise<void> } = {}
     try {
@@ -2617,33 +2633,68 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   /** Runs a staging in one transaction, under the locks a publish takes: refused, it writes nothing. */
   async function wholly<T extends { refused?: boolean }>(
     run: (transfer: Stages, tx: Db) => Promise<T>,
+    /** What it is to stage, and into which workspace where not one it opens. */
+    { bundles, into }: { bundles: readonly Carrying[]; into?: Workspace },
   ): Promise<T> {
     const store = options.media.store
-    let held = filesHeld(store)
+    const held = new StagingFiles(store, 'before')
+    const stageHeld = async () => {
+      await held.before(filesNamed(bundles, into?.key ?? held.opens))
+      const done = await new DocumentRepository(db, options.repository).atomically(
+        async (_all, tx) => {
+          held.begun()
+          const staged = await run(createChangeTransfer({ ...options, db: tx, within: held }), tx)
+          if (staged.refused) throw new StagedNothing(staged)
+          await reached('staging:files-held')
+          const filled = (staged as { workspace?: Workspace }).workspace
+          if (filled) await workHappened(tx, { workspace: filled.key })
+          return staged
+        },
+      )
+      await held.stands()
+      return done
+    }
     let outcome: T
     try {
       outcome = await db.locks.withLock(Locks.Schema, () =>
         db.locks.withLock(Locks.MediaTree, () =>
-          new DocumentRepository(db, options.repository).atomically(async (_all, tx) => {
-            // Begun again after another write was in its way.
+          stageHeld().catch(async (error: unknown) => {
             await held.letGo()
-            held = filesHeld(store)
-            const done = await run(createChangeTransfer({ ...options, db: tx, within: held }), tx)
-            if (done.refused) throw new StagedNothing(done)
-            await reached('staging:files-held')
-            const filled = (done as { workspace?: Workspace }).workspace
-            if (filled) await workHappened(tx, { workspace: filled.key })
-            return done
+            throw error
           }),
         ),
       )
     } catch (error) {
-      await held.letGo()
       if (error instanceof StagedNothing) return error.outcome as T
       throw error
     }
     await sweepStaged(db, store)
     return outcome
+  }
+
+  /** The files these changes name, as a workspace would hold them. */
+  function filesNamed(bundles: readonly Carrying[], workspaceKey: string): FileToHold[] {
+    return bundles.flatMap(({ change, media }) => {
+      const named = namedByChange(change)
+      return [...media].flatMap(([url, file]) => {
+        const key = named.has(url) ? carriedKey(options.media, url) : undefined
+        return key ? [{ workspaceKey, key, file }] : []
+      })
+    })
+  }
+
+  /** Those that neither this site nor the workspace has: of the others a staging takes nothing. */
+  async function notHeldYet(
+    bundles: readonly Carrying[],
+    into: Workspace,
+    linked: boolean,
+  ): Promise<readonly Carrying[]> {
+    if (linked) return bundles
+    const held = new Set([
+      ...(await new ChangeRepository(db).held(bundles.map((b) => b.change.key))),
+      ...(into.stagedChanges ?? []).map((s) => normaliseUuid(s.key)),
+    ])
+    return bundles.filter((b) => !held.has(normaliseUuid(b.change.key)))
   }
 
   /** Inside a transaction, undoes what `run` wrote where it fails, and nothing else. */
@@ -2821,9 +2872,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             says: `An open workspace here is called "${taken.name}" already, so nothing was staged.`,
           })),
         }
-      workspace = await openToFill(db, (on) => on.open({ name, ownerKey: principal.id, quiet }), {
-        quiet,
-      })
+      workspace = await openToFill(
+        db,
+        (on) => on.open({ name, ownerKey: principal.id, quiet, key: options.within?.opens }),
+        {
+          quiet,
+        },
+      )
       await options
         .schema()
         ?.snapshot(workspace.id, ...(options.within || linking === 'anew' ? [db] : []))
@@ -2985,14 +3040,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           if (!carried.has(url)) continue
           const key = carriedKey(options.media, url)
           if (!key) continue
-          let bytes: Uint8Array
           try {
-            bytes = typeof file === 'function' ? await file() : file
+            await heldFiles.hold(workspace.key, key, file)
           } catch (error) {
             await undo()
             throw error
           }
-          await heldFiles.hold(workspace.key, key, bytes)
         }
       // Story 430: a branch is binned whole, so a page it deletes goes before those below it.
       const deleted = new Map(
@@ -6169,11 +6222,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             false,
             input.asImport !== undefined && into?.stagedReadOnly === false,
           )
-        : wholly(async (transfer, tx) => {
-            for (const before of replacing)
-              await new WorkspaceRepository(tx).discard(before.id, principal.id)
-            return transfer.stage([{ change, media }], principal)
-          }),
+        : wholly(
+            async (transfer, tx) => {
+              for (const before of replacing)
+                await new WorkspaceRepository(tx).discard(before.id, principal.id)
+              return transfer.stage([{ change, media }], principal)
+            },
+            { bundles: [{ change, media }] },
+          ),
     )
     if ('ok' in outcome) return outcome
     if (outcome.workspace) {

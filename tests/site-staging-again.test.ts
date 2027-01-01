@@ -1164,6 +1164,45 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
     expect(body.conflicts).toEqual([expect.objectContaining({ page: banner })])
   }, 120_000)
 
+  test('others are answered while its files are held, however long that takes (story 1314)', async () => {
+    const s = await site()
+    const photo = await s.image('Photo')
+    await s.rebase()
+    const workspace = await s.first(s.bundle((c) => c.value(HOME, 'body', 'From CI')))
+    const next = s.bundle((c) => c.image(photo, key(), 'Late', 'ci03/late.png', 'late'))
+    const write = Bun.write
+    let held = () => {}
+    let goOn = () => {}
+    const came = new Promise<void>((resolve) => {
+      held = resolve
+    })
+    const letGo = new Promise<void>((resolve) => {
+      goOn = resolve
+    })
+    const slow = spyOn(Bun, 'write').mockImplementation((async (to: string, body: Uint8Array) => {
+      if (String(to).includes('.staged')) {
+        held()
+        await letGo
+      }
+      return write(to, body)
+    }) as typeof Bun.write)
+    const staging = s.again(next)
+    await came
+    const beside = await Promise.race([
+      (async () => {
+        const read = await s.h.call(`${V1}/tree/document/root?take=10`)
+        await s.make(key(), 'Beside')
+        return read.status
+      })(),
+      Bun.sleep(1500).then(() => 'not answered meanwhile'),
+    ])
+    goOn()
+    const answered = await staging.finally(() => slow.mockRestore())
+    expect(beside).toBe(200)
+    expect(answered.status, JSON.stringify(answered.body)).toBe(200)
+    expect(await s.heldMedia(workspace)).toEqual({ 'ci03/late.png': 'late' })
+  }, 120_000)
+
   test('one that fails halfway leaves the workspace as it was', async () => {
     const s = await site()
     const photo = await s.image('Photo')
