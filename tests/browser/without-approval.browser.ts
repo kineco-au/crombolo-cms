@@ -13,6 +13,8 @@ import {
   test,
 } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 const APPROVALS = '/crombolo/crombolo/api/approvals'

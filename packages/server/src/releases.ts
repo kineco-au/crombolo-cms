@@ -675,7 +675,7 @@ export function createReleases(options: ReleasesOptions) {
   ): Promise<Workspace[]> => {
     const chosen: Workspace[] = []
     for (const key of new Set(keys.map(normaliseUuid))) {
-      const one = await workspaces.byKey(key)
+      const one = await workspaces.asked(key)
       if (!one || !(await mayOpen(db, one, principal)))
         throw new ApprovalRefused(RELEASE_SAID.noWorkspace, 404)
       if (one.state !== 'open')
@@ -1816,7 +1816,7 @@ export function createReleases(options: ReleasesOptions) {
     /** Takes one out: as it was, with the rest left as they are, scheduled if they were. */
     async remove(principal: Principal, key: string, workspaceKey: string): Promise<ReleaseView> {
       const release = await openOne(key)
-      const one = await workspaces.byKey(workspaceKey)
+      const one = await workspaces.asked(workspaceKey)
       if (!one || one.release?.id !== release.id || !(await mayOpen(db, one, principal)))
         throw new ApprovalRefused(RELEASE_SAID.notIn, 404)
       if (!(await mayPut(one, principal)))

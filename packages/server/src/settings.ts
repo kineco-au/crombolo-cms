@@ -759,7 +759,7 @@ const DECLARED = [
     default: '.crombolo/components',
     section: 'Components',
     description:
-      'Where components are copied so that an edit is picked up without a restart. Inside the site, and cleared when the server starts.',
+      'Where components are copied so that an edit is picked up without a restart. Inside the site. Copies that no server has used for an hour are cleared when one starts.',
   },
   {
     env: 'CROMBOLO_COMPONENTS_GATE_MS',

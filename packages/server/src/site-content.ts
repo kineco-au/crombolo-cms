@@ -255,7 +255,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     if (locked) return Outcome.forbidden(locked)
     const workspace = at().workspace
     if (workspace && !scratch) {
-      const now = await new WorkspaceRepository(db).byKey(workspace.key)
+      const now = await new WorkspaceRepository(db).asked(workspace.key)
       if (now?.sent) return Outcome.forbidden(sentReadOnly(now))
       if (now?.state !== 'open') return Outcome.forbidden(STAGED_READ_ONLY)
       if (now.stagedReadOnly) return Outcome.forbidden(editedWhere(now))

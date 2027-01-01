@@ -1,6 +1,6 @@
 # 1281 — A media item renamed in a workspace is answered with its new path
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.119.0
 **Depends on:** —
 
 ## Story

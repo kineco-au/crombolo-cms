@@ -18,6 +18,7 @@ import {
   lookNow,
   onlyLooking,
   UnfinishedWorkRepository,
+  type WorkMade,
 } from '@crombolo/data'
 import {
   BEAT_SECONDS,
@@ -61,6 +62,9 @@ class JobGivenUp extends Error {
 /** The same request has a job already. */
 class JobThere extends Error {}
 
+/** How long one that is likely to be short is waited for before a job is answered. */
+const BRIEF_MS = 1000
+
 /** A job as it is shown to whoever started it. */
 export interface ChangeJobShown {
   id: string
@@ -103,6 +107,8 @@ export function createChangeJobs(options: {
   db: Db
   environment: string
   beatSeconds?: number
+  /** What sending or deciding a request answers its person, and whether its publish is still to come. */
+  decided?(job: ChangeJob, request: number): Promise<{ publishes: boolean; answer: JobAnswer }>
   /** Told of the copy of a request that is answered in its place. */
   onRewritten?(from: Request, to: Request): void
 }): ChangeJobs {
@@ -148,7 +154,12 @@ export function createChangeJobs(options: {
   const view = async (job: ChangeJob, withAnswer: boolean): Promise<ChangeJobShown> => {
     const running = job.state === 'running'
     // What follows its commit is another server's to finish.
-    const left = job.state === 'done' && !job.answer && (await finishing(job))
+    const unanswered = job.state === 'done' && !job.answer
+    const { request, ...made } = job.made ?? {}
+    const sent =
+      unanswered && request !== undefined ? await options.decided?.(job, request) : undefined
+    const left = unanswered && (sent?.publishes || (await finishing(job)))
+    const answer = job.answer ?? (withAnswer && !left ? sent?.answer : undefined)
     const failed = job.state === 'failed' ? (job.answer ? FAILED : STOPPED) : undefined
     return {
       id: job.id,
@@ -159,8 +170,8 @@ export function createChangeJobs(options: {
       requestedBy: job.requestedByName,
       createdAt: job.createdAt.toISOString(),
       ...(job.key ? { key: job.key } : {}),
-      ...(running ? {} : job.made),
-      ...(withAnswer && job.answer ? { answer: job.answer } : {}),
+      ...(running ? {} : made),
+      ...(withAnswer && answer ? { answer } : {}),
       ...(failed ? { problem: failed } : {}),
       ...(running ? { pollAfter: POLL_SECONDS } : {}),
     }
@@ -235,6 +246,7 @@ export function createChangeJobs(options: {
 
       let id: string | undefined
       let isOver = false
+      let all: WorkMade = {}
       const { promise: begun, resolve: begin } = Promise.withResolvers<Response>()
       // The server's own request is let go of once it is answered, which the work outlives.
       const copy = new Request(request.url, {
@@ -245,7 +257,7 @@ export function createChangeJobs(options: {
       options.onRewritten?.(request, copy)
       const work = asChangeWork(
         {
-          async begins() {
+          async begins(brief) {
             if (id || isOver) return
             const job = {
               id: crypto.randomUUID(),
@@ -262,11 +274,15 @@ export function createChangeJobs(options: {
             }
             id = job.id
             beats(job.id)
-            begin(await accepted((await jobs.byId(job.id)) as ChangeJob, base))
+            // Read now: its publish may hold the database by then.
+            const answer = await accepted((await jobs.byId(job.id)) as ChangeJob, base)
+            // Over before that, it is answered as it would be without a job.
+            begin(brief ? Bun.sleep(BRIEF_MS).then(() => answer) : answer)
           },
           async happened(tx, made) {
             if (!id || isOver) return
-            if (!(await new ChangeJobRepository(tx).mark(id, made))) throw new JobGivenUp()
+            all = { ...all, ...made }
+            if (!(await new ChangeJobRepository(tx).mark(id, all))) throw new JobGivenUp()
           },
         },
         () => answer(copy),
@@ -276,7 +292,8 @@ export function createChangeJobs(options: {
           isOver = true
           // Sent twice, this one may be refused for what the other's job did meanwhile.
           if (!id) return (await there()) ?? response
-          const text = await response.text()
+          // It may still be the answer itself, where the work was brief.
+          const text = await response.clone().text()
           let body: unknown = text === '' ? null : text
           try {
             body = JSON.parse(text)

@@ -134,6 +134,7 @@ test('the ways a test has round the rule are used by no more files than they wer
   for (const [what, pattern, most, ends] of [
     ['eachPublished', /eachPublished: true/, 330, 'story 1126'],
     ['undoesPublished', /undoesPublished: true/, 0, 'story 1126'],
+    ['setUpPublished', /setUpPublished: true/, 49, 'story 1126'],
     ['aboutMain or writesMain', /(?:writesMain: |aboutMain\()'\d+'/, 88, 'stories 1123 and 1124'],
   ] as const)
     expect(

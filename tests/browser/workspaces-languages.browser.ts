@@ -19,6 +19,8 @@ import {
   workspaceSwitch,
 } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/umbraco/management/api/v1'
 const run = () => Math.random().toString(36).slice(2, 7)
 
@@ -160,8 +162,6 @@ test('renamed in the same language in Main too, that language alone conflicts', 
   await expect(cards.first()).toContainText(`Start ${id}`)
   await cards.first().getByRole('button', { name: "Keep the workspace's" }).click()
   await expect(cards).toHaveCount(0)
-  // Main's rename was only saved, so publishing over it is asked about (story 782).
-  await place.getByRole('checkbox').check()
   await mergeIt(page)
   await expect
     .poll(() => sharedNames(page, key))
@@ -210,11 +210,11 @@ test('rolled back to the version it was published as, it has both names again', 
   const id = run()
   await signIn(page)
   const key = await sharedPage(page, { 'en-US': `Home ${id}`, 'da-DK': `Hjem ${id}` })
-  await renameInShared(page, key, { 'en-US': `Start ${id}`, 'da-DK': `Begynd ${id}` })
   const versions = (await (
     await page.request.get(`${API}/document-version?documentId=${key}&skip=0&take=20`)
   ).json()) as { items: Array<{ id: string; isCurrentPublishedVersion: boolean }> }
   const published = versions.items.find((v) => v.isCurrentPublishedVersion)
+  await renameInShared(page, key, { 'en-US': `Start ${id}`, 'da-DK': `Begynd ${id}` })
   expect(published).toBeDefined()
   // No language named: every one of them (story 592).
   const rolled = await page.request.post(`${API}/document-version/${published?.id}/rollback`)

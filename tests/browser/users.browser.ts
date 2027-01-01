@@ -7,6 +7,8 @@
 import type { Page } from '@playwright/test'
 import { expect, goToSection, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/umbraco/management/api/v1'
 const unique = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`
 

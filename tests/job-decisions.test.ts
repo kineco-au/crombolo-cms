@@ -59,12 +59,16 @@ test('the requests waited for as a job, by what they do', () => {
       ['POST', 'workspaces/publish'],
       ['POST', `workspaces/${KEY}/without-approval`],
       ['POST', `releases/${KEY}/publish`],
+      ['POST', `workspaces/${KEY}/send`],
+      ['POST', `approvals/workspace/${KEY}/approve`],
+      ['POST', 'approvals/workspaces/Spring%20sale/approve'],
       ['POST', `changes/${KEY}/revert`],
       ['GET', `workspaces/${KEY}/publish`],
       ['GET', `changes/${KEY}/revert`],
       ['PUT', 'changes/expected'],
       ['POST', `workspaces/${KEY}/update`],
       ['POST', 'changes/check'],
+      ['POST', `approvals/workspace/${KEY}/send-back`],
     ] as const
   ).map(([method, asked]) => {
     const [path = '', query] = asked.split('?')
@@ -75,12 +79,9 @@ test('the requests waited for as a job, by what they do', () => {
     'publish',
     'stage',
     'stage',
-    'publish',
-    'publish',
-    'publish',
-    'publish',
+    ...Array(7).fill('publish'),
     'undo',
-    ...Array(5).fill(undefined),
+    ...Array(6).fill(undefined),
   ])
 })
 

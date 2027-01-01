@@ -1,6 +1,6 @@
 # 1254 — A test says which database it runs on, and a Postgres run is on Postgres
 
-**Epic:** I — Hardening · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Epic:** I — Hardening · **Priority:** must · **Size:** M · **Release:** 0.119.0
 **Depends on:** —
 
 ## Story

@@ -7,6 +7,8 @@ import type { Page } from '@playwright/test'
 import { API } from './accessibility-screens.ts'
 import { expect, GOOGLE_URL, PLAUSIBLE_URL, settle, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 /** A Home Page made and published for this test: answers its key and address. */
 async function publishedPage(page: Page, name: string) {
   const types = (await (

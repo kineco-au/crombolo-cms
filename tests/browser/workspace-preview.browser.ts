@@ -4,7 +4,7 @@
  * and template, as before.
  */
 import type { Page } from '@playwright/test'
-import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
+import { expect, inMain, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -16,15 +16,18 @@ async function homePage(page: Page, name: string): Promise<string> {
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
   ).json()) as { items: Array<{ id: string; name: string }> }
-  const made = await page.request.post(`${API}/document`, {
-    data: {
-      documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
-      template: null,
-      parent: null,
-      values: [{ alias: 'title', culture: null, segment: null, value: 'Before' }],
-      variants: [{ culture: null, segment: null, name }],
-    },
-  })
+  const made = await inMain(page, (headers) =>
+    page.request.post(`${API}/document`, {
+      headers,
+      data: {
+        documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
+        template: null,
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: 'Before' }],
+        variants: [{ culture: null, segment: null, name }],
+      },
+    }),
+  )
   expect(made.status()).toBe(201)
   return made.headers()['umb-generated-resource'] as string
 }

@@ -1,6 +1,6 @@
 # 1313 — An undo in a workspace puts an item back in its order though the one before it was binned there
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.119.0
 **Depends on:** —
 
 ## Story
