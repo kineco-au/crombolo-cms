@@ -10,14 +10,17 @@ import { placesIn } from './repositories/workspace-places.ts'
 export interface NodePlace {
   chain: string[]
   trashed: boolean
-  /** Below a move into what Main has since binned or deleted (story 1247). */
+  /** Below a move into what Main has since binned or deleted (1247), or made in it (1272). */
   lost?: true
 }
 
+/** An item by its id, or by its key once it is deleted for good. */
+type At = number | string
+
 interface Step {
-  id: number
-  /** Not above it in Main too, so nobody's start there reaches it. */
-  outside?: boolean
+  at: At
+  /** What it is in in Main: nobody's start reaches it through anything else. */
+  among?: readonly number[]
 }
 
 const idsOf = (path: string): number[] =>
@@ -45,6 +48,9 @@ export async function nodePlaces(
       for (const row of await nodes.byIds(some)) known.set(row.id, row)
   }
   const moves = new Map<number, number>()
+  /** Where one was moved or made, for a place that is deleted for good (story 1272). */
+  const kept = new Map<number, string[]>()
+  const orphans = new Set<number>()
   const asked = new Set<number>()
   const follow = async (from: readonly NodeRow[]) => {
     let next = from.flatMap((row) => idsOf(row.path))
@@ -55,13 +61,15 @@ export async function nodePlaces(
       for (const some of inChunks(new Set(ids)))
         for (const row of await db.q
           .selectFrom('workspace_pending')
-          .select(['node_id', 'target_parent_id'])
+          .select(['node_id', 'kind', 'target_parent_id', 'target_keys'])
           .where('workspace_id', '=', workspace)
-          .where('kind', '=', 'move')
+          .where('kind', 'in', asMoved ? ['move'] : ['move', 'orphaned'])
           .where('node_id', 'in', some)
           .execute()) {
           const target = Number(row.target_parent_id)
           moves.set(Number(row.node_id), target)
+          if (row.kind === 'orphaned') orphans.add(Number(row.node_id))
+          if (row.target_keys) kept.set(Number(row.node_id), row.target_keys.split(','))
           targets.push(target)
         }
       await read(targets)
@@ -73,9 +81,13 @@ export async function nodePlaces(
     target !== SystemNodes.Root && known.get(target)?.trashed !== false
   const lost = new Set<number>()
   const wasIn = new Map<number, number | undefined>()
-  if (!asMoved && workspace !== undefined && [...moves.values()].some(isGone)) {
+  if (
+    !asMoved &&
+    workspace !== undefined &&
+    (orphans.size > 0 || [...moves.values()].some(isGone))
+  ) {
     const places = await placesIn(db, workspace)
-    for (const id of moves.keys()) if (places.lost(id)) lost.add(id)
+    for (const id of moves.keys()) if (orphans.has(id) || places.lost(id)) lost.add(id)
     const binned = () =>
       [...known.values()].flatMap((row) => {
         const [top] = idsOf(row.path)
@@ -94,7 +106,7 @@ export async function nodePlaces(
       }
   }
   /** Where the workspace had it before what it is in was binned. */
-  const before = (row: NodeRow, seen: ReadonlySet<number>): number[] => {
+  const before = (row: NodeRow, seen: ReadonlySet<number>): At[] => {
     if (seen.has(row.id)) return []
     const ids = idsOf(row.path)
     const at = ids.findLastIndex((id) => moves.has(id) && !seen.has(id))
@@ -103,7 +115,8 @@ export async function nodePlaces(
       moved === undefined ? row.trashed && wasIn.get(ids[0] as number) : moves.get(moved)
     const target = above ? known.get(above) : undefined
     const next = new Set([...seen, row.id, ...(moved === undefined ? [] : [moved])])
-    return [...(target ? before(target, next) : []), ...ids.slice(Math.max(at, 0))]
+    const over = target ? before(target, next) : (kept.get(moved ?? 0) ?? [])
+    return [...over, ...ids.slice(Math.max(at, 0))]
   }
 
   const placeOf = (
@@ -111,16 +124,16 @@ export async function nodePlaces(
     seen: ReadonlySet<number>,
   ): { steps: Step[]; trashed: boolean; lost?: true } => {
     const ids = idsOf(row.path)
-    const steps = ids.map((id): Step => ({ id }))
+    const steps = ids.map((id): Step => ({ at: id }))
     const at = ids.findLastIndex((id) => moves.has(id))
     const moved = ids[at]
     if (moved === undefined || seen.has(moved)) return { steps, trashed: row.trashed }
     const target = known.get(moves.get(moved) as number)
     if (lost.has(moved)) {
-      const inMain = new Set(ids.slice(0, at))
-      const above = target ? before(target, new Set([moved])) : []
+      const among = ids.slice(0, at)
+      const above = target ? before(target, new Set([moved])) : (kept.get(moved) ?? [])
       return {
-        steps: [...above.map((id) => ({ id, outside: !inMain.has(id) })), ...steps.slice(at)],
+        steps: [...above.map((each) => ({ at: each, among })), ...steps.slice(at)],
         trashed: row.trashed,
         lost: true,
       }
@@ -135,16 +148,21 @@ export async function nodePlaces(
     }
   }
   const places = new Map(rows.map((row) => [row.id, placeOf(row, new Set())]))
-  await read([...places.values()].flatMap(({ steps }) => steps.map(({ id }) => id)))
+  const idsAt = ({ at, among = [] }: Step) => (typeof at === 'number' ? [at, ...among] : among)
+  await read([...places.values()].flatMap(({ steps }) => steps.flatMap(idsAt)))
+  const keyOf = (at: At): string | undefined => {
+    if (typeof at === 'string') return at
+    const row = known.get(at)
+    return row && normaliseUuid(row.key)
+  }
   return new Map(
     [...places].map(([id, { steps, trashed, lost }]) => [
       id,
       {
-        chain: steps.flatMap((each) => {
-          const row = known.get(each.id)
-          if (!row) return []
-          const key = normaliseUuid(row.key)
-          return [each.outside ? asOutside(key) : key]
+        chain: steps.flatMap(({ at, among }) => {
+          const key = keyOf(at)
+          if (!key) return []
+          return [among && !among.some((id) => keyOf(id) === key) ? asOutside(key) : key]
         }),
         trashed,
         ...(lost ? { lost } : {}),

@@ -753,6 +753,13 @@ The members are the live site's: they sign up, change their details and sign in 
   `members import` are refused with a sentence naming that site (story 477). Member types stay
   schema, made here and moved with the rest: they are in Settings, under Access, on such a site, and
   in Members on any other (story 633).
+- **The live site may lack a member type, or a field of one, that this site has** (story 1282), as no
+  change carries member types. A type it lacks is not offered for a new member, and the Members section
+  says which types and fields aren't there yet. A member of such a type, or with a value for such a
+  field, is refused by name, by the back office, both APIs, `crombolo members` and `site().members`, and
+  nothing is saved. It is asked each time, so a type added there is offered at once. A live site before
+  0.118.0 (no `member-types-held`) can't be asked: every type is offered, and its refusal of one names
+  the type, or the fields that were filled in.
 - **The command line and the remote protocol** (story 448) work on the live site's
   members too, a `crombolo members …` run on this site's database with no server included:
   see docs/operations.md, "Members held by the live site". The sign-ins panel, a reset link

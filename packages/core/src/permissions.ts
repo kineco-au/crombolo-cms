@@ -304,7 +304,9 @@ export const asOutside = (key: string): string => `${OUTSIDE}${key}`
 
 export const isOutside = (key: string): boolean => key.startsWith(OUTSIDE)
 
-const permissionsKey = (key: string): string => (isOutside(key) ? key.slice(OUTSIDE.length) : key)
+/** The key itself of an item in a chain. */
+export const keyInChain = (key: string): string =>
+  isOutside(key) ? key.slice(OUTSIDE.length) : key
 
 /**
  * The verbs a user holds on a node, as Umbraco calculates them: for each group,
@@ -321,7 +323,7 @@ export function permissionsForPath(
   for (const group of groups) {
     let granted = group.defaults
     for (let i = chain.length - 1; i >= 0; i--) {
-      const explicit = group.granular.get(permissionsKey(chain[i] as string))
+      const explicit = group.granular.get(keyInChain(chain[i] as string))
       if (explicit) {
         granted = explicit
         break

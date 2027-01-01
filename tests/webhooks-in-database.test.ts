@@ -17,12 +17,12 @@ import {
   handlerRunsEmptiedMigration,
   isListedSiteFile,
   jobPlacesMigration,
+  keptPlacesMigration,
   linkedWorkspacesMigration,
   mergeChoicesMigration,
   migrate,
   pageRequestsRemovedMigration,
   personPicturesMigration,
-  publicBlobsMigration,
   readKeyValue,
   rejectionThreadsMigration,
   scheduledClashesMigration,
@@ -76,7 +76,7 @@ async function before151(db: Db): Promise<void> {
       compositionOrderMigration.to,
       valuesAsTheyAreMigration.to,
       workspaceUntilMigration.to,
-      publicBlobsMigration.to,
+      keptPlacesMigration.to,
     ],
   )
 }

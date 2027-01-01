@@ -318,6 +318,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'members-held',
         // Story 850: a group renamed there keeps what that site's rules open.
         'member-groups-followed',
+        // Story 1282: which member types this site has.
+        'member-types-held',
         // Stories 477, 479: a members file and a users file to and from it.
         'members-file',
         'users-file',

@@ -250,19 +250,120 @@ describe('the other settings are the named site’s too', () => {
   })
 })
 
-describe('a database only the shell names', () => {
-  // Waits for the maintainer's answer (1264, "Not decided"): refused as its test says, or the shell's wins.
-  test.failing('is refused where another folder is given, as nobody can say whose it is', async () => {
-    const sites = await new TwoSites({ named: false }).make({ a: {}, b: {} })
+describe('a database or a secret that only the shell names', () => {
+  const secret = 'a-secret-only-the-shell-has-and-no-folder-gives'
+  const refused = ERROR_KINDS.refused.exitCode
+  let sites: TwoSites
+  const shellsDatabase = (): Settings =>
+    dialectUnderTest === 'postgres'
+      ? { CROMBOLO_POSTGRES_URL: `${sites.database('a')}_shell` }
+      : { CROMBOLO_SQLITE_FILE: sites.at('shared.db') }
+
+  beforeAll(async () => {
+    sites = await new TwoSites({ named: false }).make({ a: {}, b: {} })
+    await sites.fill('a')
+    await sites.fill('b')
+    if (dialectUnderTest === 'postgres') writeFileSync(sites.at('b', '.env'), '')
+  })
+  afterAll(() => sites?.close())
+
+  test.each([
+    ['workspace list', ['workspace', 'list', '--profile', 'b']],
+    ['push', ['push', '--to', 'b', '--yes']],
+    ['pull', ['pull', '--from', 'b', '--yes']],
+    ['workspace push', ['workspace', 'push', 'Only a', '--to', 'b', '--yes']],
+    ['workspace pull', ['workspace', 'pull', '--from', 'b', '--yes']],
+    ['workspace open', ['workspace', 'open', 'New', '--from', 'b', '--yes']],
+    ['workspace diff', ['workspace', 'diff', 'Only a', '--against', 'production', '--to', 'b']],
+  ])('%s is refused where another folder is given, before either is read', async (_name, args) => {
+    // This site's own file would fail as it is read, so a refusal in words came before it.
+    writeFileSync(sites.at('a', 'crombolo.config.ts'), "throw new Error('a was read')\n")
     try {
-      const shell: Settings =
-        dialectUnderTest === 'postgres'
-          ? { CROMBOLO_DB: 'postgres', CROMBOLO_POSTGRES_URL: sites.database('a') }
-          : { CROMBOLO_SQLITE_FILE: sites.at('shared.db') }
-      const refused = await sites.run('a', ['workspace', 'list', '--profile', 'b'], shell)
-      expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
+      for (const shell of [shellsDatabase(), { CROMBOLO_SECRET_KEY: secret }]) {
+        const ran = await sites.run('a', args, shell)
+        expect(ran.code, ran.all).toBe(refused)
+        expect(ran.all).toContain(`${Object.keys(shell)[0]} is set in the shell`)
+        expect(ran.all).toContain(sites.at('b'))
+        expect(ran.all).not.toContain(secret)
+        expect(ran.all).not.toContain('was read')
+      }
     } finally {
-      sites.close()
+      writeFileSync(
+        sites.at('a', 'crombolo.config.ts'),
+        "export default { siteName: 'a.example' }\n",
+      )
     }
+  })
+
+  test('by CROMBOLO_PROFILE too', async () => {
+    const shell = { CROMBOLO_PROFILE: 'b', ...shellsDatabase() }
+    expect((await sites.run('a', ['content', 'find'], shell)).code).toBe(refused)
+  })
+
+  test('is taken where the folder given sets the same, and where no other folder is given', async () => {
+    const own = shellsDatabase()
+    const here = await sites.run('a', ['workspace', 'list'], {
+      ...own,
+      CROMBOLO_SECRET_KEY: secret,
+    })
+    expect(here.all).not.toContain('is set in the shell')
+    const itself = await sites.run('a', ['content', 'find', '--profile', 'a'], {
+      CROMBOLO_SECRET_KEY: secret,
+    })
+    expect(itself.code, itself.all).toBe(0)
+    sites.env('b', { CROMBOLO_SECRET_KEY: secret })
+    const same = await sites.run('a', ['content', 'find', '--profile', 'b'], {
+      CROMBOLO_SECRET_KEY: secret,
+    })
+    expect(same.all).toContain('Page b')
+  })
+
+  test('another variable of the shell’s holds for both, as before', async () => {
+    sites.env('b', {})
+    const ran = await sites.run('a', ['content', 'find', '--profile', 'b'], {
+      CROMBOLO_PUBLIC_URL: 'https://shell.example',
+    })
+    expect(ran.all).toContain('Page b')
+  })
+})
+
+describe('a site whose own folder doesn’t say, and nothing in the shell', () => {
+  let sites: TwoSites
+  beforeAll(async () => {
+    sites = await new TwoSites().make({ a: { CROMBOLO_SECRET_KEY: 'x'.repeat(40) }, b: {} })
+    await sites.fill('a')
+  })
+  afterAll(() => sites?.close())
+
+  test('its database is the one it would find in its own folder, and never this one’s', async () => {
+    writeFileSync(
+      sites.at('b', '.env'),
+      dialectUnderTest === 'postgres' ? 'CROMBOLO_DB=postgres\n' : '',
+    )
+    const there = await sites.run('b', ['content', 'find'])
+    const given = await sites.run('a', ['content', 'find', '--profile', 'b'])
+    expect(given.all).not.toContain('Page a')
+    expect(given.code, given.all).toBe(there.code)
+    if (dialectUnderTest === 'postgres') {
+      expect(given.code).not.toBe(0)
+      expect(given.all).toContain('no connection string')
+    } else expect(existsSync(sites.at('b', 'crombolo.sqlite'))).toBe(true)
+  })
+
+  test('with no secret key, what needs one says so', async () => {
+    sites.env('b', {})
+    await sites.ok('b', 'types', 'sync')
+    const ran = await sites.run(
+      'a',
+      [
+        ...['webhooks', 'new', 'Hook', '--url', 'https://example.com/hook'],
+        ...['--event', 'Crombolo.ContentPublish', '--secret-header', 'X-Key', '--profile', 'b'],
+      ],
+      {},
+      'abc123\n',
+    )
+    expect(ran.code, ran.all).not.toBe(0)
+    expect(ran.all).toContain('CROMBOLO_SECRET_KEY')
+    expect(await sites.rows('b', 'SELECT headers FROM webhook')).toEqual([])
   })
 })
