@@ -1,6 +1,6 @@
 # 1316 — Applying or importing a package of pages says what it will do to the pages
 
-**Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** I — Hardening · **Priority:** should · **Size:** S · **Release:** 0.119.0
 **Depends on:** —
 
 ## Story
