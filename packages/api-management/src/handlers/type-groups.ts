@@ -18,6 +18,6 @@ export function fieldInNoGroup(
   const lost = properties.find(({ containerKey }) => containerKey && !known.has(containerKey))
   return (
     lost &&
-    `The field "${lost.name || lost.alias}" is in a group or tab this type doesn't have: ${lost.containerKey}. Read the type again and use an id it has, or send the group with the field.`
+    `The field "${lost.name || lost.alias}" is in a group or tab this type doesn't have (${lost.containerKey}). Use one the type has, or add the group in the same request.`
   )
 }
