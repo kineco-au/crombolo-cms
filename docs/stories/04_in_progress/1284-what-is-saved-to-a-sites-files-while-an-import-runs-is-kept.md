@@ -1,7 +1,7 @@
 # 1284 — What is saved to a site's files while an import runs is kept
 
 **Epic:** R — Architecture and reliability · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1097, 1290, 1295 (for the refusal in step 5 alone)
+**Depends on:** 1097, 1290, 1322, 1295 (for the refusal in step 5 alone)
 
 Holds `1294`, “Finishing an import keeps what was published since”.
 
@@ -53,7 +53,7 @@ Taking `Schema` before the copy instead was weighed. The lock would be held whil
    **Where it can't be finished from here** they are to be refused, as they are for a change of Main that waits (`filesWaiting`, `1097`). **That refusal waits for `1295`.** Some hosts run an import in a container of its own, whose site folder is gone with it, `.crombolo/transfer` too: only `components/`, `css/`, `scripts/` and `public/` are shared, and the schema and media are in a store.
    No server could finish such an import, and the refusal would stop every publish with no way out. `1295` settles where what is left to do is kept, or how a note is cleared. Until then the rest of this story is built without it.
 
-**To be decided with this story:** by reading, nothing ever removes `previous/`. It is what a lost file is got back from today, and it is a copy of the site's folders for each import. Whether it should be removed, and when, is a question for the maintainer.
+**`previous/` stays.** Undoing an import reads the site's old files from it (`swapFolders` and `swapBack` in `packages/server/src/bundle-sections.ts`; `docs/bundles.md`, “Undoing one”), so an import could not be undone with its files once it was cleared. Nothing is removed by this story.
 
 **Size L:** the table of cases, the import noted in its folder, and the tests of both times.
 
