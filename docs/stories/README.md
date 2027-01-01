@@ -315,6 +315,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1263` | On SQLite, a transaction is alone: no other request’s statement runs inside it (0.118.0) | must | L | in progress | — |
 | `1099` | Every note of work cut short is in the journal (0.119.0) | should | L | backlog | 1097 |
 | `1157` | Every server has a publish's files before it draws by them (0.119.0) | should | L | backlog | 1097, 1098, 1099 |
+| `1350` | An import straight into Main is all or nothing (0.119.0) | should | L | backlog | 1099, 1157, 1284 |
 | `1104` | What each operation records is listed (0.119.0) | should | S | backlog | 1093 |
 | `1105` | An operation says once what it did, and every record is written from that (0.119.0) | should | L | backlog | 1104 |
 | `1106` | A dry run is the thing itself, not written (0.119.0) | should | M | backlog | 1088 |
