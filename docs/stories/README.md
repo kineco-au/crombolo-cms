@@ -395,6 +395,7 @@ it.
 | `1088` | A workspace reads an item’s place from one module (0.119.0) | must | L | backlog | 1087, 1141 |
 | `1089` | An undo puts an item back by the same rules (0.119.0) | should | M | backlog | 1088, 1119 |
 | `1347` | A revert with later changes opens a workspace to resolve them in (0.119.0) | should | L | backlog | 1119, 1302, 1325, 1333 |
+| `1349` | Edit in new workspace is one click, and a workspace is renamed from the bar (0.118.0) | must | M | backlog | 1119 |
 | `1325` | Taking back a published change is called Revert (0.118.0) | should | M | backlog | 1119 |
 | `1324` | What is done in a workspace is undone and redone one step at a time (0.119.0) | should | L | backlog | 1087, 1325 |
 | `1323` | A workspace has one Delete, and no recycle bin (0.119.0) | should | L | backlog | 1087, 1324 |

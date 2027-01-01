@@ -21,7 +21,7 @@ In 0.118.0 `start` still makes it, and a command on a site with none says so (`1
 2. **`crombolo start` on a site with none** stops before it listens: *This site has no database yet. Create it with `crombolo database create`.* Every command that asks the site says the same. It names where it looked, with no password in it.
 3. **On your own computer** the steps stay `init`, `install`, `start`: `crombolo install` makes the database last. It doesn't with `--production`, nor where an image is built, as no database can be reached there.
 4. **What makes a new site in one go** makes its database itself: `start --from`, `restore`, and a whole-site import into an empty folder.
-5. **Hosted sites** run `crombolo database create` before the first `start`. The release notes and the guides to hosting say so first under *Upgrading*, with the line for a container, a platform's release step and systemd. People who host Crombolo are asked before it is built, and told before it is released.
+5. **Hosted sites** run `crombolo database create` before the first `start`. The release notes and the guides to hosting say so first under *Upgrading*, with the line for a container, a platform's release step and systemd. People who host Crombolo are asked before it is built, and told before it is released. The release notes of 0.118.0 say that it is coming; `crombolo upgrade check` doesn't, as sites that have a database aren't affected (the maintainer, 2027-01-01).
 
 ## To be settled as it is planned
 
@@ -29,7 +29,6 @@ In 0.118.0 `start` still makes it, and a command on a site with none says so (`1
 - **Two servers' deploy steps at once** on one empty database: one makes it, the other waits and finds it made.
 - **`crombolo upgrade` on an empty database:** refuses, makes it or does nothing, and says which.
 - **The name:** `database create` may read as making the database itself. It has to work where the database is there with no tables and its user may not create databases.
-- **A line in `crombolo upgrade check` before the release that changes it,** so that hosts hear of it in time.
 - **A program that calls `createServer` or `createWorker` itself,** as `server.ts` and hosts do from `@crombolo/crombolo/host`: whether they refuse too. If they do, making the database is a call there as well, for their own process and for tests.
 - **An in-memory database,** which is empty at each start: it is made by the start, as nobody could make it before.
 - **Where the first administrator's password is said,** in development and in production (`CROMBOLO_SETUP_CODE`).

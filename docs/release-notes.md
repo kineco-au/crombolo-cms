@@ -609,6 +609,10 @@ point at `docs/stories/`.
 
 ### Hosting and upgrades
 
+- **Coming in 0.119.0: `crombolo start` only starts a site, and a new site's database is made first by `crombolo database create` (1348).** In 0.118.0 `start` still makes it. In 0.119.0 it stops on an empty database and says what to run. Sites that have a database are not affected.
+
+  *If you host Crombolo:* plan a step that runs `crombolo database create` before the first `start` of each new site. It changes nothing on a site that has a database, so it can run at every deploy.
+
 - **A restart leaves the running site whole until the new server takes over (1339).** With more than 1 GB of memory a restart starts the new server beside the old one. The new one emptied the folder that the old one draws its pages from, so pages answered 404: for a few milliseconds where no component had changed, for about a tenth of a second on a small site where one had, and for good where the new server then failed to start. `crombolo restart` said that a server was still running, and `/health` answered 200. Now a server that starts leaves that folder to the others, so every page answers as before. The same goes for several servers of one site that share a folder, where each one that started did it to the others.
   A start also deleted everything else in the folder that `CROMBOLO_COMPONENTS_CACHE_DIR` names, so a site that set it to a folder with other things in it lost them at every start. Now only the server's own copies are deleted there.
   **Affected:** sites with more than 1 GB, 0.117.1 among them. On smaller ones the old server stops first. No migration and no new command.
