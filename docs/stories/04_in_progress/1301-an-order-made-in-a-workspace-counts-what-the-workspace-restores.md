@@ -23,11 +23,11 @@ A workspace’s tree shows Main’s places and order: moves, orders and what is 
 
 ## Acceptance criteria
 
-- [ ] An order made in a workspace that names what it restores or moves there is taken, and is the order a publish leaves, on both databases, for pages, media and Library items.
-- [ ] One that doesn’t name it keeps it after the item it follows, and leaves no two at one number.
-- [ ] An item moved in from another parent by a taken change stands where it does on the site the change is from, also beside an order.
-- [ ] A publish leaves no two at one number, however the workspace came to give them.
-- [ ] The changed operation is in the pairs and sequences of `938`.
+- [x] An order made in a workspace that names what it restores or moves there is taken, and is the order a publish leaves, on both databases, for pages, media and Library items.
+- [x] One that doesn’t name it keeps it after the item it follows, and leaves no two at one number.
+- [x] An item moved in from another parent by a taken change stands where it does on the site the change is from, also beside an order.
+- [x] A publish leaves no two at one number, however the workspace came to give them.
+- [x] The changed operation is in the pairs and sequences of `938`.
 
 ## Implementation
 
@@ -50,3 +50,5 @@ Staging a change and undoing one choose exact numbers themselves, with what is m
 **An item moved in from another parent by a taken change** stood right already, alone and before or after an order: `1298` had mended it. Now an order by hand may name it.
 
 **The pairs and sequences of `938`.** No pair of `move` then `sort` on one item was tried in a workspace, and the sequences skipped an order beside anything moved, as it was refused. Both exceptions are gone.
+
+**Tests.** `tests/order-counts-what-is-restored.test.ts`, for pages, media and Library items, and `tests/order-with-moved-in.test.ts`. On SQLite these and 21 files beside them pass (845), and all the `operation-*` files but those of types (3,218). On Postgres the story’s own, `staged-back-in-its-place`, `stored-damage`, the carried pairs, the sequences and `operation-one-step` pass (607). The random sequences were not run.
