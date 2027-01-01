@@ -217,7 +217,7 @@ point at `docs/stories/`.
   - An address of an item in the recycle bin still opens it.
   - Umbraco's own tree, list and actions for the recycle bin are gone from the back office. **An extension that adds to them has nothing to add to.**
 
-- **What is in the recycle bin goes by itself after 30 days (1152).** Pages, media, Library items and Library folders are deleted once they have been there that long, with what went there with them. Undoing the change that deleted them still brings them back, media with its files for 30 days more. `CROMBOLO_RECYCLE_BIN_DAYS` sets the number of days; `0` turns it off.
+- **What is in the recycle bin goes by itself after 30 days (1152).** Pages, media, Library items and Library folders are deleted once they have been there that long, with what went there with them. What an open workspace has edited stays until that is published or discarded (1329). Undoing the change that deleted them still brings them back, media with its files for 30 days more. `CROMBOLO_RECYCLE_BIN_DAYS` sets the number of days; `0` turns it off.
   - What an open or scheduled change restores stays, and so does what the site needs, such as a sign-in page.
   - The audit log says *Removed from the recycle bin after 30 days*, and webhooks are told of each item.
   - `crombolo recycle-bin list` says when each goes. *Delete* and *Empty* work as before.
@@ -227,6 +227,16 @@ point at `docs/stories/`.
   *Upgrading:*
   - **What is in the recycle bin now goes 30 days after the upgrade**, however long it has been there. `crombolo upgrade check` says how many items there are. Restore what you want to keep, or set `CROMBOLO_RECYCLE_BIN_DAYS=0` before you upgrade to keep them all.
   - Another site counts its own days, from its own upgrade.
+
+- **What used the recycle bin before goes on working (1155).** `crombolo recycle-bin`, its MCP tools, the Management API, the remote protocol, the webhooks and the rights answer as in 0.117.1, each with what it has gained. What is in the bin at the upgrade stays there, and is listed, restored and deleted as before, also where it was changed or put in order there.
+  - `crombolo upgrade check` says how many items were changed in the recycle bin. They are restored with the newest text.
+
+  No migration and no new command. `docs/api-contract.md` and `docs/remote-protocol.md` say what was added.
+
+  *Upgrading:* a script, an integration or an extension can no longer do these with something in the recycle bin:
+  - Edit, rename, move or sort it, put an earlier version back, or give it a hostname or a members-only rule. Restore it first (1150).
+  - Restore or delete one item out of a branch that was deleted whole. Restore the branch, or delete all of it (1150).
+  - Restore it through the Management API without saying where, once the place it was in is gone. It went to the top level; now the request is refused. Name a `target` (1151).
 
 - **What a workspace can hold is read only in Main, with *Edit in workspace* (1114).** Pages, blueprints, media, Library items, types, templates and other code, and the settings a workspace holds open in Main with their values as text, on every site. *Save*, *Save and preview*, *Save and publish*, *Publish*, *Schedule* and *Publish to Main* are
   gone from Main. *Edit in workspace* lists the workspaces you may work in, those already changing the item first, and *New workspace*, which names one after the item.

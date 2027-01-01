@@ -14739,6 +14739,7 @@ crombolo upgrade check --set article.subtitle=None
 - `filesLeft` (array of integer)
 - `recycleBin` (object)
   - `items` (integer)
+  - `changed` (integer)
   - `from` (string)
 - `unstatedSkip` (array of object)
   - `workflow` (string)

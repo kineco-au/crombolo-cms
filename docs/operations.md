@@ -1483,8 +1483,8 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
   entry, so it is blank once retention has removed that.
 - **Each item goes by itself** once it has been in the bin for `CROMBOLO_RECYCLE_BIN_DAYS`, 30 unless
   the site says otherwise (story `1152`). `recycle-bin list` says when, as `goesAt`: null where that is
-  off, or on a site before 0.118.0. A day that has passed is of something an open change restores or
-  the site protects. No command starts it: the server does it every hour, not while editing is paused.
+  off, or on a site before 0.118.0. A day that has passed is of something an open change restores, an
+  open workspace has edited (story `1329`) or the site protects. No command starts it: the server does it every hour, not while editing is paused.
   Before an upgrade, `crombolo upgrade check` says how many items are there and from when they go
 - **An item in the bin** is named by its key, by the path it was at
   (`/Home/Visit us`, `library:/Offers/Winter`), or by its name alone when only one item has it.

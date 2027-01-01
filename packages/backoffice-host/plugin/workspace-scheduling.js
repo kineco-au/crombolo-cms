@@ -1080,7 +1080,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
   }
 
   #wrong() {
-    return html`${this._waits ? html`<p class="quiet" role="status">${this._waits}</p>` : nothing}
+    return html`${this._waits ? html`<p class="waits quiet" role="status">${this._waits}</p>` : nothing}
       ${this._says ? html`<p class="wrong" role="alert">${this.#said(this._says)}</p>` : nothing}`
   }
 
