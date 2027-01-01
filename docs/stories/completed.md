@@ -1042,6 +1042,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1255` | User groups on a hosted site are set from the command line (0.118.0) | must | M | done | — |
 | `1256` | Workflows and member types on a hosted site are set from the command line (0.118.0) | must | L | done | — |
 | `1330` | A workspace that has been published takes nothing more (0.118.0) | must | S | done | — |
+| `1293` | An import brings the folders that hold nothing (0.118.0) | must | M | done | 1119 |
 
 ### Epic T — Types and templates
 
