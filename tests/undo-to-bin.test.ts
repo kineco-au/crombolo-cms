@@ -1,0 +1,118 @@
+/** Story 1302: what an undo leaves in the recycle bin, and what is said where one was undone since: cases, no site. */
+import { describe, expect, test } from 'bun:test'
+import {
+  binnedApart,
+  goneAgain,
+  onlyWithinBin,
+  outermost,
+  type Touched,
+} from '../packages/server/src/undo-to-bin.ts'
+import { type Later, undoneSince } from '../packages/server/src/undone-since.ts'
+
+/** An item by its path of ids below the top (`1,2`) or in the bin (`bin,1,2`). */
+const item = (path: string, action: string, more: Partial<Touched> = {}): Touched => {
+  const ids = path.split(',')
+  return {
+    key: path,
+    row: { action },
+    node: {
+      id: Number(ids.at(-1)),
+      path: ids.map((id) => (id === 'bin' ? '-20' : id)).join(','),
+      trashed: ids[0] === 'bin',
+    },
+    wasInBin: false,
+    ...more,
+  }
+}
+/** Binned by the change: it comes out of the bin. */
+const binned = (path: string) => item(path, 'recycle', { backTo: { parentKey: null } })
+
+describe('what an undo bins by itself, as what it is in comes out of the bin', () => {
+  for (const [says, items, expected] of [
+    ['made in what was then binned', [binned('bin,1'), item('bin,1,2', 'create')], ['bin,1,2']],
+    [
+      'taken out of the bin into what was then binned',
+      [binned('bin,1'), item('bin,1,2', 'update', { wasInBin: true })],
+      ['bin,1,2'],
+    ],
+    [
+      'made two deep in what was then binned',
+      [binned('bin,1'), item('bin,1,5,2', 'create')],
+      ['bin,1,5,2'],
+    ],
+    ['made, and not in the bin', [binned('bin,1'), item('3,2', 'create')], []],
+    ['made in something that stays in the bin', [item('bin,1,2', 'create')], []],
+    ['changed, and then binned with it', [binned('bin,1'), item('bin,1,2', 'update')], []],
+    [
+      'made of a type that goes too',
+      [binned('bin,1'), item('bin,1,2', 'create', { forGood: true })],
+      [],
+    ],
+    [
+      'in what was in the bin before, which stays there',
+      [
+        item('bin,1', 'recycle', { backTo: {}, wasInBin: true }),
+        item('bin,1,2', 'update', { wasInBin: true }),
+      ],
+      [],
+    ],
+  ] as const)
+    test(says, () => expect([...binnedApart(items)]).toEqual([...expected]))
+
+  test('only the outermost of them is named', () => {
+    const made = [item('bin,1,2', 'create'), item('bin,1,2,3', 'create'), item('bin,1,4', 'create')]
+    expect(outermost(made).map(({ key }) => key)).toEqual(['bin,1,2', 'bin,1,4'])
+  })
+})
+
+describe('an undo that only puts things back within the recycle bin', () => {
+  const gone = (key: string): Touched => ({
+    ...item(key, 'recycle', { wasInBin: true, remake: {} }),
+    node: undefined,
+  })
+  const moved = (path: string) => item(path, 'update', { wasInBin: true })
+  for (const [says, items, expected] of [
+    ['deleted from it', [gone('1')], true],
+    ['binned by itself, out of what was in it', [moved('bin,1')], true],
+    ['both', [gone('1'), moved('bin,2')], true],
+    ['nothing at all', [], false],
+    ['taken out of it, and out of it still', [moved('1')], false],
+    ['one of them binned from the site', [moved('bin,2'), binned('bin,1')], false],
+    ['one that what it is in takes out of it', [binned('bin,1'), moved('bin,1,2')], false],
+    ['made, and binned with what it was in', [item('bin,1', 'create')], false],
+  ] as const)
+    test(`${says}: ${expected}`, () => expect(onlyWithinBin(items)).toBe(expected))
+})
+
+describe('an undo of what put something back in the recycle bin', () => {
+  test('deletes it from there, with what went with it', () => {
+    const items = [item('bin,1', 'create'), item('bin,1,2', 'create'), item('bin,3', 'create')]
+    expect([...goneAgain(items, new Set(['bin,1']))]).toEqual(['bin,1', 'bin,1,2'])
+  })
+  test('leaves what was made on the site and is in the bin since', () => {
+    expect([...goneAgain([item('bin,1', 'create')], new Set())]).toEqual([])
+    expect([...goneAgain([item('1', 'create')], new Set(['1']))]).toEqual([])
+  })
+})
+
+describe('later changes in the way of an undo', () => {
+  const later = (change: string, name = 'First'): Later => ({ name, change, called: change })
+  const undos = new Map([['Work', { id: 'undo', name: 'Undo Work' }]])
+  test('one undone already is said to be, with its undo', () => {
+    expect(undoneSince([later('Work'), later('undo')], undos)).toEqual({
+      standing: [],
+      undone: [
+        'Nothing to undo: "Work" changed "First" after this, and "Undo Work" has undone that already.',
+      ],
+    })
+  })
+  test('beside one that stands, only that is to be undone first', () => {
+    const more = later('More', 'Second')
+    expect(undoneSince([later('Work'), later('undo'), more], undos)).toEqual({
+      standing: [more],
+      undone: [],
+    })
+  })
+  test('with none in the way, nothing is said', () =>
+    expect(undoneSince([], undos)).toEqual({ standing: [], undone: [] }))
+})

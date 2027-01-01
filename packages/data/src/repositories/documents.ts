@@ -3242,10 +3242,15 @@ export class DocumentRepository {
   async everyChild(parentKey: string | null, { inBin = false } = {}): Promise<NodeRow[]> {
     const every = Number.MAX_SAFE_INTEGER
     const parent = inBin && parentKey ? await this.#nodes.byKey(parentKey) : undefined
-    const { items } = parent?.trashed
-      ? await this.trashed(parentKey, 0, every)
-      : await this.children(parentKey, 0, every)
-    return items
+    if (!parent?.trashed) return (await this.children(parentKey, 0, every)).items
+    const { items } = await this.trashed(parentKey, 0, every)
+    if (this.#workspace === undefined || (await this.placeOf(parent)).binned) return items
+    // The workspace has it out of the bin: with what it made there, without what stays binned.
+    const all = [...items, ...(await this.children(parentKey, 0, every)).items]
+    const places = await this.placesOf(all)
+    return all
+      .filter((row) => !places.get(row.id)?.binned)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
   }
 
   /** The order of a parent's children, by key, as a change records it (story 1215). */

@@ -1217,14 +1217,21 @@ export class WorkspaceRepository {
       .execute()
   }
 
-  /** Story 1273: a Library folder to go to the recycle bin, once the items binned out of it are there. */
-  async binsFolder(id: number, folder: Pick<NodeRow, 'id' | 'text' | 'parentId'>): Promise<void> {
+  /**
+   * Story 1273: a Library folder to go to the recycle bin, once the items binned out of it are
+   * there; with `delete`, one of blueprints, which has none (story 1302).
+   */
+  async binsFolder(
+    id: number,
+    folder: Pick<NodeRow, 'id' | 'text' | 'parentId'>,
+    kind: 'trash' | 'delete' = 'trash',
+  ): Promise<void> {
     await this.#db.q
       .insertInto('workspace_pending')
       .values({
         workspace_id: id,
         node_id: folder.id,
-        kind: 'trash',
+        kind,
         target_parent_id: null,
         sort_order: null,
         user_id: null,

@@ -16,6 +16,7 @@ import {
   binnedIn,
   type Change,
   type ChangeItem,
+  type ChangeNamed,
   ChangeRepository,
   type ChangeSource,
   ChangeSourceRepository,
@@ -224,6 +225,8 @@ const notAccepted = (languages: readonly LanguageGone[], accepted: readonly stri
 
 const NOT_ALLOWED = 'You may not make every change it holds.'
 const NOTHING_LEFT = 'Nothing it changed is left to undo.'
+const undoneAlready = ({ id, name }: ChangeNamed): string =>
+  `"${name ?? id}" has undone this already. To have it back, undo "${name ?? id}".`
 const NO_REOPENING =
   'Undoing no longer opens a workspace. Undo it and publish that. To have the work back, undo the undo.'
 const NOT_PUBLISHED = 'This is not published, so there is nothing to undo. Discard it instead.'
@@ -525,6 +528,9 @@ export function createChangesApi(
       }
     if (change.status !== 'applied')
       return { no: refused('This change was reverted already.', 409) }
+    const { undoneBy: by } =
+      (await new ChangeSourceRepository(db).undos([change])).get(change.id) ?? {}
+    if (by) return { no: refused(undoneAlready(by), 409) }
     const undo = await readUndo(db, change, principal, holds)
     if (undo.administratorsOnly && !principal.isAdmin)
       return { no: refused('Only an administrator reverts this change.', 403) }
@@ -577,7 +583,7 @@ export function createChangesApi(
       options.schema(),
       mayOpenPage(db, userActor(principal)),
     )
-    const says = [...way.says]
+    const says = [...way.undone, ...way.says]
     const held = atOnce === undefined
     const never = held ? [] : (plan?.refusals ?? [])
     if (atOnce && !principal.isAdmin && !never.includes(atOnce)) says.push(atOnce)
@@ -689,6 +695,8 @@ export function createChangesApi(
     if (nothingBack(reading)) return refused(leftSaid(reading.left, !atOnce).join(' '), 409)
     const mayOpen = mayOpenPage(db, userActor(principal))
     const way = await undoInTheWay(db, reading, options.schema(), mayOpen)
+    if (way.undone.length > 0)
+      return refused(way.undone.join(' '), 409, { inTheWay: way.rows, findings: way.undone })
     if (way.changes.length > 0)
       return refused('Something changed later touches the same things; revert that first.', 409, {
         files: way.files,

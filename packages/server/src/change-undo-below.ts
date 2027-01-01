@@ -42,6 +42,8 @@ export type Why =
   | 'outOfFolder'
   | 'binAlone'
   | 'binWith'
+  | 'binAgain'
+  | 'madeBinned'
   | 'binType'
   | 'madeHere'
   | 'down'
@@ -224,6 +226,8 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
     'binAlone',
     (names) => `Back in the recycle bin by itself, not in what it was in there: ${names}.`,
   ],
+  ['binAgain', (names) => `In the recycle bin again, as before: ${names}.`],
+  ['madeBinned', (names) => `To the recycle bin, as this change made it: ${names}.`],
   ['folderStays', (names) => `Left as it is, as something else is in it now: ${names}.`],
   ['outOfFolder', (names) => `To the recycle bin by itself, without what it is in: ${names}.`],
   ['ruleChanged', (names) => `Left as it is, as it has been changed since: who may see ${names}.`],

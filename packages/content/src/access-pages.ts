@@ -60,6 +60,18 @@ export async function openInBin(
   })
 }
 
+/** Whether a person may open an item or a Library folder, by its key; nobody else is told. */
+export function personOpens(db: Db, actor: Actor): (key: string) => Promise<boolean> {
+  return async (key) => {
+    if (actor.kind !== 'user') return false
+    const node = await new NodeRepository(db).byKey(key)
+    const tree = TREES[node?.objectType ?? '']
+    if (!node || !tree) return false
+    const place = (await nodePlaces(db, [node])).get(node.id)
+    return place !== undefined && opensAt(actor.principal, tree, place.chain, place.trashed)
+  }
+}
+
 /** Whether something is in the recycle bin where this actor may not open it. */
 export async function closedInBin(
   db: Db,

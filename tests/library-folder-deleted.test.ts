@@ -314,6 +314,37 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     expect(await all()).toEqual(OUT)
   })
 
+  test('moved or renamed since, it goes from where it is, and the answer says so (story 1302)', async () => {
+    const s = await library(COVERED)
+    const { shelf, box } = await s.stocked()
+    const other = await s.folder('Other')
+    const published = async () => {
+      const [change] = await s.waiting()
+      const path = `${WORKSPACES}/${change?.key}/without-approval`
+      const body = { reason: 'Tidying', accept: ['page-deleted'] }
+      return (await s.ok(await s.call(s.admin, 'POST', path, body))).text()
+    }
+    const changed = (key: string, body: object, path = '') =>
+      s.call(s.admin, 'PUT', `${FOLDER}/${key}${path}`, body).then((answer) => s.ok(answer))
+
+    await s.ok(await s.bin(box))
+    await changed(box, { name: 'Crate' })
+    await changed(box, { target: { id: other } }, '/move')
+    expect(await published()).toContain(
+      'The folder \\"Box\\" is now called \\"Crate\\", and was moved to \\"Other\\".',
+    )
+    expect((await s.stands('folder', box)).split(':')[0]).toBe('bin')
+
+    // One that has something else in it now stays, as it is called now.
+    await s.ok(await s.bin(shelf))
+    await changed(shelf, { name: 'Ledge' })
+    await s.item('Late', shelf)
+    const kept = await published()
+    expect(kept).toContain('The folder \\"Ledge\\" stays, as something else is in it.')
+    expect(kept).not.toContain('is now called')
+    expect(await s.stands('folder', shelf)).toBe('out: the top')
+  })
+
   test('it is kept, and named, where something was put in it since', async () => {
     const s = await library(COVERED)
     const { box, all } = await s.stocked()
