@@ -1,6 +1,6 @@
 # 1285 — A type that is broken in Main can be mended, and stops no other type being saved
 
-**Epic:** T — Types and templates · **Priority:** must · **Size:** to be sized · **Release:** 0.118.0
+**Epic:** T — Types and templates · **Priority:** must · **Size:** M · **Release:** 0.118.0
 **Depends on:** 1119
 
 ## Story
@@ -24,15 +24,33 @@ It is of a kind with `1283`: what was broken before stops work that brings nothi
 
 ## Plan
 
-1. **The upgrade mends what an earlier release left where it can:** a type that could have a file and has none is given it as the site starts. For what it can't mend, `crombolo upgrade check` names the file and what to take out of it.
-2. **Try the two ways through** named above, and say in the docs which works.
-3. **A save in a workspace is not stopped by a type that is broken in Main already,** where the save itself is sound: either the save's own file is laid over the workspace's before it is built, or the build leaves out what Main has broken and says so. The builder says which, with its size and what it changes in the order of a type's save, before building it.
+Each of these four was decided by the coordinator on 2027-01-01. The second changes what the story first promised, and the maintainer has been asked about it.
+
+1. **What Main alone has broken is left out of a workspace's build.** The type keeps the row Main has, as `1166` does for a type whose alias can't name a file, and the answer names the file left out. A problem in a file the workspace changed, or one that its change causes in another file, is refused as now; so is a change that makes Main's broken file worse.
+   *Not taken:* laying the save's own file over the workspace's before the build. That mends the broken type, but every other type stays shut until somebody does.
+2. **The start stays as it is.** A problem in the definitions stops it, on purpose (`SchemaBootError`, `schema.ts`), and `crombolo upgrade check` names the file and what to take out of it. What the start does is kept in one place, so that another answer changes only that.
+   *Not taken:* starting with definitions that can't be used, as the first criterion had it. A site would then run on types its files don't say.
+3. **A type with no file is given none at the start.** It stays as Main has it and `upgrade check` names it. It gets its file when it is next saved and published. `upgrade check --fix` writes one only where files and database are otherwise in step.
+   *Not taken:* writing the file as the site starts. A missing file is also how a deployment deletes a type, so a start could bring back one that was taken away.
+4. **The rule of 1 holds at a publish too.** A publish takes all of Main's definitions in again, so a sound type is published beside a broken one, and a type with no file is not retired by somebody else's publish. `1283` has the same rule for components and routes.
+   *Not taken:* leaving this to `1283`, as a type could then be saved in a workspace and never published.
+
+**To be tried first, each with a failing test** (told by `1119`'s builder):
+
+- a workspace has to have a way out with the files, and none is shown without them;
+- a workspace opened before the mend stays refused, though the files on disk are right;
+- the two ways through named under Context: the docs say which works.
 
 ## Acceptance criteria
 
-- [ ] A site as an earlier release could leave it, with each of the two cases, starts on this release, and a type can be saved in a workspace there.
-- [ ] Each broken type is mended by the upgrade, or named by `crombolo upgrade check` with what to do, and then mended in a workspace and published.
-- [ ] A type's file broken on disk in Main stops no other type being saved in a workspace, and the answer names the broken file.
-- [ ] A save that breaks a type is refused as now.
+- [ ] A site with a type that has no file starts on this release, and a type can be saved in a workspace there. One whose definitions have a problem does not start, and `crombolo upgrade check` names the file and what to take out of it.
+- [ ] Each broken type is named by `crombolo upgrade check` with what to do, and then mended in a workspace and published.
+- [ ] A type's file broken on disk in Main stops no other type being saved in a workspace, or published, and the answer names the broken file.
+- [ ] A save that breaks a type is refused as now, and so is one that makes Main's broken file worse.
+- [ ] A type with no file that nothing uses is not retired by a publish of something else.
+- [ ] A type taken away by a deployment is not brought back by a start.
+- [ ] `upgrade check --fix` writes the file of a type that has none only where files and database are otherwise in step.
 - [ ] A `crombolo` command for each: `crombolo types` commands with `--workspace`, and `upgrade check`, with tests.
 - [ ] The upgrade notes say what a site with such a type sees and does.
+
+**As first written,** the first two criteria were: "A site as an earlier release could leave it, with each of the two cases, starts on this release, and a type can be saved in a workspace there", and "Each broken type is mended by the upgrade, or named by `crombolo upgrade check` with what to do, and then mended in a workspace and published". They were changed because a problem in the definitions stops a start on purpose, and because a file written at a start could bring back a type that was deleted (2 and 3 above).
