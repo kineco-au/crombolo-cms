@@ -1820,6 +1820,18 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'carried: put up until a time by two workspaces, the first’s pages binned by then (1117)',
+    carried: true,
+    until: true,
+    trees: ['pages'],
+    steps: [
+      'one workspace: make Deep',
+      'one workspace: go live',
+      'one workspace: copy what step 1 made',
+      'one workspace: bin what step 1 made',
+    ],
+  },
+  {
     name: 'carried: a restore undone',
     trees: ['pages'],
     carried: true,
