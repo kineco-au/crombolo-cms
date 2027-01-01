@@ -27,14 +27,14 @@ No new words.
 
 ## Acceptance criteria
 
-- [ ] A folder is deleted where a page, a media item and a Library item that use what is in it are all in the recycle bin.
-- [ ] One of them out of the bin, live or a draft, holds it.
-- [ ] *Used by* of an item still shows what is in the bin.
-- [ ] One restored between the change being made and its publish refuses the publish in the same words.
-- [ ] One that the change itself deletes doesn't hold the folder.
-- [ ] The folder after each thing done to what uses it, in `tests/library-folder-in-use.test.ts`, held to the rules of the pairs of `938`. No operation is added.
-- [ ] On SQLite and Postgres.
-- [ ] The release note of `1273` says so.
+- [x] A folder is deleted where a page, a media item and a Library item that use what is in it are all in the recycle bin. (`library-folder-deleted`, “a page, a media item and a Library item, each of which holds it until it is there”)
+- [x] One of them out of the bin, live or a draft, holds it. (the same, and “one in the bin is not counted beside a draft out of it, which holds it”)
+- [x] *Used by* of an item still shows what is in the bin. (the first of these)
+- [x] One restored between the change being made and its publish refuses the publish in the same words. (“one restored before the publish stops it, and one binned or deleted by the change doesn’t”)
+- [x] One that the change itself deletes doesn't hold the folder. (the same)
+- [x] The folder after each thing done to what uses it, in `tests/library-folder-in-use.test.ts`, held to the rules of the pairs of `938`. No operation is added. (“what used it is deleted”, “… with the folder it is in”, “… and restored”)
+- [x] On SQLite and Postgres. (The two folder files on both, and the pairs that bin on SQLite)
+- [x] The release note of `1273` says so.
 
 ## Implementation
 
