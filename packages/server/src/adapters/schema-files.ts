@@ -76,6 +76,8 @@ import {
   moveFolderFiles,
   movesUnder,
 } from '../file-moves.ts'
+import { wholeFolders } from '../import-finish.ts'
+import { definitionsOut } from '../import-notes.ts'
 import { finishWork, noteWork, type WorkHands } from '../journal.ts'
 import { logger } from '../logging.ts'
 import {
@@ -114,6 +116,8 @@ export interface SchemaFiles extends DiskWatch {
    * Absent when the schema is a directory on disk, which needs no publishing.
    */
   onChanged?(): Promise<void>
+  /** Puts in the files of an import left unfinished, or answers why it can't (story 1284). */
+  earlierImport?(db: Db): Promise<string | undefined>
   /** That store. */
   store?: SchemaStore | undefined
 }
@@ -542,6 +546,8 @@ export async function savedWhole<T extends { ok: true }>(
     let noted: number | undefined
     let done: T | undefined
     try {
+      const importing = await files.earlierImport?.(db)
+      if (importing) return { ok: false, status: 409, reason: `Nothing was changed: ${importing}` }
       await finishEarlierFiles(db, own)
       if (await filesWaiting(db)) throw new FilesNotSaved('an earlier change waits for its files')
       const site = dirsOf(files)
@@ -581,7 +587,8 @@ export async function savedWhole<T extends { ok: true }>(
           return done
         mayWrite(site, changes)
         // In this order: a change writes its files, and only then forgets that they waited.
-        if ((await filesWaiting(tx)) || overtaken()) throw new FilesChanging()
+        if ((await filesWaiting(tx)) || (await definitionsOut(tx)) || overtaken())
+          throw new FilesChanging()
         if (sends && away) throw away
         noted = await noteWork(tx, MAIN_FILES, { ...also, files: changes, made, gone })
         await reached('definitions:written')
@@ -1123,6 +1130,7 @@ export function schemaFiles(config: CromboloConfig): SchemaFiles {
     offers: () => config.bundles.map(offerOf),
     codeLocked: contentFilesLocked(config),
     store,
+    earlierImport: (db) => wholeFolders(db, config),
     // Only when a store is configured: a schema directory in a repository is
     // already where the files durably live.
     onChanged: store

@@ -84,4 +84,4 @@ A site that an earlier release left with drafts is still tried, in `tests/change
 
 **Four more that no kept sequence notices** when taken out: `1055`, `956` and `957` together, `1048`, and `1279`. Each is held by its own tests, which fail without it: `workspace-brought-back-in-both.test.ts` (3), `undo-one-after-another.test.ts` (5), `change-transfer.test.ts` (8), and `put-back-in-main.test.ts` with `change-deletions-carried.test.ts` (5).
 
-**Run on both databases, 2027-01-01:** the 75 test files that changed or that try operations. 5,377 pass on each.
+**Run on both databases, 2027-01-01:** the 75 test files that changed or that try operations. 5,376 pass and one fails on each: `undo-in-the-bin` still expected the undo to say nothing. Mended as above, it passes on both.

@@ -290,6 +290,7 @@ export default class SiteRevert extends BaseCommand {
       wordsKept: files.wordsKept ?? [],
       mediaKept: files.mediaKept ?? [],
       filesKept: files.filesKept ?? [],
+      typesKept: files.typesKept ?? null,
       filesMissing: files.filesMissing ?? null,
     }
   }
@@ -299,16 +300,19 @@ export default class SiteRevert extends BaseCommand {
     wordsKept = [],
     mediaKept = [],
     filesKept = [],
+    typesKept,
     filesMissing,
   }: {
     wordsKept?: string[]
     mediaKept?: string[]
     filesKept?: string[]
+    typesKept?: string
     filesMissing?: string
   }) {
     for (const name of wordsKept) this.say(`  left     "${name}" in the dictionary`)
     for (const key of mediaKept) this.say(`  left     media/${key}`)
     for (const path of filesKept) this.say(`  left     ${path}`)
+    if (typesKept) this.say(`  ${typesKept}`)
     if (filesMissing) this.say(`  ${filesMissing}`)
   }
 

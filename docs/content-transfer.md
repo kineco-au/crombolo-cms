@@ -912,6 +912,7 @@ outstanding:
 | `media-file-changed-since` | person | a media item has another file, under the address the import put its own at (story `1140`). `--resolve <key>=discard` puts the earlier one back, and `skip` leaves the item and its file. Answered with `edited-since` where both are asked |
 | `file-changed-since` | person | a file of the site the import wrote was changed, deleted or made again since (story `1139`). `--resolve <path>=discard` puts back what was there before the import, `--resolve <path>=skip` leaves it as it is |
 | `types-not-taken` | blocking | the site can't take the types as the revert would leave their files, for instance as a type made since needs one it takes away (story `1139`). `--resolve <path>=skip` keeps a file that is needed |
+| `type-used-since` | blocking | a type the import brought, and never got to the site's files, is used by something made since (story `1284`). It names up to three. Delete those, then try the revert again |
 | `node-gone` | auto | the node has since been deleted outright; nothing to put back |
 
 A Library folder the run made goes to the recycle bin with all that is in it, as one item there, and comes back so (story `1017`). One with something
@@ -957,6 +958,23 @@ since among them (story `1139`; `packages/server/src/written-files.ts` and `reve
 **An import made before 0.118.0** kept no hashes. What it left of a file is read from its change, where that holds the file: types, templates, styles and scripts.
 A file its change lists by name alone, a public file or code, is asked about whenever it differs from what was there before the import, and removing an extension puts those back.
 
+### Changed while an import runs
+
+An import lays its files over a copy of each folder it carries, and puts the copy in the folder's place once its content is in. What
+was saved to the folder since it was copied stays (story `1284`; `packages/server/src/since-copied.ts` decides, file by file).
+
+| Since the import copied it | An import | A whole replace |
+| --- | --- | --- |
+| Not changed | the package's | the package's, or gone |
+| Changed, added or deleted, and the package has it otherwise | as it is now, and named | the same |
+| Changed, added or deleted, and the package has nothing to say of it | as it is now | as it is now, and named |
+
+- **The import notes the hash of each file as it copied it,** in its folder (`importing.json`), so whichever server finishes it can tell.
+- **Before its content goes in** it looks at the folders again, under the schema lock, so the database takes in the definitions that will be in the files. Folders that are never still refuse it
+  after five tries, with nothing imported.
+- **What stayed is named** in the import's answer, in the log and on its change: `crombolo changes <id>` says `left`.
+- **Undoing the import** leaves it too, as it does any file changed since.
+
 ### Cut short
 
 The content goes back in one transaction, and the files, types, dictionary, code and media files after it. A server or a command
@@ -985,6 +1003,12 @@ does that too, before it looks for a run to revert.
 - **Stopped after,** the next start finishes it. A server that is running does the same within a minute, for a command that was stopped beside it.
 - **Its folder is needed for that.** An import run in a container of its own has to keep `.crombolo/transfer` of the site's folder until it has ended. Killed before that, with the
   folder gone, it can't be finished.
+- **It is finished before anybody reads the site's definitions** (story `1284`): its types are in the database and not in the files until then. A publish, a save of a type, a language or a file, and
+  `crombolo types sync` put its files in first, where its folder is on that server. `packages/server/src/import-first.ts` decides.
+- **With its folder gone, what would change the definitions is refused,** and says that the import was cut short and what to do. Pages, and workspaces without definitions, are published as before.
+  Importing the same package again, or undoing the import, ends that. It does so too on a running server that holds its files back because the import raised the version of the types, where they are otherwise as they were before the import.
+- **Undoing one whose types never got to the files** takes those types out of the database. Where something made since uses one, the undo is refused and names it: delete that, then try again.
+  A page of the import that the undo is told to leave (`skip`) keeps its type too. The undo's answer says so (`typesKept`), that its file is missing, and that importing the same package again puts it back.
 - **An import that replaces the whole site clears what it left** (story `1295`). So does the same bundle again, where that goes straight into Main as a site's first content does. An ordinary import goes into a workspace since 0.118.0, and publishing that clears nothing. Its files are in with the later import's, so the
   later one ends the earlier, and names it in its answer and the log. One that is refused, or cut short itself, clears nothing. An import made without the
   code, the files or the schema doesn't clear one that had them.

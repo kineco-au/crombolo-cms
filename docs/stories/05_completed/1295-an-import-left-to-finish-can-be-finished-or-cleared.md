@@ -52,6 +52,8 @@ Which notes a finished import clears is a function of the notes and the import, 
 
 An import of another bundle doesn't clear it, and the older one is still finished over it where its folder is. Keeping what was put in since is story `1284`'s.
 
+**On a running server whose types' version the import had raised,** neither way out worked when this was closed: importing again and undoing were both refused, as the server held its files back from a database that had moved on. Story `1284` made both true there.
+
 ## Acceptance criteria
 
 - [x] An import killed once its content is in, its folder gone, and the same bundle imported again: its files and media are in, and `crombolo health` no longer names the first.

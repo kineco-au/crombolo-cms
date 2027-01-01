@@ -31,6 +31,7 @@ import {
   recordedState,
   rowLock,
   settleStanding,
+  stayedIn,
   type TransferChange,
   TransferRunRepository,
   UserRepository,
@@ -465,9 +466,11 @@ export function createChangesApi(
       }),
       // Story 492: what an applied site file wrote that this change does not carry.
       leftOut: all
-        .filter((i) => i.path.startsWith(LEFT_OUT_PREFIX))
+        .filter((i) => i.path.startsWith(LEFT_OUT_PREFIX) && stayedIn(i) === undefined)
         .map((i) => i.path.slice(LEFT_OUT_PREFIX.length))
         .sort(),
+      // Story 1284: the site's files changed while it was imported, which stayed as they were.
+      stayed: all.flatMap((i) => stayedIn(i) ?? []).sort(),
       ...(open.length > 0
         ? { notes: open.map((p) => ({ key: p.key, says: openPageSaid(p.name) })) }
         : {}),

@@ -1061,6 +1061,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1355` | Save waits for a file that is on its way (0.118.0) | must | S | done | 581 |
 | `1349` | Edit in workspace is one click, and a workspace is renamed from the bar (0.118.0) | must | M | done | 1119 |
 | `1357` | The code editor knows the workspace's types (0.118.0) | must | S | done | 392, 747, 1114 |
+| `1358` | A language that was added is shown as saved (0.118.0) | must | S | done | — |
 
 ### Epic T — Types and templates
 

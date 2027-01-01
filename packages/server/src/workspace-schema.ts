@@ -168,6 +168,8 @@ import {
   typeWaitedFor,
 } from './file-merge-refused.ts'
 import { codePatternsHere, isSiteCode, mayHoldCode, saidOfCode } from './held-code.ts'
+import { typesComing, wholeFolders } from './import-finish.ts'
+import { definitionsOut } from './import-notes.ts'
 import { finishWork, noteWork, type WorkHands } from './journal.ts'
 import type { LanguageGone } from './language-refusals.ts'
 import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
@@ -336,6 +338,7 @@ const laidOverMain = (path: string): boolean =>
   )
 
 /** Why nothing is published while an earlier change's files can't be put in place. */
+const CHANGED_MEANWHILE = 'the site’s files are being changed. Try again in a moment.'
 const STILL_PLACING =
   'The files of an earlier change are still being put in place on the site’s server, so nothing was changed. The site tries again every minute.'
 
@@ -1126,7 +1129,12 @@ export function createWorkspaceSchema(
         ? said(report.problems)
         : [{ file: '', path: '', message: report.reason ?? 'the definitions cannot be used' }]
     })
-    if (refused) throw new DefinitionsRefused(refused, inUse)
+    if (refused) {
+      const coming = inUse && (await typesComing(handle, config))
+      throw coming
+        ? new DefinitionsRefused([{ file: '', path: '', message: coming }])
+        : new DefinitionsRefused(refused, inUse)
+    }
     await new WorkspaceRepository(handle).setSchemaBuilt(workspace.id, true)
   }
 
@@ -2094,6 +2102,10 @@ export function createWorkspaceSchema(
         throw await behindError(tx, boot.nodeState, current)
       const held = filesHeldBack(config)
       if (held) throw new FileMergeRefused(held)
+      if (await definitionsOut(tx))
+        throw new FileMergeRefused(
+          `Nothing was published: ${(await wholeFolders(tx, config)) ?? CHANGED_MEANWHILE}`,
+        )
       const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
       plan.versioned = [settings, files.get(settings) ?? null]
       folders = await foldersGone(tx, moved, new Set(files.keys()))
@@ -2277,8 +2289,10 @@ export function createWorkspaceSchema(
   const heldBack = () => filesHeldBack(config) !== undefined
 
   /** Whether the site keeps its list of files; when it does, it is brought to the disk first. */
-  const reconcile = async (): Promise<boolean> => {
+  const reconcile = async ({ asItIs = false } = {}): Promise<boolean> => {
     await recoverPublishes(db, config, boot.nodeId)
+    // Whoever only reads is told of an import that isn't whole.
+    if (!asItIs) await db.locks.withLock(Locks.Schema, () => wholeFolders(db, config))
     await finishEarlierFiles(db, handsWith(undefined))
     await endPrepared(db, config)
     if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
