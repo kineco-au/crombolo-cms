@@ -44,6 +44,16 @@ point at `docs/stories/`.
 
   *Upgrading:* copies made before are not changed. If a workspace held pages that some of its members may not open, look at the copies those members made in it, and those published from it.
 
+- **What a workspace moved or made under a page keeps that page's access once the page is deleted (1272).** A group can be refused *Read* on a page and so on all below it. Where a workspace had moved another page in below there, and Main then deleted the page it was moved into for good, members of the workspace in that group could open the moved page in the workspace, with its unpublished changes. It has been so since 0.116.0. And a page *made* in the workspace under such a page could be opened by them as soon as Main moved that page to the recycle bin; seen on 0.117.1. The refusal now holds until the page is moved again, or its move is undone.
+
+  **Affected:** sites that use workspaces and have permissions set on pages themselves that take *Read* away. Migration `AddKeptPlaces` adds one column. `docs/workspaces.md`.
+
+  *Upgrading:* a page deleted for good before the upgrade kept nothing, so what was moved or made under it stays open as it is now. `crombolo workspace publish <workspace> --dry-run` names each such page: “where it was moved to is no longer in Main”. A page made under one is named as having lost its place. Move each to where it should be, or undo its move.
+
+- **Publishing or unpublishing with the pages below doesn't name a page the person may not open (1272).** Somebody allowed to publish or unpublish a page, and refused *Read* on it, was given its name when they did so to a page above it. So it was in the back office since 0.111.0, and with `crombolo content unpublish --descendants` since 0.115.0. It is done as before, and the answer says *A page you may not open*. No migration.
+
+  **Affected:** sites with permissions set on pages themselves that take *Read* away and leave *Publish* or *Unpublish*. Nothing has to be done when upgrading.
+
 - **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
   `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
   **Affected:** sites where some editors may open only part of the content. No migration and no new command. `docs/permissions.md`.
@@ -89,6 +99,7 @@ point at `docs/stories/`.
 ### Changes and workspaces
 
 - **A server no longer says it has types whose publish isn’t made (1260).** While a workspace or an undo that changes types was published, `/health` named the new version of the types before the database had it. If the publish then failed, `/health` could go on saying that the server was catching up until the next change. It names the version the database has. No migration and no new command.
+- **Two changes of types one straight after the other are both taken (1297).** Now and then the second was refused with "This site is being updated, so nothing was changed. Try again shortly.", as the server took its own first change for another server's. Nothing was lost, and trying again worked. In 0.117.0 and 0.117.1.
 
 - **A command given another site's folder acts on that site (1264).** Where a site named its database in its `.env`, by a Postgres address or a full SQLite path, a command given its folder read and wrote the database of the site it was run from, and said it had changed the other. `site import --replace --profile` replaced the wrong site, and `push` and `pull` between two such folders copied nothing across. Media, links, e-mail and locks were the wrong site's too. Each command now uses the settings in the named folder. `push`, `pull` and the commands that send a workspace between sites refuse two folders that keep their content in one database.
   *Upgrading:* if you ran such a command on 0.66.0 to 0.117.1, look in the site you ran it from for what was meant for the other, and don't restore a backup in the other's `backups/` folder without looking at it. Known limit: during `workspace push`, `workspace pull` and `workspace open --from` between two folders, a webhook's `env:` header or a site's own action that runs on after its answer may read the other site's variable (1266). A script that exports a database's address or `CROMBOLO_SECRET_KEY` and names a site folder is refused now, as nobody can say which site it is for: put it in each folder's `.env`, unset it for that command, or run the command in the other folder.
@@ -375,7 +386,7 @@ point at `docs/stories/`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
   - An agent allowed the *content* tools changes things in a workspace and sends it for approval. Publishing it is among *all*.
   - Commands of 0.117.0 against a site of this release change Main as they did, but for `site import --to-main`, which is refused.
-- **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again. Taken by another site, it stands there where it does on the first, also with an order, another item restored or one made in the same workspace (1298).
+- **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again. Taken by another site, it stands there where it does on the first, also with an order, another item restored or one made in the same workspace (1298). An order you make in a workspace counts what the workspace restores or moves there, and a publish no longer leaves two items at one place in the order (1301).
   - One item is restored out of several that were deleted together, with all that went with it, and the others stay in the bin.
   - It comes back where it was among its siblings, as a draft in every language, with its versions and comments. In another place it is last, and so is media deleted by hand in Main, as nothing keeps its place.
   - Who may see it is as it was when it was deleted: a rule taken off or widened while it was in the bin is put back, on it and on what is below it. Where it would still be open to more people than before, that is said.
@@ -508,6 +519,15 @@ point at `docs/stories/`.
   **Affected:** sites with `CROMBOLO_CONTENT=locked`, on every release that has it. No migration.
 
   *Upgrading:* a script that changes content on a locked site has to do it where the content is made. With `--profile` it was refused already, and ends with 8 now and not 6.
+- **On Postgres, work of over a minute keeps its lock until it is done (1290).** The database let go of the lock after 60 seconds, while a publish, an import, an undo or an upgrade's step went on. Another server could then write at the same time. A publish could go over another's with no conflict said, or be made twice, and an editor's save could be told as saved and then replaced by an import. The first was told that it had failed, though its content went in.
+  - A publish that waits for another of the same page is refused with the conflict, however long the other took.
+  - Where a server loses its lock all the same, as when its connection to the database breaks, what it had not finished is undone and it says so. An import whose content is in by then takes the lock again and puts its files in. Before, it deleted the files and media it had brought, though its content went in.
+  - A lock held for ten minutes is in the log once, with what holds it.
+
+  **Affected:** sites on Postgres, from 0.100.0. SQLite isn't. No migration and no new command. `docs/architecture.md`, "Bounded holds and waits".
+
+  *Upgrading:* nothing to do. If an import of over a minute said that it failed, look in the list of changes: its content may be in, without its files and new media. Run it again to bring those.
+
 - **A site that says Postgres in its config file is read there by every command (1289).** With `dialect: 'postgres'` in `crombolo.config.ts` and no `CROMBOLO_DB` set, the site ran on Postgres while some commands opened a new, empty `crombolo.sqlite` in its folder. `crombolo upgrade` upgraded that file and said so, `maintenance pause` said editing was paused while it wasn't, and `status`, `upgrade check` and `audit list` told of an empty site. A command's own entry in the audit log went there too. `content`, `backup` and the site itself were right.
   **Affected:** only a site set up so, on every release up to 0.117.1. One with `CROMBOLO_DB=postgres` in its environment, as the documents have it, was right throughout.
 

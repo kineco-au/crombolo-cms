@@ -6,6 +6,7 @@ import { mayChangeAt, type Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid, reached } from '@crombolo/core'
 import {
   asServer,
+  assertLocksStand,
   type Db,
   deleteKeyValue,
   Locks,
@@ -172,7 +173,9 @@ async function putFileLive(
     files.map((f) => (f.key === key ? { ...f, ...as } : f))
   const held = await store.get(stagedKey(workspaceKey, key))
   if (held) {
-    await store.put(key, new Uint8Array(await held.bytes()))
+    const bytes = new Uint8Array(await held.bytes())
+    await assertLocksStand()
+    await store.put(key, bytes)
     // One published before this that still waits to put its own there comes too late.
     for (const { workspace, at, files } of all)
       if (at < note.at && files.some((f) => f.key === key))
@@ -279,7 +282,10 @@ export async function sweepStaged(db: Db, store: MediaStore): Promise<void> {
         db.locks.withLock(Locks.MediaTree, () =>
           db.transaction(async (tx) => {
             if (await new WorkspaceRepository(tx).byKey(workspaceKey)) return
-            for (const key of await store.list(prefixOf(workspaceKey))) await store.delete(key)
+            for (const key of await store.list(prefixOf(workspaceKey))) {
+              await assertLocksStand()
+              await store.delete(key)
+            }
           }),
         ),
       )

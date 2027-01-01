@@ -152,6 +152,21 @@ describe(`with the pages below, in a workspace (${dialectUnderTest}, story 1271)
     })
   }
 
+  test('taken down by the command, by who may not open one: the rest are named (story 1272)', async () => {
+    const s = await site()
+    const who = await s.person('kept', ['Umb.Document.Unpublish'])
+    for (const more of [{ dryRun: true }, {}]) {
+      const done = await s.command('unpublish')(who, more)
+      expect([done.status, done.pages]).toEqual([
+        200,
+        ['A page you may not open', 'Came', 'Rota', 'Team'],
+      ])
+      expect(done.changed).toEqual(done.pages)
+    }
+    expect(await s.areDown()).toEqual(HERE_DOWN)
+    await s.close()
+  })
+
   test('published: those the workspace has there, and no other', async () => {
     const s = await site()
     for (const page of ['away', 'came', 'rota', 'team'] as const) await s.down(page)

@@ -6,6 +6,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  assertLocksStand,
+  classifyContention,
   type Db,
   type LockId,
   type UnfinishedWork,
@@ -121,6 +123,7 @@ export async function finishWork<Payload>(
     try {
       if (next === 'take-back') {
         if (!hands.takeBack) return 'waiting'
+        await assertLocksStand()
         await hands.takeBack(payload)
         await works.forget(id)
         log.warning('A server stopped in the middle of its work, which is taken back: {what}', {
@@ -136,6 +139,7 @@ export async function finishWork<Payload>(
           waiting = true
           continue
         }
+        await assertLocksStand()
         await work(payload, { recovered: how.recovered === true })
         done.push(step)
         if (how.recovered) await works.amend(id, { stepsDone: done, problem: null })
@@ -154,7 +158,9 @@ export async function finishWork<Payload>(
         what: kind.words(payload),
         error: problem,
       })
-      await works.amend(id, { stepsDone: done, problem })
+      // Its lock was lost, or its time was up: the row is whoever has the lock's to write.
+      if (classifyContention(error) !== 'heldTooLong')
+        await works.amend(id, { stepsDone: done, problem })
       return 'failed'
     }
   })
