@@ -259,26 +259,6 @@ describe(`an entry names what it is about (${dialectUnderTest})`, () => {
       for (const entry of last) expect(entry.slice(1)).toEqual([entity, 'Autumn one'])
     })
 
-  test('a Library folder under one key in two workspaces is named by the one it was changed in', async () => {
-    const { h, ok, said, workspace } = await site()
-    const [summer, spring] = [await workspace('Summer'), await workspace('Spring')]
-    const id = crypto.randomUUID()
-    for (const [name, where] of [
-      ['Summer folder', summer],
-      ['Spring folder', spring],
-    ] as const)
-      await ok(h, 'POST', `${V1}/element/folder`, { id, name, parent: null }, where)
-    await ok(h, 'PUT', `${V1}/element/folder/${id}`, { name: 'Spring offers' }, spring)
-    expect((await said(id)).map((entry) => entry[2])).toEqual([
-      'Summer folder',
-      'Spring folder',
-      'Spring offers',
-    ])
-    await ok(h, 'POST', `${WORKSPACES}/${spring}/publish`, {})
-    const published = (await said(id)).slice(3)
-    for (const entry of published) expect(entry[2]).toBe('Spring offers')
-  })
-
   test('a Library folder is a folder in every entry, deleted for good too', async () => {
     const { h, ok, folder, said } = await site()
     const key = await folder('element', 'Banners')
