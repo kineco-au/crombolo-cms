@@ -14,7 +14,6 @@ import {
 } from '@crombolo/data'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest, RESTORED_AS_DRAFTS_REWIND } from './support/db.ts'
-import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { V1 } from './support/harness.ts'
 import { type MediaLanguageSite, mediaLanguageSite } from './support/media-languages.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
@@ -312,7 +311,9 @@ describe(`out of the recycle bin with what is above it (${dialectUnderTest}, sto
     const s = await languages('element')
     const folder = await s.folder('Box')
     const key = await s.make('Winter', folder)
-    await folderBinnedWithItems(s.admin, folder)
+    expect(
+      (await s.admin.put(`${V1}/element/folder/${folder}/move-to-recycle-bin`, {})).status,
+    ).toBe(200)
     // As the revert of an import takes one out.
     await new FolderRepository(s.db, ObjectTypes.ElementContainer, ObjectTypes.Element).restore(
       folder,

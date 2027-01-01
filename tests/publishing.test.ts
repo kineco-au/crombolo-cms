@@ -54,7 +54,7 @@ export const signOff = workflow({
 `
 
 type Answer = {
-  outcome: 'done' | 'sent' | 'needs-approval' | 'refused'
+  outcome: 'done' | 'scheduled' | 'sent' | 'needs-approval' | 'refused'
   route?: string
   name?: string
   pages?: Array<{ key: string; name: string; changed: boolean }>
@@ -794,10 +794,10 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
 const CLOSED = 'A page you may not open'
 
 /** Team with Secret below it, and somebody who has all but *Read* at Secret. */
-async function closedBelow() {
+async function closedBelow(type: 'noteType' | 'policyType' = 'noteType') {
   const s = await site()
   const team = await s.page('Team')
-  const secret = await s.page('Secret', s.noteType, team)
+  const secret = await s.page('Secret', s[type], team)
   const groups = new UserGroupRepository(s.db)
   const like = await groups.byAlias('editor')
   if (!like) throw new Error('There is no editor group.')
@@ -845,5 +845,66 @@ describe('with the pages below, one of them closed to the person (story 1272)', 
       { 'crombolo-workspace': own.key },
     )
     expect(told.pages?.map(({ name }) => name)).toEqual(['Team', 'Secret'])
+  }, 60_000)
+
+  for (const type of ['noteType', 'policyType'] as const)
+    test(`in Main nothing is done with them, and no page is named: ${type} (story 1119)`, async () => {
+      const s = await closedBelow(type)
+      const before = await s.counts()
+      for (const action of ['publish', 'unpublish'] as const)
+        for (const dryRun of [true, false])
+          for (const more of [{}, { ifCovered: 'refuse' }, { includeUnpublished: true }])
+            expect(await s.asked(action, { dryRun, ...more }), action).toMatchObject({
+              outcome: 'refused',
+              reasons: [MAIN_MERGE_ONLY_WORDS],
+            })
+      const at = `${V1}/document/${s.team}`
+      for (const [path, body] of [
+        ['publish-with-descendants', { includeUnpublishedDescendants: true, cultures: [] }],
+        ['unpublish', { cultures: null }],
+      ] as const) {
+        const answer = await s.narrow.put(`${at}/${path}`, body)
+        expect(answer.status, path).toBe(409)
+        const said = await answer.text()
+        expect(said).toContain('Main takes changes only from a workspace')
+        expect(said).not.toContain('Secret')
+      }
+      const timed = await s.narrow.post(`${PUBLISHING}/schedule`, {
+        page: s.team,
+        below: true,
+        publishAt: new Date(Date.now() + 3_600_000).toISOString(),
+      })
+      expect(timed.status).toBe(409)
+      expect(await timed.json()).toEqual({
+        message: 'A page has no time of its own. Schedule the workspace.',
+      })
+      expect(await s.counts()).toEqual(before)
+    }, 60_000)
+
+  test('taken down from Main as a change of its own: done, and the page isn’t named', async () => {
+    const s = await closedBelow()
+    const made = await s.asked('unpublish', { asChange: true })
+    expect(made).toMatchObject({ outcome: 'done', workspace: null })
+    expect(made.pages?.map(({ name }) => name)).toEqual(['Team', CLOSED])
+  }, 60_000)
+
+  test('its workspace checked, given a time and published: the page isn’t named', async () => {
+    const s = await closedBelow()
+    const { workspace } = await s.drafted(s.admin, 'Spring', {
+      page: s.secret,
+      values: s.values('Spring', 'Secret'),
+    })
+    const shared = await s.admin.post(`${WORKSPACES}/${workspace.key}/members`, {
+      email: 'narrow@example.com',
+    })
+    expect(shared.status, await shared.clone().text()).toBeLessThan(300)
+    const publishAt = new Date(Date.now() + 3_600_000).toISOString()
+    for (const body of [{ dryRun: true }, { publishAt, dryRun: true }, { publishAt }, {}]) {
+      const answer = await s.ask(s.narrow, 'workspace', { workspace: workspace.key, ...body })
+      expect(answer.outcome, JSON.stringify(answer)).toBe(
+        'publishAt' in body ? 'scheduled' : 'done',
+      )
+      expect(JSON.stringify(answer), JSON.stringify(body)).not.toContain('Secret')
+    }
   }, 60_000)
 })

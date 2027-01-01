@@ -5,7 +5,6 @@ import { NodeRepository } from '@crombolo/data'
 import { itemRow } from '../packages/backoffice-host/plugin/change-page-model.js'
 import { binLink } from '../packages/backoffice-host/plugin/workspace-client.js'
 import { dialectUnderTest } from './support/db.ts'
-import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
 import { undone } from './support/undone.ts'
@@ -50,10 +49,7 @@ async function binned(kind: Kind) {
     const said = (await answer.json()) as { blockers?: string[] }
     return { status: answer.status, blockers: said.blockers ?? [] }
   }
-  const bin = async () => {
-    if (library) await folderBinnedWithItems(s.h, top)
-    else await ok('PUT', `${V1}/${at}/${top}/move-to-recycle-bin`, {})
-  }
+  const bin = () => ok('PUT', `${V1}/${at}/${top}/move-to-recycle-bin`, {})
   const out = () => takenOut(s.h.server.db, kind, winter, home, own)
   const undoLast = async () => {
     const { items } = (await (await ok('GET', CHANGES)).json()) as { items: Array<{ id: string }> }

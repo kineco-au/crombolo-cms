@@ -52,6 +52,8 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 **Decided by the maintainer, 2026-12-31,** for when an open workspace carries its orders: an order given by hand in a workspace, met by a staged change that orders the same items differently, is a conflict to settle, and is never written over. It can't come about before this story: a workspace holding a staged change takes no order by hand, one opened for editing can't be staged into (`into` answers 404), and an open workspace is sent without its orders. Staging the same source again has its own check (`ordersOf`, `staging-again.ts`), tried for pages and not for media.
 
+**A move undone, mended by `1298` and `1301`, seen 2027-01-01** once `1119` and they were in one tree: *a move undone* (pages and media) and *a move undone beside a copy of one name* pass, and are off the waiting list, kept as tests. *A page with a newer draft deleted, and that undone* has its order too, and waits for `1302` with the one of the Library.
+
 **From `1119` on,** the kept sequences *a draft written over one both sites have, its page binned with a branch and that undone* and *the bin of a page with a newer draft undone* pass, and are off the waiting list, kept as tests. By reading, what mended them is `7b8e5c29a`: an undo leaves no draft beside what is live. It was not run commit by commit.
 
 **Two moved into one place, mended by `1298`, 2027-01-01** (`ef939dec3`): what is staged there is placed among all that will be below the parent, with what waits to be moved. *Two moved into one, one of them taken down* is off the list and kept as a sequence that must pass. Of step 1, `stageOrder` now leaves out of its comparison what a workspace brings there without a place.

@@ -1736,8 +1736,8 @@ is a change like any other, so a test that counts changes, versions, audit entri
 the count after it, or leaves out those named "Set up".
 
 **A site left by an earlier release,** with what Main no longer holds, is made with
-`leftByAnEarlierRelease`. At most three files may use it, and it goes when upgrades from before
-0.118.0 are no longer supported.
+`leftByAnEarlierRelease` or `asAnEarlierRelease`. `tests/main-writes.test.ts` lists the files that use them, each with why.
+They go when upgrades from before 0.118.0 are no longer supported.
 
 ### Tests that write to Main
 
@@ -1888,7 +1888,6 @@ harness's own calls, which is held to server errors but not to refusals.
 | `tests/large-change.test.ts` | a merge that fails at its end leaves Main, its records and the workspace as they were | the database fails part-way on purpose, to see nothing left of the merge |
 | `tests/restore-is-a-change.test.ts` | stopped halfway, nothing is left of it, and it can be restored after: … | the publish is stopped on purpose, to see nothing left of the change |
 | `tests/version-once-committed.test.ts` | nobody else is told of it before the commit, nor after a publish that fails | the publish is stopped on purpose, to see what the server says of its types afterwards |
-| `tests/reopened-whole.test.ts` | is not undone where the workspace can’t be made | the workspace fails to open on purpose, to see nothing undone |
 | `tests/islands.test.ts` | a function as a prop is a template error naming it | what a page may not give an island fails the page |
 | `tests/developer-preview.test.ts` | of a template that throws carries the script, and its report what threw | a page's template throws, to see its report |
 | `tests/users.test.ts` | invitations: without a way to send them, nobody can be invited | an invitation that cannot be sent is answered 500, as Umbraco's API answers it |

@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { NodeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
-import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { changedInTheBin, deletedOut, takenOut } from './support/out-of-the-bin.ts'
 import { undone } from './support/undone.ts'
@@ -58,7 +57,7 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
       await live('element', 'Moves', box),
       await live('element', 'Winter', box),
     ]
-    await folderBinnedWithItems(s.h, box)
+    await s.ok('PUT', `/element/folder/${box}/move-to-recycle-bin`)
     const workspace = await s.opened()
     // As a workspace of 0.117.0 did both.
     await takenOut(s.db, 'element', moves, other, workspace)
@@ -111,7 +110,7 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
     s = await operationsSite()
     const box = await shelf('Box')
     await live('element', 'Winter', box)
-    await folderBinnedWithItems(s.h, box)
+    await s.ok('PUT', `/element/folder/${box}/move-to-recycle-bin`)
     const { revertId } = await undoneBy(await newest())
     await live('element', 'Later', box)
     await refused(revertId, ['Box'])
@@ -173,7 +172,7 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
     s = await operationsSite()
     const box = await shelf('Box')
     const [stays, goes] = [await live('element', 'Stays', box), await live('element', 'Goes', box)]
-    await folderBinnedWithItems(s.h, box)
+    await s.ok('PUT', `/element/folder/${box}/move-to-recycle-bin`)
     await undoneBy(await newest())
     const restored = await newest()
     await s.ok('PUT', `/element/${goes}/move`, { target: null })
@@ -188,7 +187,7 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
     s = await operationsSite()
     const box = await shelf('Box')
     const item = await live('element', 'Winter', box)
-    await folderBinnedWithItems(s.h, box)
+    await s.ok('PUT', `/element/folder/${box}/move-to-recycle-bin`)
     const binned = await newest()
     await deletedOut(s.db, 'element', item)
     expect(await where(item)).toBeUndefined()

@@ -180,24 +180,20 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // What an undo puts back goes last on the other site.
-    story: 1079,
-    fault: /^carried: in .* the order is /,
-    after: [/ in Main: undo/],
+    // The undo of a deletion isn't taken where a draft was beside what was live.
+    story: 1302,
+    fault: /^carried: it has a conflict, over what was left there: .* was changed here since/,
+    follows: ITS,
+    after: [/ in Main: delete/, / in Main: undo/],
     kept: [
-      {
-        name: 'carried: a move undone',
-        trees: ['pages', 'media'],
-        steps: ['one workspace: move Item', 'one workspace: go live', 'Main: undo step 2'],
-      },
-      {
-        name: 'carried: a move undone beside a copy of one name',
-        trees: ['pages'],
-        steps: ['Main: move Below', 'Main: move Below', 'Main: copy Below', 'Main: undo step 2'],
-      },
       {
         name: 'carried: a page with a newer draft deleted, and that undone (1075)',
         trees: ['pages'],
+        steps: ['Main: delete Newer', 'Main: undo step 1'],
+      },
+      {
+        name: 'carried: a deletion of one with a newer draft undone (1075)',
+        trees: ['library'],
         steps: ['Main: delete Newer', 'Main: undo step 1'],
       },
     ],

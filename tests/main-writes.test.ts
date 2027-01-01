@@ -132,20 +132,37 @@ test('the ways a test has round the rule are used by no more files than they wer
   const all = texts(['tests', 'tests/load', 'tests/support', 'tests/integration', 'tests/browser'])
   const uses = (pattern: RegExp) => all.filter(({ text }) => pattern.test(text)).length
   for (const [what, pattern, most, ends] of [
-    ['eachPublished', /eachPublished: true/, 337, 'story 1126'],
+    ['eachPublished', /eachPublished: true/, 330, 'story 1126'],
     ['undoesPublished', /undoesPublished: true/, 0, 'story 1126'],
-    ['aboutMain or writesMain', /(?:writesMain: |aboutMain\()'\d+'/, 90, 'stories 1123 and 1124'],
-    [
-      'leftByAnEarlierRelease',
-      /leftByAnEarlierRelease\(|folderBinnedWithItems\(/,
-      3,
-      'the end of support for upgrades from before 0.118.0',
-    ],
+    ['aboutMain or writesMain', /(?:writesMain: |aboutMain\()'\d+'/, 88, 'stories 1123 and 1124'],
   ] as const)
     expect(
       uses(pattern),
       `${what} goes with ${ends}: a new test uses inMain (docs/testing.md), and the number here only falls`,
     ).toBeLessThanOrEqual(most)
+})
+
+/** What only a release before 0.118.0 could do in Main, which goes with the end of upgrades from before it. */
+const BY_AN_EARLIER_RELEASE: Record<string, string> = {
+  'change-transfer': 'media moved by hand in Main is in no change, so another site is told of it',
+  'import-leaves-what-changed':
+    'a page or media moved by hand in Main since an import is asked about',
+  'library-folder-recycle-bin': 'a draft in Main beside what is live is kept through a deletion',
+  'types-moved-in-main': 'a type a workspace changes was deleted in Main',
+  'undo-beside-a-draft': 'a draft in Main beside what is live, and an undo of a later change',
+  'undo-deletion-whole-branch': 'a draft in Main of one language comes back with what was deleted',
+  'undo-leaves-nothing-out': 'one edit in Main made a page and deleted it',
+  'undo-one-after-another':
+    'two people saved a page of Main by turns, each in an edit of their own',
+  'undo-recycling-whole-branch': 'a draft in Main of one language comes back out of the bin',
+}
+test('a test that works as an earlier release did says why, and no new one does', () => {
+  expect(
+    texts(['tests', 'tests/load', 'tests/integration', 'tests/browser'])
+      .filter(({ text }) => /(?:leftBy|as)AnEarlierRelease\(/.test(text))
+      .map(({ file }) => file.replace(/^tests\/|\.test\.ts$/g, ''))
+      .sort(),
+  ).toEqual(Object.keys(BY_AN_EARLIER_RELEASE).sort())
 })
 
 test('a test about what Main refuses asks it itself, and never through a workspace', () => {

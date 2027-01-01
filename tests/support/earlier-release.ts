@@ -1,8 +1,8 @@
 /**
- * What only a release before 0.118.0 could leave in a site: a draft in Main, a Library folder in
- * the recycle bin with its items. It ends with the support of upgrades from before 0.118.0.
+ * What only a release before 0.118.0 could leave in a site: a draft in Main, an item moved there by
+ * hand. It ends with the support of upgrades from before 0.118.0.
  */
-import { type Harness, resumed, V1, writesDirectly } from './harness.ts'
+import { type Harness, resumed, writesDirectly } from './harness.ts'
 import { secondServer } from './second-server.ts'
 
 /**
@@ -33,11 +33,4 @@ export const asAnEarlierRelease = <T>(h: Harness, make: () => Promise<T>): Promi
     } finally {
       Object.assign(h, own)
     }
-  })
-
-/** Moves a Library folder to the recycle bin with the items in it, which Main refuses now. */
-export const folderBinnedWithItems = (h: Harness, key: string): Promise<void> =>
-  leftByAnEarlierRelease(h, async (earlier) => {
-    const gone = await earlier.put(`${V1}/element/folder/${key}/move-to-recycle-bin`, {})
-    if (!gone.ok) throw new Error(`The folder ${key} was not deleted: ${await gone.text()}`)
   })

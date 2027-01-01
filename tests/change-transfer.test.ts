@@ -40,7 +40,7 @@ import { packChange } from '../packages/server/src/remote-changes.ts'
 import { aboutMain } from './support/about-main.ts'
 import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { asAnEarlierRelease, folderBinnedWithItems } from './support/earlier-release.ts'
+import { asAnEarlierRelease } from './support/earlier-release.ts'
 import {
   BACKOFFICE,
   giveAdminsInstallCode,
@@ -4458,9 +4458,7 @@ export const note = blockType({
       isBinned,
       bin: (w?: string) => ok('PUT', `${ITEM}/move-to-recycle-bin`, undefined, w),
       binInto: () =>
-        kind === 'element'
-          ? folderBinnedWithItems(s.h, INTO)
-          : ok('PUT', `${INTO}/move-to-recycle-bin`, undefined),
+        ok('PUT', `${kind === 'element' ? 'folder/' : ''}${INTO}/move-to-recycle-bin`, undefined),
       restore: async () => {
         const path = `${V1}/recycle-bin/${kind}/${ITEM}/restore`
         const back = await s.send('PUT', path, { target: null })

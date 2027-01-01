@@ -7,7 +7,6 @@ import { DocumentRepository, NodeRepository, WorkspaceRepository } from '@crombo
 import { createMediaEventSink } from '../packages/server/src/content-events.ts'
 import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { CHANGES, changesOf } from './support/operation-site.ts'
 import { undone } from './support/undone.ts'
 import { apart, wholeSite } from './support/whole-site.ts'
@@ -192,9 +191,7 @@ async function branch(kind: Kind) {
 }
 type Branch = Awaited<ReturnType<typeof branch>>
 const bin = (s: OperationsSite, kind: Kind, key: string, workspace?: string) =>
-  kind === 'element/folder'
-    ? folderBinnedWithItems(s.h, key)
-    : s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`, undefined, workspace)
+  s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`, undefined, workspace)
 /** Deleted by one change where a workspace can hold it. */
 async function deletedTogether({ s, kind, one, after, there }: Branch) {
   if (kind === 'element/folder') {

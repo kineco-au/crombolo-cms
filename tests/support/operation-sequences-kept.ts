@@ -1130,12 +1130,6 @@ export const KEPT: readonly Kept[] = [
     steps: ['one workspace: rename About', 'one workspace: bin About', 'another: rename About'],
   },
   {
-    name: 'carried: a deletion of one with a newer draft undone (1075)',
-    trees: ['library'],
-    carried: true,
-    steps: ['Main: delete Newer', 'Main: undo step 1'],
-  },
-  {
     name: 'carried: saved, taken down, then undone (1075)',
     trees: ['mixed'],
     carried: true,
@@ -1685,6 +1679,18 @@ export const KEPT: readonly Kept[] = [
       'one workspace: move Deep',
       'one workspace: move Below',
     ],
+  },
+  {
+    name: 'carried: a move undone (1079)',
+    trees: ['pages', 'media'],
+    carried: true,
+    steps: ['one workspace: move Item', 'one workspace: go live', 'Main: undo step 2'],
+  },
+  {
+    name: 'carried: a move undone beside a copy of one name (1079)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: move Below', 'Main: move Below', 'Main: copy Below', 'Main: undo step 2'],
   },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

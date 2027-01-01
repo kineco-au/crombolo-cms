@@ -3,7 +3,6 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { BACKOFFICE, ORIGIN } from './support/harness.ts'
 import { publishedAsMade } from './support/in-main.ts'
 import { below, children, reasonOf, type State, stateOf } from './support/operation-rules.ts'
@@ -59,10 +58,7 @@ const acting = (s: SequenceSite, tree: Tree) => {
     key,
     changes,
     state: () => stateOf(s),
-    bin: async (name: string) => {
-      if (at(name) === 'element/folder') await folderBinnedWithItems(s.h, key(name))
-      else await s.ok('PUT', `/${at(name)}/${key(name)}/move-to-recycle-bin`)
-    },
+    bin: (name: string) => s.ok('PUT', `/${at(name)}/${key(name)}/move-to-recycle-bin`),
     remove: (name: string) => s.ok('DELETE', `/${at(name)}/${key(name)}`),
     /** Bins it, answering the change that holds that; none for media. */
     async binned(name: string) {

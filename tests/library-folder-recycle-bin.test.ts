@@ -13,7 +13,7 @@ import {
 } from '@crombolo/data'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest, FOLDERS_IN_BIN_REWIND } from './support/db.ts'
-import { folderBinnedWithItems, leftByAnEarlierRelease } from './support/earlier-release.ts'
+import { leftByAnEarlierRelease } from './support/earlier-release.ts'
 import { V1 } from './support/harness.ts'
 import { publishedAsMade } from './support/in-main.ts'
 import { inVersions } from './support/in-versions.ts'
@@ -107,7 +107,7 @@ async function library() {
       )
     ).items
   const binnedKeys = async (key?: string) => (await inBin(key)).map((i) => i.id).sort()
-  const binFolder = (key: string) => folderBinnedWithItems(s.admin, key)
+  const binFolder = (key: string) => call('PUT', `${FOLDER}/${key}/move-to-recycle-bin`, {})
   const binItem = (key: string) => call('PUT', `${V1}/element/${key}/move-to-recycle-bin`, {})
   const restoreFolder = (key: string, body: object = {}) =>
     call('PUT', `${BIN}/folder/${key}/restore`, body)

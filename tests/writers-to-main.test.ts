@@ -717,8 +717,8 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
     ]
     const { taken, wrong } = await tried(s, writes)
     expect(wrong).toEqual([])
-    // What the last carries is a member type, which no workspace holds.
-    expect(taken).toEqual(['words', 'a type moved', 'schema edits'])
+    // What the last two carry is a member type, which no workspace holds.
+    expect(taken).toEqual(['words', 'a type moved', 'schema edits', 'definitions edits'])
     expect(askedAgain(s.admin)).toEqual([])
   })
 

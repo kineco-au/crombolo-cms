@@ -13,7 +13,6 @@ import {
 } from '@crombolo/data'
 import type { ServerHandle } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { folderBinnedWithItems } from './support/earlier-release.ts'
 import { mediaLanguageSite } from './support/media-languages.ts'
 import { CHANGES, changesOf } from './support/operation-site.ts'
 import { secondServer } from './support/second-server.ts'
@@ -66,10 +65,6 @@ const nodeOf = (s: OperationsSite, key: string) => new NodeRepository(s.db).byKe
 const there = async (s: OperationsSite, keys: readonly string[]) =>
   Promise.all(keys.map(async (key) => (await nodeOf(s, key)) !== undefined))
 
-/** Main refuses a Library folder with items in it, so only an earlier release left one in the bin. */
-const binWhole = (s: OperationsSite, kind: Kind, key: string) =>
-  kind === 'element/folder' ? folderBinnedWithItems(s.h, key) : bin(s, kind, key)
-
 /** One of a kind with what its kind may have below it, in the bin; `before` it was deleted. */
 async function binned(kind: Kind, s?: OperationsSite) {
   const its = s ?? (await site())
@@ -78,7 +73,7 @@ async function binned(kind: Kind, s?: OperationsSite) {
   if (kind !== 'element')
     keys.push(await make(its, kind === 'element/folder' ? 'element' : kind, 'Below', top))
   const before = await wholeSite(its)
-  await binWhole(its, kind, top)
+  await bin(its, kind, top)
   return { s: its, top, keys, before }
 }
 /** As something deleted by an earlier release, or by the site's own code: in no change. */
@@ -163,7 +158,7 @@ describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, 
         async () => {
           await s.ok('PUT', `/recycle-bin/${kind}/${top}/restore`, { target: null })
           await s.ok('PUT', `/recycle-bin/${kind}/${again.top}/restore`, { target: null })
-          await binWhole(s, kind, again.top)
+          await bin(s, kind, again.top)
           await binnedOn(s, again.top, 5)
         },
         () => run(s.h.server, 31),
