@@ -648,6 +648,7 @@ point at `docs/stories/`.
 - **The link to GitHub on *Home* can be read in Dark (1332).** It was dark blue on dark brown. The links on a workspace's approval have the same colour as the others there. No migration.
 - **A banner doesn’t hide the row with *Save* (1346).** While the site was short of memory, or editing was paused, the banner across the top pushed the last row of the back office below the window. An administrator of a site short of memory couldn’t press *Save* with the mouse. The same is mended while viewing the back office as somebody else. 0.117.1 has the same fault: there, reach *Save* with Tab and press Enter. No migration.
 - **Save waits for a file that is still uploading (1355).** In a media item that varies by language, *Save* pressed too early saved the item without the file, and the file was gone from the screen. No migration.
+- **A language you add is shown as saved (1358).** After *Save*, the page stayed on *Add language*, and leaving it asked about unsaved changes, though the language had been added. 0.117.1 has the same fault. No migration.
 
 ### Hosting and upgrades
 
