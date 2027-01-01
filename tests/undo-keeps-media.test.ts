@@ -1,6 +1,7 @@
 /**
- * Story 1140: an undo of an import leaves the file of a media item it was told to leave, asks before
- * it puts one over another that came since, and keeps what changed after it asked.
+ * Story 1140: an undo of an import written to Main leaves the file of a media item it was told to
+ * leave, asks before it puts one over another that came since, and keeps what changed after it asked.
+ * One that is staged gives a changed file an address of its own: import-replaces-a-media-file-cli.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -43,7 +44,7 @@ async function site() {
       'media/harbour.txt.ts': `import { media } from '@crombolo/crombolo/content'\n\nexport default media({ name: '${name}' })\n`,
       'dictionary.ts': `${WORDS}({ Greeting: { '${EN}': '${word}' } })\n`,
     })
-    return s.apply()
+    return s.applying({ firstContent: true })
   }
   await given('Harbour', 'the first', 'Hello')
   const run = (await given('Harbour at night', 'the second', 'Hello')).runId as string
