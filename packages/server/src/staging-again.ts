@@ -483,7 +483,7 @@ export async function stageAgain(
     if (error instanceof StagingStopped) return refusal(error.conflicts)
     throw error
   }
-  if (done?.replaced) await sweepStaged(options.db, store)
+  await sweepStaged(options.db, store)
   return done as Again
 }
 

@@ -1176,6 +1176,9 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
     await s.rebase()
     const workspace = await s.first(s.bundle((c) => c.value(HOME, 'body', 'From CI')))
     const next = s.bundle((c) => c.image(photo, key(), 'Late', 'ci03/late.png', 'late'))
+    // Saved in a workspace: what is saved in Main here is published, which waits for a staging.
+    const opened = await s.ok(await s.send('POST', WORKSPACES, { name: 'Theirs' }), 201)
+    const theirs = ((await opened.json()) as { key: string }).key
     const write = Bun.write
     let held = () => {}
     let goOn = () => {}
@@ -1197,7 +1200,7 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
     const beside = await Promise.race([
       (async () => {
         const read = await s.h.call(`${V1}/tree/document/root?take=10`)
-        await s.make(key(), 'Beside')
+        await s.make(key(), 'Beside', theirs)
         return read.status
       })(),
       Bun.sleep(1500).then(() => 'not answered meanwhile'),

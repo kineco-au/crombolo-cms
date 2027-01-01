@@ -3033,7 +3033,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       each.change = change
       // Story 659: held under the workspace's own key; nothing live changes until the merge,
       // and a change staged only to see what it would do holds none.
-      if (!options.within && linking !== 'anew') await sweepStaged(db, options.media.store)
+      if (!options.within && !whole) await sweepStaged(db, options.media.store)
       const carried = namedByChange(change)
       if (!quiet)
         for (const [url, file] of media) {
