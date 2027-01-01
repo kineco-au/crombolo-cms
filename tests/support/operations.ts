@@ -420,20 +420,28 @@ export const OPERATIONS: Record<string, Operation> = {
       }
       const over = (of: string) =>
         views.map((state) => above(state, of).find((i) => i.rule !== null)?.rule ?? null)
-      const keeps = over(key).find((rule) => rule !== null) ?? null
-      const ruled = item.rule ?? (over(to).every((rule) => rule === keeps) ? null : keeps)
+      // Each below it too, by where it is and what its own copy is put in.
+      const overCopies = new Map([[to, over(to)]])
+      const ruleOf = (from: Item, copied: string, parent: string) => {
+        const above = overCopies.get(parent) ?? over(to)
+        const keeps = over(from.key).find((rule) => rule !== null) ?? null
+        const rule = from.rule ?? (above.every((each) => each === keeps) ? null : keeps)
+        overCopies.set(copied, rule === null ? above : views.map(() => rule))
+        return rule
+      }
       for (const copy of matched(after, now, key, made, (from, copied) => {
         // A copy beside one of its name takes a free one.
         const name = copied.name.replace(/ \(\d+\)$/, '') === from.name ? copied.name : from.name
         const own = { name, title: from.title }
+        const parent = from.key === key ? to : copied.parent
         return {
           ...copied,
           ...own,
           at: from.key === key && from.kind === 'document' ? last(now, to) : copied.at,
-          parent: from.key === key ? to : copied.parent,
+          parent,
           binned: false,
           live: own,
-          rule: from.key === key ? ruled : from.rule,
+          rule: ruleOf(from, copied.key, parent ?? to),
           file: from.file,
         }
       }))

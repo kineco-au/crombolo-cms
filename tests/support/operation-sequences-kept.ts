@@ -2014,6 +2014,15 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'copied with what is for members in Main below it (1010)',
+    trees: ['pages'],
+    steps: [
+      'one workspace: import Below',
+      'published: import Members',
+      'one workspace: copy Below',
+    ],
+  },
+  {
     name: 'put in order beside one come from elsewhere, and what they are in binned (1133)',
     trees: ['media', 'pages'],
     steps: [
