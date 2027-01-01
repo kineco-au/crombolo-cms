@@ -570,16 +570,6 @@ export async function played(
     const mainWas = await stateOf(s)
     const was = run.workspace ? await stateOf(s, run.workspace) : mainWas
     const kind = was.get(key)?.kind ?? mainWas.get(key)?.kind ?? start.get(key)?.kind
-    if (inWorkspace && !importing) {
-      const beside = (state: State, of: string | null) =>
-        children(state, of)
-          .map((item) => item.key)
-          .sort()
-          .join()
-      const parent = was.get(key)?.parent ?? null
-      if (operation === 'sort' && beside(was, parent) !== beside(mainWas, parent))
-        return void skip('what was moved is put in order where Main has it')
-    }
     const others = [...open.entries()].filter(([other, r]) => other !== place && r.workspace)
     const theirs = inWorkspace
       ? await Promise.all(others.map(async ([, r]) => stateOf(s, r.workspace)))
