@@ -30,13 +30,15 @@ Tried on that tag, as what somebody can do meanwhile: `crombolo components check
 
 ## Plan
 
-1. **A start empties nothing.** What may be cleared is one function of what is in the folder (`goesFrom`, `snapshots.ts`): a copy that isn't in use here, isn't among the newest, and that no server has marked for an hour.
+1. **A start empties nothing.** What may be cleared is one function of what is in the folder (`goesFrom`, `snapshots.ts`): a copy that isn't in use here, isn't among the newest, and that no server has marked for an hour. Nothing else in the folder is touched, as a site may keep other things there.
    *Not taken:* telling a restart's server that it is beside another, as a command is told. Several servers that share a folder start with nobody to tell them.
    *Not taken:* a folder for each server. A page names its islands' files by the copy's name, and another server of the site may be the one asked for them.
 2. **Each server marks the copy it draws from,** as it takes it and every ten minutes or so, with no visitors too.
 3. **After a takeover** the old server finishes its requests from its own copy, which stays for an hour.
 4. **What a failed start leaves** is never taken on trust. A copy is named by what the components hold, and the next start compares each file before it uses it and builds the islands' browser code afresh.
 5. **A server whose copy is gone,** whoever deleted it, writes it again when it next looks.
+
+**What an earlier release does beside this one** (read, not run). A server of 0.117 still empties the folder when it starts. In a restart onto this release it is this one that starts, so that is safe. Where several share a folder, or a site goes back, pages answer 404 as before. A server on this release then writes its copy again at its next look.
 
 **What the folder may grow to.** A restart with the same components adds nothing, as the copy has the same name. One with changed components adds one copy, of 20 MB at the most and far less on most sites. So a site holds what it took in the last hour and three more. What was left when the last server stopped stays until one starts again, as before.
 
@@ -49,9 +51,9 @@ Tried on that tag, as what somebody can do meanwhile: `crombolo components check
 
 ## Acceptance criteria
 
-- [ ] Every request for a page is answered as before all through a restart, one that works and one that fails, with changed components and with unchanged ones.
-- [ ] After a restart that fails, the old server goes on with the code it had, and the next restart that works takes the new code.
-- [ ] A server that starts beside another on the same folder leaves it its views.
-- [ ] What may be cleared is tried with a table of cases. What nobody has used for an hour goes.
-- [ ] A copy left damaged, or written by an older release, is put right before it is used, and its islands are built afresh.
-- [ ] No migration, command or setting. `docs/rendering.md`, `docs/operations.md` and the release notes say it, with what to do on an earlier release.
+- [x] Every request for a page is answered as before all through a restart, one that works and one that fails, with changed components and with unchanged ones.
+- [x] After a restart that fails, the old server goes on with the code it had, and the next restart that works takes the new code.
+- [x] A server that starts beside another on the same folder leaves it its views.
+- [x] What may be cleared is tried with a table of cases. What nobody has used for an hour goes.
+- [x] A copy left damaged, or written by an older release, is put right before it is used, and its islands are built afresh.
+- [x] No migration, command or setting. `docs/rendering.md`, `docs/operations.md` and the release notes say it, with what to do on an earlier release.
