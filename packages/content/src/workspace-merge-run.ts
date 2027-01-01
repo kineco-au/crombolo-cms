@@ -704,19 +704,20 @@ async function foldersChanged(
     if (!p.folder || p.kind !== 'trash' || p.name === null) continue
     const node = await library.nodes.byId(p.nodeId)
     if (!node || node.trashed) continue
+    const was = p.nameThen ?? p.name
     const moved = p.baseParentId !== null && p.baseParentId !== node.parentId
     const name = node.text ?? node.key
-    const says = folderGoesWords(p.name, { name, moved })
+    const says = folderGoesWords(was, { name, moved })
     if (!says) continue
     const to = moved ? await placeOf(library, node) : undefined
     out.push({
       key: normaliseUuid(node.key),
-      name: p.name,
+      name: was,
       says,
       folder: {
         in: to?.key ?? null,
-        named: folderGoesWords(p.name, { name, moved, movedTo: to }) ?? says,
-        unnamed: folderGoesWords(p.name, { moved }) ?? folderRenamedWords(p.name),
+        named: folderGoesWords(was, { name, moved, movedTo: to }) ?? says,
+        unnamed: folderGoesWords(was, { moved }) ?? folderRenamedWords(was),
       },
     })
   }

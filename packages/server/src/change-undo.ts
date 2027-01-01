@@ -110,7 +110,7 @@ import {
 } from './library-folder-change.ts'
 import { versionAlone } from './mains-version.ts'
 import { problemsTold } from './openable.ts'
-import { binnedApart, goneAgain, onlyWithinBin, outermost } from './undo-to-bin.ts'
+import { binnedApart, goneAgain, onlyWithinBin, outermost, stayingIn } from './undo-to-bin.ts'
 import { type Later, undoneSince } from './undone-since.ts'
 import { unfiledAt, unfiledNotBack } from './unfiled-types.ts'
 import { languagesPutBack } from './workspace-language-removal.ts'
@@ -401,10 +401,17 @@ async function comesOut(
       ({ culture }) => culture === null || languages.some((l) => sameIso(l.isoCode, culture)),
     )
   for (const top of tops) {
-    const rows = (await nodes.below(top.node, [top.node.objectType as string])).filter(
-      (row) => !row.path.split(',').some((id) => apart.has(Number(id))),
+    const below = await nodes.below(top.node, [top.node.objectType as string])
+    const keyOf = new Map([top.node, ...below].map((row) => [row.id, normaliseUuid(row.key)]))
+    const inIt = [...below].sort((a, b) => a.level - b.level)
+    const movedIn = new Set(
+      inIt.flatMap(({ id, key, parentId }) => {
+        const was = kept.get(normaliseUuid(key))
+        return was && was.parentKey !== (keyOf.get(parentId) ?? null) ? [id] : []
+      }),
     )
-    const keyOf = new Map([top.node, ...rows].map((row) => [row.id, normaliseUuid(row.key)]))
+    const stays = stayingIn(inIt, apart, (id) => movedIn.has(id))
+    const rows = below.filter(({ id }) => !stays.has(id))
     for (const some of inChunks(rows)) {
       const pagesAhead = new ReadAhead()
       pagesAhead.expect(

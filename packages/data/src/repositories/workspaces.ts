@@ -268,6 +268,8 @@ export interface WorkspacePending {
   key: string | null
   nodeId: number
   name: string
+  /** What it was called when this was asked for, which `name` may not be any more. */
+  nameThen?: string
   kind: 'move' | 'sort' | 'trash' | 'delete' | 'orphaned' | 'gone'
   targetParentId: number | null
   sortOrder: number | null
@@ -1290,6 +1292,7 @@ export class WorkspaceRepository {
       key: row.unique_id ? normaliseUuid(String(row.unique_id)) : null,
       nodeId: Number(row.node_id),
       name: String(row.text ?? row.name ?? ''),
+      ...(row.name && row.name !== row.text ? { nameThen: String(row.name) } : {}),
       kind: String(row.kind) as WorkspacePending['kind'],
       targetParentId: num(row.target_parent_id),
       sortOrder: num(row.sort_order),

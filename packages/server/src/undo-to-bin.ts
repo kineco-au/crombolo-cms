@@ -46,6 +46,20 @@ export function binnedApart(items: readonly Touched[]): Set<string> {
   )
 }
 
+/**
+ * Of what is below one that comes out of the bin, parents first, what stays in there with those of
+ * `apart`: all below them, but what was put in them from elsewhere (`movedIn`), with what is in that.
+ */
+export function stayingIn(
+  below: ReadonlyArray<Pick<NodeRow, 'id' | 'parentId'>>,
+  apart: ReadonlySet<number>,
+  movedIn: (id: number) => boolean,
+): Set<number> {
+  const stays = new Set(apart)
+  for (const { id, parentId } of below) if (stays.has(parentId) && !movedIn(id)) stays.add(id)
+  return stays
+}
+
 /** Whether undoing it only puts things back within the recycle bin: there is nothing to publish. */
 export function onlyWithinBin(items: readonly Touched[]): boolean {
   const apart = binnedApart(items)

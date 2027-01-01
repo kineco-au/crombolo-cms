@@ -4,6 +4,7 @@ import { DocumentRepository, NodeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { EN } from './support/language-site.ts'
+import { closeChanges } from './support/operation-site.ts'
 import { undone } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -105,6 +106,8 @@ describe(`an undo undone (${dialectUnderTest}, story 1119)`, () => {
       const top = await s.make(kind, s.fresh('Gone'), null)
       const below = kind === 'element' ? top : await s.make(kind, s.fresh('Below'), top)
       await new DocumentRepository(s.db, { kind }).moveToRecycleBin(top)
+      // Deleted in the change that made it, there is nothing to undo.
+      await closeChanges(s)
       await thereAndBack(
         async () => {
           const [a, b] = [await at(top), await at(below)]

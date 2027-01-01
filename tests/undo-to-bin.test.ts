@@ -5,6 +5,7 @@ import {
   goneAgain,
   onlyWithinBin,
   outermost,
+  stayingIn,
   type Touched,
 } from '../packages/server/src/undo-to-bin.ts'
 import { type Later, undoneSince } from '../packages/server/src/undone-since.ts'
@@ -63,6 +64,22 @@ describe('what an undo bins by itself, as what it is in comes out of the bin', (
     const made = [item('bin,1,2', 'create'), item('bin,1,2,3', 'create'), item('bin,1,4', 'create')]
     expect(outermost(made).map(({ key }) => key)).toEqual(['bin,1,2', 'bin,1,4'])
   })
+})
+
+describe('what stays in the bin below what is binned by itself', () => {
+  const below = [
+    { id: 2, parentId: 1 },
+    { id: 3, parentId: 2 },
+    { id: 4, parentId: 3 },
+    { id: 5, parentId: 1 },
+  ]
+  const stays = (...movedIn: number[]) => [
+    ...stayingIn(below, new Set([2]), (id) => movedIn.includes(id)),
+  ]
+  test('all that is in it', () => expect(stays()).toEqual([2, 3, 4]))
+  test('but what was put in it, which comes out with what is in that', () =>
+    expect(stays(3)).toEqual([2]))
+  test('and what was put in something in it', () => expect(stays(4)).toEqual([2, 3]))
 })
 
 describe('an undo that only puts things back within the recycle bin', () => {

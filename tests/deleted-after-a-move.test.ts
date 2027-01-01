@@ -189,8 +189,9 @@ describe(`deleted in one workspace, and moved by another since (${dialectUnderTe
       expect(theirs).not.toContain('Shop')
       expect(theirs).not.toContain(shop)
       const refused = await who.post(`${WORKSPACES}/${here}/publish`, { accept: [] })
-      expect(refused.status).toBe(409)
-      expect(await refused.text()).not.toContain('Shop')
+      // It is out of what they may change now.
+      expect(refused.status).toBe(403)
+      expect(await refused.text()).not.toMatch(new RegExp(`Shop|${shop}`))
       expect((await planOf(here)).toAccept[0]?.title).toContain('moved to Shop')
     })
   }

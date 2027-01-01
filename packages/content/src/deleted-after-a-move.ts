@@ -72,6 +72,10 @@ export async function movesTold(
 ): Promise<MergeFinding[]> {
   const out: MergeFinding[] = []
   for (const { movedTo, ...finding } of findings)
-    out.push(movedTo && (await mayOpen(movedTo.key)) ? { ...finding, says: movedTo.says } : finding)
+    out.push(
+      movedTo && (await mayOpen(movedTo.key))
+        ? { ...finding, says: movedTo.says, title: movedTo.title }
+        : finding,
+    )
   return out
 }
