@@ -203,7 +203,11 @@ describe(`a blueprint published (${dialectUnderTest})`, () => {
     const since = async (...asked: Parameters<typeof inWorkspace>) => {
       let from = 0
       const [name, work, accept] = asked
-      await inWorkspace(name, async (where) => (await work(where), (from = shown.length)), accept)
+      const worked = async (where: string) => {
+        await work(where)
+        from = shown.length
+      }
+      await inWorkspace(name, worked, accept)
       return shown.slice(from)
     }
     const made = await since('Spring', async (where) => {
