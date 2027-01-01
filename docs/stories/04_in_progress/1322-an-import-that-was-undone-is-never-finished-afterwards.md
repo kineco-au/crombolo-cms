@@ -53,17 +53,24 @@ The undo put the content back each time, and its answer said nothing of the file
 
 ## Acceptance criteria
 
-- [ ] An import is killed once its content is in, its folder gone, and undone: `crombolo health` no longer names it. The test fails first.
-- [ ] The same with its folder there: the next start puts none of its files in place. The test fails first.
-- [ ] The same with its folder away for the undo and back after it. The test fails first.
-- [ ] A server finishes the import in the moment it is undone. Either its files are taken out again by the undo, or none go in, whichever was first. Tried at a stop on each side of the lock, and while the finish installs code.
-- [ ] An import whose files were put in already is undone as now: its files are taken out, and nothing is left to finish.
-- [ ] An undo that is refused leaves the import's note, and a server finishes the import.
-- [ ] Undoing the undo says what becomes of the files.
-- [ ] An import undone on 0.117 is ended by the next start, and one that was not undone, or whose undo was undone, is still finished.
-- [ ] An import stopped at any step of its files is undone whole.
-- [ ] `crombolo site revert` and `crombolo health` show it, here and on a hosted site.
-- [ ] An undo of an import that was cut short is among the sequences of operations.
-- [ ] Another site can take an import that was undone or cleared before its files were in, stopped at any step and with its folder there or gone, and its change names only files that went in. One still to finish is refused, saying that it isn't finished yet. The test fails first.
-- [ ] `docs/content-transfer.md`, "Cut short", says so. The release notes name the fault and its releases.
-- [ ] SQLite and Postgres.
+- [x] An import is killed once its content is in, its folder gone, and undone: `crombolo health` no longer names it. The test fails first.
+- [x] The same with its folder there: the next start puts none of its files in place. The test fails first.
+- [x] The same with its folder away for the undo and back after it. The test fails first.
+- [x] A server finishes the import in the moment it is undone. Either its files are taken out again by the undo, or none go in, whichever was first. Tried at a stop on each side of the lock, and while the finish installs code.
+- [x] An import whose files were put in already is undone as now: its files are taken out, and nothing is left to finish.
+- [x] An undo that is refused leaves the import's note, and a server finishes the import.
+- [x] Undoing the undo says what becomes of the files.
+- [x] An import undone on 0.117 is ended by the next start, and one that was not undone, or whose undo was undone, is still finished.
+- [x] An import stopped at any step of its files is undone whole.
+- [x] `crombolo site revert` and `crombolo health` show it, here and on a hosted site.
+- [x] An undo of an import that was cut short is among the sequences of operations.
+- [x] Another site can take an import that was undone or cleared before its files were in, stopped at any step and with its folder there or gone, and its change names only files that went in. One still to finish is refused, saying that it isn't finished yet. The test fails first.
+- [x] `docs/content-transfer.md`, "Cut short", says so. The release notes name the fault and its releases.
+- [x] SQLite and Postgres.
+
+**Shown by,** on SQLite and Postgres but for the commands, which are tried on SQLite:
+
+- `tests/import-undone-unfinished.test.ts`: the undo with the import's folder gone, there, and away and back; a finish at the same moment; each step of its files; the undo of the undo; one undone on 0.117. Without the change 19 of its first 21 cases failed.
+- `tests/import-undone-unfinished-cli.test.ts`: `crombolo site revert` and `crombolo health`, here and on a hosted site.
+- `tests/import-ended-carried.test.ts` and `tests/import-undone-carried.test.ts`: what another site takes, with the import stopped before its files and at every second step of them, its folder there and gone.
+- `tests/operation-sequences.test.ts`, "an import cut short and undone", before and after a file is saved.
