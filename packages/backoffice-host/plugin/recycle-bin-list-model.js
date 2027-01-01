@@ -122,8 +122,9 @@ export function leftSays(goesAt, now = Date.now()) {
   return days === 1 ? '1 day left' : `${days} days left`
 }
 
-const tagsOf = ({ restoring, place, typeGone }) => [
+const tagsOf = ({ restoring, edited, place, typeGone }) => [
   ...(restoring ? [{ says: 'Being restored', ...BLUE }] : []),
+  ...(edited ? [{ says: 'Edited in a workspace', ...BLUE }] : []),
   ...(place.gone ? [{ says: 'Its place is gone', ...AMBER }] : []),
   ...(typeGone ? [{ says: 'Its type is gone', ...AMBER }] : []),
 ]

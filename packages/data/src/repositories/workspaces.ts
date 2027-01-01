@@ -1163,6 +1163,48 @@ export class WorkspaceRepository {
     return rows.map((row) => ({ id: Number(row.id), key: normaliseUuid(String(row.key)) }))
   }
 
+  /**
+   * Whether an open workspace has edited or moved an item of Main's, or one below it (story 1329): what
+   * is lost there as it is deleted for good. One it deletes, and hasn't edited, isn't.
+   */
+  async worksOn({ id, path }: Pick<NodeRow, 'id' | 'path'>): Promise<boolean> {
+    const open = this.#db.q.selectFrom('workspace').select('id').where('state', '=', 'open')
+    const among = this.#db.q
+      .selectFrom('node')
+      .select('id')
+      .where((eb) => eb.or([eb('id', '=', id), eb('path', 'like', `${path},%`)]))
+      .where('workspace_id', 'is', null)
+    const edited = await this.#db.q
+      .selectFrom('workspace_document')
+      .select('node_id')
+      .where('workspace_id', 'in', open)
+      .where('node_id', 'in', among)
+      .limit(1)
+      .executeTakeFirst()
+    if (edited) return true
+    const moved = await this.#db.q
+      .selectFrom('workspace_pending as p')
+      .select('p.node_id')
+      .where('p.kind', '=', 'move')
+      .where('p.workspace_id', 'in', open)
+      .where('p.node_id', 'in', among)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('workspace_pending as d')
+              .select('d.id')
+              .whereRef('d.workspace_id', '=', 'p.workspace_id')
+              .whereRef('d.node_id', '=', 'p.node_id')
+              .where('d.kind', 'in', ['trash', 'delete']),
+          ),
+        ),
+      )
+      .limit(1)
+      .executeTakeFirst()
+    return moved !== undefined
+  }
+
   /** Story 1151: a Library folder of Main's bin to come out of it, into another or to the top level. */
   async restoresFolder(
     id: number,
