@@ -6,7 +6,7 @@
  * importing server code is refused with both files named.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import {
@@ -437,6 +437,35 @@ describe('the boundary', () => {
       expect(failed).toBe(
         "components/shared/bad.tsx imports @crombolo/crombolo/headers, which only runs on the server. A 'use client' component cannot use it.",
       )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('the code an earlier server built is built again when asked, and whole while it is (story 1339)', async () => {
+    const source = `'use client'\nexport default function Count() { return <b>count</b> }\n`
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'islands-again-'))
+    try {
+      mkdirSync(join(dir, 'shared'), { recursive: true })
+      mkdirSync(join(dir, '.islands', 'src', 'shared'), { recursive: true })
+      writeFileSync(join(dir, 'shared', 'count.tsx'), islandStub('shared/count.tsx', source))
+      writeFileSync(join(dir, '.islands', 'src', 'shared', 'count.tsx'), source)
+      const generation = {
+        dir,
+        hash: '0123456789abcdef',
+        transformed: ['shared/count.tsx'],
+        development: true,
+      }
+      const manifest = join(dir, '.islands', 'out', 'manifest.json')
+      await buildIslands(generation)
+      const built = readFileSync(manifest, 'utf8')
+      writeFileSync(manifest, '{"left":"by an earlier release"}')
+      expect(await buildIslands(generation)).toEqual({ left: 'by an earlier release' } as never)
+      await buildIslands({ ...generation, again: true })
+      expect(readFileSync(manifest, 'utf8')).toBe(built)
+      expect(
+        readdirSync(join(dir, '.islands')).filter((name) => name.startsWith('building-')),
+      ).toEqual([])
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
