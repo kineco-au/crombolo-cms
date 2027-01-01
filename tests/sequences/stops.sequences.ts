@@ -96,14 +96,26 @@ const at = async (h: Harness, path: string) => {
   return [answer.status, answer.headers.get('location')]
 }
 
-/** Each media item that has a file has it, and there is no file besides. */
+/**
+ * Each media item that has a file has it, and there is no file besides. A server killed between the
+ * save and the publish leaves the workspace open, which holds the item it made.
+ */
 const mediaWhole = async (db: Db, dir: string) => {
   const rows = await db.q
     .selectFrom('node as n')
     .innerJoin('content as c', 'c.node_id', 'n.id')
     .innerJoin('content_type as t', 't.node_id', 'c.content_type_id')
+    .leftJoin('workspace as w', 'w.id', 'n.workspace_id')
     .select('n.text')
-    .where('n.node_object_type', '=', ObjectTypes.Media)
+    .where((eb) =>
+      eb.or([
+        eb('n.node_object_type', '=', ObjectTypes.Media),
+        eb.and([
+          eb('n.node_object_type', '=', ObjectTypes.WorkspaceMedia),
+          eb('w.state', '=', 'open'),
+        ]),
+      ]),
+    )
     .where('t.alias', '!=', 'Folder')
     .execute()
   const folders = existsSync(dir)

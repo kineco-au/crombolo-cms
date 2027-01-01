@@ -384,9 +384,14 @@ describe('content transfer, end to end through the CLI', () => {
 
   test('undoes the last of them, putting the live site back', async () => {
     const [last] = await published()
-    const undone = await cli('target', 'revert', last?.id as string, '--yes')
+    const live = async () => (await read('target', keys[1] as string)).live
+    const undone = await cli('target', 'revert', last?.id as string, '--yes', '-o', 'json')
     expect(undone.code, undone.out).toBe(0)
-    expect((await read('target', keys[1] as string)).draft).toBe('Edited at the destination')
+    const { undoWorkspace } = JSON.parse(undone.out) as { undoWorkspace: string }
+    expect(await live()).toBe('Offer A, revised')
+    const back = await typed('target', 'changes', 'publish', undoWorkspace, '--yes')
+    expect(back.code, back.out).toBe(0)
+    expect(await live()).toBe('Edited at the destination')
     const again = await cli('target', 'revert', last?.id as string, '--yes')
     expect(again.code, again.out).toBe(ERROR_KINDS.conflict.exitCode)
   })

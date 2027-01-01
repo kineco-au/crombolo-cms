@@ -196,20 +196,29 @@ describe('every demo template, from packed packages (story 536)', () => {
           const visit = () => fetch(`${origin}/brochure`, { redirect: 'manual' })
           expect((await visit()).status).toBe(404)
           const call = await administrator(origin, 'test-password')
-          const added = await call(
-            `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/bundle/redirects/rules`,
-            {
+          const plugin = `${DEFAULT_BACKOFFICE_PATH}/crombolo/api`
+          const send = (path: string, body: unknown, workspace?: string) =>
+            call(`${plugin}/${path}`, {
               method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                matchKind: 'exact',
-                pattern: '/brochure',
-                targetKind: 'url',
-                target: 'https://example.com/brochure.pdf',
-              }),
-            },
-          )
+              headers: {
+                'content-type': 'application/json',
+                ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+              },
+              body: JSON.stringify(body),
+            })
+          const opened = await send('workspaces', { name: 'A brochure' })
+          const { key } = (await opened.json()) as { key: string }
+          const rule = {
+            matchKind: 'exact',
+            pattern: '/brochure',
+            targetKind: 'url',
+            target: 'https://example.com/brochure.pdf',
+          }
+          const added = await send('bundle/redirects/rules', rule, key)
           expect(added.status, await added.text()).toBe(200)
+          expect((await visit()).status).toBe(404)
+          const published = await send(`workspaces/${key}/publish`, { accept: [] })
+          expect(published.status, await published.text()).toBe(200)
           const followed = await visit()
           expect(followed.status).toBe(301)
           expect(followed.headers.get('location')).toBe('https://example.com/brochure.pdf')

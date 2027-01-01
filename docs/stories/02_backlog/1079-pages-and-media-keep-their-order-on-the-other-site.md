@@ -62,6 +62,8 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 What somebody sees: once the undo is taken on the other site, the same files and folders stand in another order in a folder of its media library than on the first. All of them are there, each as it was, in the same folder and open to the same people. They can be put in order by hand.
 The random runs know this fault only as an order that differs on the other site, of media, at the step that undoes, where a workspace taken while open binned something (`at`, `tests/support/operation-pairs-waiting.ts`); whatever comes with it is still told.
 
+**Mended 2027-01-01, with the same fault of pages** (`sequences` seed 374783714). An undo brings back a parent and, by itself, a child of it. `leftBelow` listed what is below the parent as Main has it, where all of it is still in the bin, so the child was placed after nothing and went last. It now lists what is in the bin where the workspace takes the parent out. *Binned in a workspace taken while open, then what it is in, and that undone* is off the waiting list and kept as a sequence that must pass, with two more.
+
 ## Acceptance criteria
 
 - [ ] An order given by hand in a linked workspace and one that arrives for the same items are a conflict, for pages and media, and each answer works; staging again over a hand order of media is tried as it is for pages.

@@ -73,8 +73,19 @@ export class BackOffice {
     return roots.items[0]?.id as string
   }
 
-  /** Sets Home's title and publishes it; in a workspace named, saves it to go live with that. */
-  async title(value: string, workspace?: string) {
+  /** What `work` does in a workspace of its own, which is then published: how Main is changed. */
+  async inMain(work: (workspace: string) => Promise<void>) {
+    const opened = await this.call('POST', WORKSPACES, { name: `In Main ${crypto.randomUUID()}` })
+    expect(opened.status, await opened.clone().text()).toBeLessThan(300)
+    const { key } = (await opened.json()) as { key: string }
+    await work(key)
+    const published = await this.call('POST', `${WORKSPACES}/${key}/publish`, { accept: [] })
+    expect(published.status, await published.clone().text()).toBe(200)
+  }
+
+  /** Sets Home's title in the workspace named, or in Main. */
+  async title(value: string, workspace?: string): Promise<void> {
+    if (!workspace) return this.inMain((own) => this.title(value, own))
     const home = await this.home()
     const document = (await (
       await this.call('GET', `${API}/document/${home}`, undefined, workspace)
@@ -89,10 +100,5 @@ export class BackOffice {
       workspace,
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    if (workspace) return
-    const published = await this.call('PUT', `${API}/document/${home}/publish`, {
-      publishSchedules: [{ culture: null }],
-    })
-    expect(published.status).toBe(200)
   }
 }

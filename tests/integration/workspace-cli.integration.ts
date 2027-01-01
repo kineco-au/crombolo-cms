@@ -320,7 +320,7 @@ describe('a workspace from the command line, to a running site', () => {
     const dry = (await crombolo(...from)) as { key: null; changes: unknown[] }
     expect(dry.key).toBeNull()
     expect(dry.changes).toHaveLength(1)
-    const opened = (await crombolo(...from, '--yes')) as {
+    const opened = (await crombolo(...from, '--publish', '--yes')) as {
       key: string
       partner: string
       applied: string[]

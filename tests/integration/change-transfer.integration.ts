@@ -191,23 +191,13 @@ class Site {
     return roots.items[0]?.id as string
   }
 
-  /** Sets Home's title, in a workspace when one is named, or published in Main. */
-  async title(value: string, workspace?: string) {
-    const home = await this.home()
-    const document = (await (
-      await this.call('GET', `${API}/document/${home}`, undefined, workspace)
-    ).json()) as Record<string, unknown> & { values: Array<{ alias: string }> }
-    const saved = await this.call(
-      'PUT',
-      `${API}/document/${home}`,
-      {
-        ...document,
-        values: document.values.map((v) => (v.alias === 'title' ? { ...v, value } : v)),
-      },
-      workspace,
-    )
-    expect(saved.status, await saved.clone().text()).toBe(200)
-    if (!workspace) await this.publish(home)
+  /** Sets Home's title, in the workspace named, or in one of its own that is published. */
+  async title(value: string, workspace?: string): Promise<void> {
+    if (!workspace) {
+      await this.changeMade(value, value)
+      return
+    }
+    await this.draft(await this.home(), value, workspace)
   }
 
   /** A change made in a workspace and merged here, taken over the remote protocol. */
@@ -247,14 +237,8 @@ class Site {
     return key
   }
 
-  /** A page's title set, in a workspace when one is named, or published in Main. */
-  async retitle(key: string, value: string, workspace?: string) {
-    await this.draft(key, value, workspace)
-    if (!workspace) await this.publish(key)
-  }
-
-  /** A page's title set and left unpublished, in a workspace when one is named. */
-  async draft(key: string, value: string, workspace?: string) {
+  /** A page's title set in a workspace. */
+  async draft(key: string, value: string, workspace: string) {
     const document = (await (
       await this.call('GET', `${API}/document/${key}`, undefined, workspace)
     ).json()) as Record<string, unknown> & { values: Array<{ alias: string }> }
@@ -268,13 +252,6 @@ class Site {
       workspace,
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-  }
-
-  async publish(key: string) {
-    const published = await this.call('PUT', `${API}/document/${key}/publish`, {
-      publishSchedules: [{ culture: null }],
-    })
-    expect(published.status, await published.clone().text()).toBe(200)
   }
 
   async unpublish(key: string, workspace: string) {
@@ -430,7 +407,7 @@ describe('a change moved between two running copies of a site', () => {
     const made1 = await made.changeOf('Offers', async (w) => {
       offers = await made.newPage('Offers', 'Offers', w)
     })
-    const made2 = await made.changeOf('Half price', (w) => made.retitle(offers, 'Half price', w))
+    const made2 = await made.changeOf('Half price', (w) => made.draft(offers, 'Half price', w))
     const first = await served.put(made1, '?stage=true')
     expect(first.status, await first.clone().text()).toBe(200)
     const { workspace } = (await first.json()) as { workspace: string }
@@ -473,15 +450,19 @@ describe('a change moved between two running copies of a site', () => {
   }, 120_000)
 
   test('story 782: a change that only publishes a page publishes it, and is told to have', async () => {
+    const taken = async (change: Parameters<Site['put']>[0]) => {
+      const answer = await served.put(change, '?publish=true')
+      expect(answer.status, await answer.clone().text()).toBe(200)
+    }
     let news = ''
     const live = await made.changeOf('News', async (w) => {
       news = await made.newPage('News', 'News', w)
     })
-    expect((await served.put(live)).status).toBe(200)
+    await taken(live)
     const down = await made.changeOf('News down', (w) => made.unpublish(news, w))
-    expect((await served.put(down)).status).toBe(200)
+    await taken(down)
     const drafted = await made.changeOf('News drafted', (w) => made.draft(news, 'Latest', w))
-    expect((await served.put(drafted)).status).toBe(200)
+    await taken(drafted)
     const finding = `publishes-shared-draft:${news}`
     const change = await made.changeOf('News live', (w) => made.bringBack(news, w), [finding])
     expect(await served.live('/news/')).not.toContain('Latest')

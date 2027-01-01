@@ -284,7 +284,7 @@ For people who host or work on Crombolo: `setDefinitions`, `setLanguage` and `re
 - **A page saved while a file in one of its fields is still uploading is saved without it (1356).** The file shows in the field once it has arrived. Save again to keep it.
 - **A change taken by a second site can differ there.** After you carry one of these, look at the other site:
   - **Deletions (1078).** What was moved into something that the same change deletes stays live there at its old place. Something deleted for good can be there again once what it was in is restored. Something changed and deleted by one change has its old name or file in that recycle bin. Delete or put right by hand.
-  - **Order (1079).** Media can stand in another order after a revert, where that site took a workspace that was still open and had deleted media; every file and folder is there. An order given in a workspace taken while open isn't sent, and one given in the change that makes an item there is refused.
+  - **Order (1079).** An order given in a workspace taken while open isn't sent, and one given in the change that makes an item there is refused.
   - **Something put in order, or no longer used, and deleted by the same change is refused (1078, 1080).** Publish and carry the first, then delete it in another change.
   - **A copied Library item, or a page copied or moved beside one of its name, can be refused (1081).** Rename it before you carry it.
   - **A page that a change takes out of that site's recycle bin can be live in the wrong languages (1143).** This was read in the code and not seen. Look at its languages there.

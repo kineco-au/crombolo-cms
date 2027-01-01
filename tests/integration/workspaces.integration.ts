@@ -193,6 +193,13 @@ async function open(name: string) {
   return json<{ key: string }>(await call('POST', WORKSPACES, { name }))
 }
 
+/** What `work` does in a workspace of its own, which is then published: how Main is changed. */
+async function inMain(work: (workspace: string) => Promise<unknown>) {
+  const { key } = await open(`In Main ${crypto.randomUUID()}`)
+  await work(key)
+  await json(await call('POST', `${WORKSPACES}/${key}/publish`, {}))
+}
+
 type Model = Record<string, unknown> & { properties: Array<Record<string, unknown>> }
 
 async function pageType(workspace?: string) {
@@ -348,15 +355,11 @@ describe('a workspace on a running site, end to end', () => {
         )
       ).status,
     ).toBe(200)
-    const shared = await pageType()
-    expect(
-      (
-        await call('PUT', `${API}/document-type/${shared.id}`, {
-          ...shared.model,
-          name: 'Plain page',
-        })
-      ).status,
-    ).toBe(200)
+    await inMain(async (workspace) => {
+      const shared = await pageType(workspace)
+      const model = { ...shared.model, name: 'Plain page' }
+      await json(await call('PUT', `${API}/document-type/${shared.id}`, model, workspace))
+    })
 
     const refused = await call('POST', `${WORKSPACES}/${rebrand.key}/publish`, {})
     expect(refused.status).toBe(409)
@@ -394,17 +397,17 @@ describe('a workspace on a running site, end to end', () => {
       later.key,
     )
     expect(stylesheet.status, await stylesheet.clone().text()).toBe(201)
-    const shared = await pageType()
-    const first = shared.model.properties[0] as Record<string, unknown>
-    await json(
-      await call('PUT', `${API}/document-type/${shared.id}`, {
-        ...shared.model,
-        properties: [
-          ...shared.model.properties,
-          { ...first, id: crypto.randomUUID(), alias: 'footnote', name: 'Footnote', sortOrder: 10 },
-        ],
-      }),
-    )
+    await inMain(async (workspace) => {
+      const shared = await pageType(workspace)
+      const first = shared.model.properties[0] as Record<string, unknown>
+      const footnote = { alias: 'footnote', name: 'Footnote', sortOrder: 10 }
+      const properties = [
+        ...shared.model.properties,
+        { ...first, id: crypto.randomUUID(), ...footnote },
+      ]
+      const model = { ...shared.model, properties }
+      await json(await call('PUT', `${API}/document-type/${shared.id}`, model, workspace))
+    })
     const aliases = async () => (await pageType(later.key)).model.properties.map((p) => p.alias)
     expect(await aliases()).not.toContain('footnote')
     await json(await call('POST', `${WORKSPACES}/${later.key}/update`))
@@ -425,7 +428,7 @@ describe('a workspace on a running site, end to end', () => {
 
   test('story 439: a page edited in the workspace and in Main is refused, answered field by field, merged', async () => {
     const home = await homeKey()
-    const edit = async (values: Record<string, string>, workspace?: string) => {
+    const edit = async (values: Record<string, string>, workspace: string) => {
       const document = await json<Record<string, unknown> & { values: Array<{ alias: string }> }>(
         await call('GET', `${API}/document/${home}`, undefined, workspace),
       )
@@ -449,11 +452,6 @@ describe('a workspace on a running site, end to end', () => {
         workspace,
       )
       expect(saved.status, await saved.clone().text()).toBe(200)
-      if (workspace) return
-      const published = await call('PUT', `${API}/document/${home}/publish`, {
-        publishSchedules: [{ culture: null }],
-      })
-      expect(published.status, await published.clone().text()).toBe(200)
     }
     const copy = await open('Copy edits')
     // The footnote an earlier test made required, the same on both sides.
@@ -465,11 +463,16 @@ describe('a workspace on a running site, end to end', () => {
       },
       copy.key,
     )
-    await edit({
-      title: 'Main’s own title',
-      strapline: 'Main strapline',
-      footnote: 'Terms apply',
-    })
+    await inMain((workspace) =>
+      edit(
+        {
+          title: 'Main’s own title',
+          strapline: 'Main strapline',
+          footnote: 'Terms apply',
+        },
+        workspace,
+      ),
+    )
     await liveSays('Main’s own title')
 
     // Both changed both fields: the merge is refused, naming each.

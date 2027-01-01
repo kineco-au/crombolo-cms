@@ -2,7 +2,7 @@
  * Story 938: sequences of operations chosen by a seed, some published at once and some in two workspaces, held to the
  * rules pairs are held to; and what fails cut down to the fewest steps that still do.
  */
-import type { DialectName } from '@crombolo/data'
+import { type DialectName, TransferRunRepository } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { askedBack, askedFirst } from './operation-asked.ts'
 import { DAYS_PASS, daysPass, emptied, keptByWork } from './operation-days.ts'
@@ -540,6 +540,12 @@ export async function played(
       const undone = await reverted(s, change)
       const waits = await waitingUndo(undone)
       const text = await undone.text()
+      // All it was to take down had gone: it did nothing, and there is nothing to undo.
+      if (
+        undone.status === 409 &&
+        (await new TransferRunRepository(s.db).changes(change)).length === 0
+      )
+        continue
       if (!undone.ok) shared.faults.push(...breaks('refused', [`undoing it was refused: ${text}`]))
       else {
         const its = JSON.parse(text) as UndoSaid

@@ -302,8 +302,9 @@ export class StartedSite extends BackOffice {
     return editor
   }
 
-  /** Saves a component as the back office's editor does, in a workspace when one is named. */
-  async save(path: string, content: string, workspace?: string) {
+  /** Saves a component as the back office's editor does, in the workspace named, or in Main. */
+  async save(path: string, content: string, workspace?: string): Promise<void> {
+    if (!workspace) return this.inMain((own) => this.save(path, content, own))
     const saved = await this.call(
       'PUT',
       `${API}/partial-view/${encodeURIComponent(path)}`,
