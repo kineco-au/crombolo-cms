@@ -175,6 +175,8 @@ requests, only server-side and build-time front ends can call it.
 | `1305` | A setting an extension can't start with is not published without a word (0.120.0) | should | M | ready | — |
 | `1314` | No file is read or written in the store while a transaction is open (0.118.0) | must | L | in progress | — |
 | `1315` | Housekeeping of media files holds no transaction while it deletes (0.118.0) | should | S | ready | — |
+| `1318` | A staging that a stopped server cut short is said before its workspace is published (0.118.0) | should | S | ready | 1257, 1314 |
+| `1319` | A workspace that is published with the whole of a package clears the note an import of it left (0.118.0) | should | S | ready | 1119 |
 
 ### Epic J — Forms
 
