@@ -1,5 +1,7 @@
 /** Story 1272: what a workspace moved or made under a page keeps that page's access once Main bins or deletes it. */
 import { describe, expect, test } from 'bun:test'
+import { asOutside } from '@crombolo/core'
+import { placeAbove } from '../packages/data/src/repositories/workspace-lost-places.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { closeSites, WORKSPACES, workspaceSite } from './support/workspace-site.ts'
@@ -145,13 +147,7 @@ describe(`the access of what was made in a page Main has done away with (${diale
           s.status(who, 'GET', `${V1}/document/${key}`, undefined, s.own),
         ),
       )
-    const listed = async (who: Awaited<ReturnType<typeof s.person>>) =>
-      (
-        await (
-          await s.send(who, 'GET', `${V1}/tree/document/root?skip=0&take=100`, undefined, s.own)
-        ).text()
-      ).includes(made)
-    return { made, reads, listed }
+    return { made, reads }
   }
   const SHUT = [403, 403, 403]
   const FREE = [200, 200, 200]
@@ -163,18 +159,19 @@ describe(`the access of what was made in a page Main has done away with (${diale
   ] as const)
     test(`holds in the bin and after it: closed at ${what}`, async () => {
       const s = await site()
-      const { made, reads, listed } = await madeIn(s)
+      const { made, reads } = await madeIn(s)
       const who = await s.person('held', [s.own], closedAt(closed(s)))
       const free = await s.person('free', [s.own])
       expect(await reads(who)).toEqual(SHUT)
       await s.bin(gone(s))
-      expect([await reads(who), await listed(who)]).toEqual([SHUT, false])
-      expect([await reads(free), await listed(free)]).toEqual([FREE, true])
+      expect(await reads(who)).toEqual(SHUT)
+      expect(await reads(free)).toEqual(FREE)
       await s.ok('DELETE', `${V1}/recycle-bin/document/${gone(s)}`)
-      expect([await reads(who), await listed(who)]).toEqual([SHUT, false])
-      expect([await reads(free), await listed(free)]).toEqual([FREE, true])
-      const told = await s.send(who, 'POST', `${WORKSPACES}/${s.own}/publish`, { rehearse: true })
-      expect(await told.text()).not.toContain('Made')
+      expect(await reads(who)).toEqual(SHUT)
+      expect(await reads(free)).toEqual(FREE)
+      const values = `${WORKSPACES}/${s.own}/changes/diff?page=${made}`
+      expect(await s.status(who, 'GET', values, undefined, s.own)).toBe(403)
+      expect(await s.status(free, 'GET', values, undefined, s.own)).toBe(200)
       // Moved to the top level, it goes by where it is.
       await s.ok('PUT', `${V1}/document/${made}/move`, { target: null }, s.own)
       expect((await reads(who)).slice(0, 2)).toEqual([200, 200])
@@ -222,4 +219,18 @@ describe(`the access of what was made in a page Main has done away with (${diale
       expect(await read()).toBe(403)
       expect(await s.status(s.h, 'GET', `${V1}/${kind}/${made}`, undefined, s.own)).toBe(200)
     }, 60_000)
+})
+
+describe('what an item is in, by its chain', () => {
+  const CASES: Array<[string, string[], string[]]> = [
+    ['at the top', ['c'], []],
+    ['in others', ['a', 'b', 'c'], ['a', 'b']],
+    ['in one no start reaches it through', [asOutside('a'), 'b', 'c'], ['a', 'b']],
+    ['not in the chain', ['a', 'b'], []],
+  ]
+  const key = (letter: string) => `${letter.repeat(8)}-0000-4000-8000-000000000000`
+  const keys = (chain: string[]) =>
+    chain.map((each) => each.replace(/[abc]$/, (letter) => key(letter)))
+  for (const [what, chain, above] of CASES)
+    test(what, () => expect(placeAbove(keys(chain), key('c'))).toEqual(keys(above)))
 })

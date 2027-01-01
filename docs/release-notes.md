@@ -44,6 +44,16 @@ point at `docs/stories/`.
 
   *Upgrading:* copies made before are not changed. If a workspace held pages that some of its members may not open, look at the copies those members made in it, and those published from it.
 
+- **What a workspace moved or made under a page keeps that page's access once the page is deleted (1272).** A group can be refused *Read* on a page and so on all below it. Where a workspace had moved another page in below there, and Main then deleted the page it was moved into for good, members of the workspace in that group could open the moved page in the workspace, with its unpublished changes. It has been so since 0.116.0. And a page *made* in the workspace under such a page could be opened by them as soon as Main moved that page to the recycle bin; seen on 0.117.1. The refusal now holds until the page is moved again, or its move is undone.
+
+  **Affected:** sites that use workspaces and have permissions set on pages themselves that take *Read* away. Migration `AddKeptPlaces` adds one column. `docs/workspaces.md`.
+
+  *Upgrading:* a page deleted for good before the upgrade kept nothing, so what was moved or made under it stays open as it is now. `crombolo workspace publish <workspace> --dry-run` names each such page: “where it was moved to is no longer in Main”. A page made under one is named as having lost its place. Move each to where it should be, or undo its move.
+
+- **Publishing or unpublishing with the pages below doesn't name a page the person may not open (1272).** Somebody allowed to publish or unpublish a page, and refused *Read* on it, was given its name when they did so to a page above it. So it was in the back office since 0.111.0, and with `crombolo content unpublish --descendants` since 0.115.0. It is done as before, and the answer says *A page you may not open*. No migration.
+
+  **Affected:** sites with permissions set on pages themselves that take *Read* away and leave *Publish* or *Unpublish*. Nothing has to be done when upgrading.
+
 - **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
   `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
   **Affected:** sites where some editors may open only part of the content. No migration and no new command. `docs/permissions.md`.
