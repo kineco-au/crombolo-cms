@@ -63,7 +63,7 @@ describe(`what is different where a change can’t be reverted (${dialectUnderTe
     const { change } = await undo(s.h, second)
     await s.ok('POST', `${BACKOFFICE}/crombolo/api/workspaces/${change?.key}/editable`, {})
     await more(key, change?.key as string)
-    await s.publishing(change?.key as string)
+    await s.publishing(change?.key as string, ['publishes-shared-draft'])
     return { first, name, served: (await s.standing())[key]?.served?.name }
   }
   const said = async (change: string) => {
