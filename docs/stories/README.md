@@ -407,8 +407,8 @@ it.
 | `1088` | A workspace reads an item’s place from one module (0.119.0) | must | L | ready | 1087, 1141 |
 | `1089` | An undo puts an item back by the same rules (0.119.0) | should | M | backlog | 1088, 1119 |
 | `1347` | A revert with later changes opens a workspace to resolve them in (0.119.0) | should | L | backlog | 1119, 1302, 1325, 1333 |
-| `1340` | Publish alone publishes what others wrote in a workspace (0.118.0) | must | S | in progress | 1119 |
 | `1349` | Edit in workspace is one click, and a workspace is renamed from the bar (0.118.0) | must | M | in progress | 1119 |
+| `1340` | Publish alone publishes what others wrote in a workspace (0.118.0) | must | S | in progress | 1119 |
 | `1324` | What is done in a workspace is undone and redone one step at a time (0.119.0) | should | L | backlog | 1087, 1325 |
 | `1323` | A workspace has one Delete, and no recycle bin (0.119.0) | should | L | backlog | 1087, 1324 |
 | `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | backlog | 939, 949, 950, 953, 1124, and every other story of the release |
@@ -422,7 +422,7 @@ it.
 | `1308` | The site's own search settings are changed in Main (0.119.0) | should | S | ready | 1119 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
 | `1123` | The rules for a draft in Main are taken out (0.119.0) | must | L | backlog | 1119, 1121, 1122 |
-| `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | in progress | 1119, 1120, 1126, 1148 |
+| `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
 | `1325` | Taking back a published change is called Revert (0.118.0) | should | M | in progress | 1119 |
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | in progress | 1118, 1119, 1121, 1122, 1149 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
