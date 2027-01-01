@@ -40,11 +40,11 @@ Found while building `1276`, 2027-01-01, and tried on SQLite with a webhook for 
 
 ## Acceptance criteria
 
-- [ ] A blueprint made, renamed and deleted through a workspace's publish sends no webhook and raises no content event in the site's own code. A page published beside it still does.
-- [ ] An open back office is told that a blueprint changed, and not that a page did.
-- [ ] The audit log still has its entries, as a blueprint.
-- [ ] No command or operation is added or changed, so nothing joins the pairs of `938`.
-- [ ] The release notes say it, with the releases it was in, and that a webhook that was used to hear of blueprints no longer does.
+- [x] A blueprint made, renamed and deleted through a workspace's publish sends no webhook and raises no content event in the site's own code. A page published beside it still does.
+- [x] An open back office is told that a blueprint changed, and not that a page did.
+- [x] The audit log still has its entries, as a blueprint.
+- [x] No command or operation is added or changed, so nothing joins the pairs of `938`.
+- [x] The release notes say it, with the releases it was in, and that a webhook that was used to hear of blueprints no longer does.
 
 ## Question for the maintainer
 
@@ -56,3 +56,5 @@ A publish already gave each event its item's kind for the audit log. `EventSink.
 
 - `saidOf` (`packages/server/src/content-events.ts`) answers a blueprint's event with its audit entry alone: nothing is kept to send, so webhooks, the site's own code and people hear nothing.
 - `liveEventsFor` (`packages/content/src/events.ts`) names a blueprint `Umbraco:CMS:DocumentBlueprint`, which is what the back office's list of blueprints listens for.
+
+**Tests,** on SQLite: `tests/blueprint-announced.test.ts` failed first for webhooks, the site's own code and open back offices, and passes. `tests/media-announced-as-media.test.ts` still passes, with the site's own code listening for pages, media and Library items.
