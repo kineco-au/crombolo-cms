@@ -33,7 +33,7 @@ const GIVEN: Record<string, string[]> = {
 /** The same for those whose arguments have to be there. */
 const INSTEAD: Record<string, string[]> = {
   'media import': ['media', 'import', 'crombolo.config.ts'],
-  'media rollback': ['media', 'rollback', '/notes.txt', 'previous'],
+  'media rollback': ['media', 'rollback', '/second.txt', 'previous'],
   'seo set': ['seo', 'set', 'siteName', 'Spring'],
   'seo unset': ['seo', 'unset', 'siteName'],
 }
@@ -55,9 +55,14 @@ describe('a site with its content locked', () => {
     here = localSite('locked-site')
     expect(cli(here, ['types', 'sync']).code).toBe(0)
     writeFileSync(join(here.dir, 'notes.txt'), 'Notes')
-    const media = ['media', 'import', 'notes.txt', '--workspace', 'Media', '--new']
-    expect(cli(here, media).code).toBe(0)
-    expect(cli(here, ['workspace', 'publish', 'Media', '--yes']).code).toBe(0)
+    for (const words of [
+      ['import', 'notes.txt'],
+      ['update', '/notes.txt', '--name', 'second.txt'],
+    ]) {
+      const changed = cli(here, ['media', ...words, '--workspace', 'Media', '--new'])
+      expect(changed.code, changed.err).toBe(0)
+      expect(cli(here, ['workspace', 'publish', 'Media', '--yes']).code).toBe(0)
+    }
   })
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
