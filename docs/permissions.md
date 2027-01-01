@@ -577,6 +577,7 @@ What someone may not open is not named to them where it is in use (stories 894 a
   they may not open stands in the list as *An item you may not open*, after those they may. The same list is shown before
   something is deleted, and before a recycle bin is emptied.
 - **The pages below one being deleted that are in use:** the same, as *A page you may not open*.
+- **Publishing or unpublishing a page with those below it** (story `1272`): each one they may not open is done like the rest, and stands in the answer as *A page you may not open*.
 - **The relations of a type** (`relation/type/{id}`): each end they may not open is *An item you may not open*, and those with one come last.
 - **A group's permissions on a page** (`crombolo users groups access`): the pages below that they may open, and how many more there are.
 - **Where a form entry was sent from:** *A page you may not open*, in the entry and in the *Page* filter, which can still be chosen. A page

@@ -19,6 +19,7 @@ import {
   formTypesMigration,
   handlerRunsEmptiedMigration,
   jobPlacesMigration,
+  keptPlacesMigration,
   linkedWorkspacesMigration,
   MAIN_WORKSPACE_KEY,
   mainWorkspaceMigration,
@@ -28,7 +29,6 @@ import {
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
   personPicturesMigration,
-  publicBlobsMigration,
   rejectionThreadsMigration,
   remoteTrustGroupsMigration,
   rolledBackToMigration,
@@ -210,7 +210,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        publicBlobsMigration.to,
+        keptPlacesMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })
