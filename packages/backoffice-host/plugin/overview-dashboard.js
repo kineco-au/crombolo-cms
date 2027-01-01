@@ -144,7 +144,7 @@ export default class CromboloOverviewDashboardElement extends UmbLitElement {
         <dd>${codeSettingOf(this._server?.runtimeMode)}</dd>
       </dl>
       <div class="system-links">
-        <a href="https://github.com/kineco-au/crombolo-cms" target="_blank" rel="noopener">
+        <a class="link" href="https://github.com/kineco-au/crombolo-cms" target="_blank" rel="noopener">
           Crombolo on GitHub
         </a>
         <button class="link" type="button" @click=${() => this.#openSystemDetails()}>

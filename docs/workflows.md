@@ -344,14 +344,14 @@ workflow let through where it was made is not asked again
 
 An import that carries a page, media or Library item or file a workflow covers is staged **whole**
 into a workspace, uncovered changes included, and sent for approval; Main is unchanged until the
-last approval publishes it. Every import comes this way: `crombolo site import`, `site apply` (here
+last approval publishes it. Every import of a site with content comes this way: `crombolo site import`, `site apply` (here
 and `--profile`), the Upgrades and imports dashboard's import, `start --bundle` on a site that is not starting
 for the first time, and a change applied as it came (`PUT changes`) that a workflow here covers
 and none let through where it was made. One that carries nothing covered is written to Main as
 before.
 
-- **One way in.** `installBundleContent` decides (`coveredInSet` and its kinds, as stories 669
-  and 684 read them, or `mainWorkspaceOnly`) and hands the import to `import-staging.ts`, which
+- **One way in.** `installBundleContent` decides (`writtenToMain`, then `coveredInSet` and its kinds, as stories 669
+  and 684 read them) and hands the import to `import-staging.ts`, which
   stages it as story 399 stages a site (`stageSite` with `asImport`, measured from Main now),
   sends it (story 664) and answers `{ workspace, request }`. The command line's paths reach it
   through a server in their own process (`localStager`), the remote's and the dashboard's
@@ -425,20 +425,12 @@ code asks with `publishes: true` to `importStager`. Until 0.118.0 it was `toMain
 
 ### Main takes changes only from a workspace
 
-A site setting `CROMBOLO_MAIN_WORKSPACE_ONLY=true` (`mainWorkspaceOnly`) treats every write to Main as
-covered, pages and every kind alike, whether or not a workflow covers it. It is the same gate
-in the same places — `coveredBy` in `node-operations.ts` answers `mergeOnlyInMain`
-(`workspace-requests.ts`) in place of `coveredInMain`, and `kindCoveredInMain` refuses every
-item when given `workspaceOnly` — so every path meets it, administrators included. The refusal is
-the kind `covered` with `covered: { workspaceOnly: true, page, key, kind? }` and no workflow:
-*Main takes changes only from a workspace: make this change in one.*, titled *Main takes
-changes only from a workspace*. It comes before the workflows: no skip (671) and no reason (672)
-gets a write past it, so the prompt offers only *Create workspace*. What is exempt from the
-gate above is exempt from it (the recycle bin, domains, workflow files, syncing files on
-disk, pushes, the site itself). Every import is staged (story 695): one nothing covers is left
-in its workspace for its owner to publish, not sent. The publish is
-unchanged: a workspace no workflow covers publishes directly; one a workflow covers waits for
-its approval. `tests/main-merge-only.test.ts` walks every write route with it on.
+Every write to Main is refused as if a workflow covered it, pages and every kind alike, administrators included ([what may write to Main](workspaces.md#what-may-write-to-main)). It is the same gate
+in the same places: `coveredBy` in `node-operations.ts` answers `mergeOnlyInMain` (`workspace-requests.ts`) in place of `coveredInMain`, and `kindCoveredInMain` refuses every
+item when given `workspaceOnly`, so every path meets it. The refusal is the kind `covered` with `covered: { workspaceOnly: true, page, key, kind? }` and no workflow: *Main takes changes only from a
+workspace: make this change in one.*, titled *Main takes changes only from a workspace*. It comes before the workflows: no skip (671) and no reason (672) gets a write past it. Every import of a site
+with content is staged (story 695): one nothing covers is left in its workspace for its owner to publish, not sent. A workspace no workflow covers publishes directly; one a workflow covers waits for its
+approval. `tests/main-merge-only.test.ts` and `tests/writers-to-main.test.ts` walk every write route. It was a setting until 0.118.0 (story 1119).
 
 ### What Main takes all the same (story 906)
 

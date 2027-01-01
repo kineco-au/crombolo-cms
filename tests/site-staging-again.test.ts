@@ -37,7 +37,6 @@ import { fileSystemMediaStore } from '../packages/server/src/media-store.ts'
 import { exportSite } from '../packages/server/src/site-file.ts'
 import { openStaged, stagedKeys } from '../packages/server/src/staged-media.ts'
 import { writeNpmTarball } from '../packages/server/src/tar.ts'
-import { aboutMain } from './support/about-main.ts'
 import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -1489,7 +1488,6 @@ describe(`a source staged again where nobody has opened its workspace (story 843
   }, 120_000)
 
   test('a staging that cannot be made leaves the one before it there', async () => {
-    aboutMain('1119')
     const s = await site()
     const workspace = (await s.stage(s.bundle((c) => c.value(HOME, 'body', 'From CI')))).body
       .workspace as string
@@ -1501,10 +1499,9 @@ describe(`a source staged again where nobody has opened its workspace (story 843
         c.files.set(TYPE, typeText("\n    broken: { type: 'nothing', name: 'Broken' },"))
       }),
     )
-    expect(
-      (await s.workspaces.forUser((await s.workspaces.byKey(workspace))?.ownerKey as string))
-        .length,
-    ).toBe(1)
+    const owner = (await s.workspaces.byKey(workspace))?.ownerKey as string
+    const open = (await s.workspaces.forUser(owner)).filter((w) => w.state === 'open')
+    expect(open.map((w) => w.key)).toEqual([workspace])
   }, 60_000)
 
   test('one staged before 0.114.0 is replaced where it holds only what was staged', async () => {

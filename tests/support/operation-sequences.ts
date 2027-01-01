@@ -5,13 +5,22 @@
 import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { askedBack, askedFirst } from './operation-asked.ts'
-import { DAYS_PASS, daysPass, emptied } from './operation-days.ts'
+import { DAYS_PASS, daysPass, emptied, keptByWork } from './operation-days.ts'
 import { publicFiles } from './operation-files.ts'
 import { MIXED_OPERATIONS, mixedSteps, playedMixed } from './operation-mixed.ts'
 import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
-import { goLive, plain, type Run, type Step, step, visited } from './operation-pairs.ts'
+import {
+  goLive,
+  plain,
+  type Run,
+  type Step,
+  step,
+  visited,
+  type Waiting,
+} from './operation-pairs.ts'
 import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
 import {
+  asUndone,
   below,
   breaks,
   children,
@@ -23,6 +32,7 @@ import {
   quiet,
   type State,
   stateOf,
+  type UndoSaid,
 } from './operation-rules.ts'
 import {
   changesOf,
@@ -32,8 +42,11 @@ import {
   sequenceSite,
   TREES,
   type Tree,
+  waitingPublished,
+  waitingUndo,
   writesOf,
 } from './operation-site.ts'
+import { LEAVE_UNDO, PUBLISH_UNDO } from './operation-undo.ts'
 import { takenDown, timeComes, type Untils, untils } from './operation-until.ts'
 import { NOT_RECORDED, OPERATIONS, type Operation, RESTORES } from './operations.ts'
 import { secondSite } from './second-site.ts'
@@ -47,7 +60,7 @@ export interface Planned {
   /** Its number, which later steps name it by. */
   id: number
   place: SequencePlace
-  /** One of `OPERATIONS`; or `go live`, which publishes the workspace; or `DAYS_PASS`. */
+  /** One of `OPERATIONS`; `go live`, which publishes the workspace; `DAYS_PASS`; or one of `operation-undo.ts`. */
   operation: string
   /** An item of the site by its name, or what an earlier step made. */
   on?: string | { madeBy: number; below?: true }
@@ -130,8 +143,9 @@ export function fromWords(words: readonly string[]): Planned[] {
     if (!place) throw new Error(`“${says}” is no step: it begins with where it is done.`)
     const base = { id: n + 1, place: place as SequencePlace }
     if (rest === 'go live' || rest === DAYS_PASS) return { ...base, operation: rest }
-    const undone = /^undo step (\d+)$/.exec(rest)?.[1]
-    if (undone) return { ...base, operation: 'undo', undoes: Number(undone) }
+    const [, asks, undone] =
+      new RegExp(`^(undo|${LEAVE_UNDO}|${PUBLISH_UNDO}) step (\\d+)$`).exec(rest) ?? []
+    if (asks) return { ...base, operation: asks, undoes: Number(undone) }
     const [, operation = '', what = ''] = /^(\w+) (.+)$/.exec(rest) ?? []
     if (!OPERATIONS[operation] && !MIXED_OPERATIONS[operation])
       throw new Error(`“${says}” is no step: there is no such operation.`)
@@ -397,6 +411,8 @@ export async function played(
   const down = until ? untils() : undefined
   const done = new Map<number, Done>()
   const nth = new Map<number, number>()
+  /** The undos that wait to be published, by the step each undoes. */
+  const undos = new Map<number, Waiting & { asked: number }>()
   let lastDone: number | undefined
   const second = alone ? undefined : await besideIt(s, between?.[1])
   const holding = files ? publicFiles(s, () => second?.s) : undefined
@@ -515,22 +531,37 @@ export async function played(
       shared.steps.push(...second.steps.splice(0))
     }
     if (shared.faults.length > 0) return
+    const said: UndoSaid = { notBack: [], left: [], drafts: [] }
     for (const change of changes.toReversed()) {
       const undone = await reverted(s, change)
+      const waits = await waitingUndo(undone)
       const text = await undone.text()
       if (!undone.ok) shared.faults.push(...breaks('refused', [`undoing it was refused: ${text}`]))
+      else {
+        const its = JSON.parse(text) as UndoSaid
+        said.notBack = [...said.notBack, ...its.notBack]
+        said.left = [...said.left, ...its.left]
+        said.drafts = [...said.drafts, ...its.drafts]
+      }
+      if (!waits) continue
+      const live = await waitingPublished(s, waits)
+      if (!live.ok)
+        shared.faults.push(
+          ...breaks('refused', [`publishing its undo was refused: ${await live.text()}`]),
+        )
     }
-    shared.faults.push(...breaks('undone', differs(s.labels, before, await stateOf(s))))
+    shared.faults.push(...asUndone(s.labels, before, await stateOf(s), said))
   }
 
   /** The bin's days pass on this site, and then on the other, which has days of its own. */
   const passes = async () => {
     const [before, recorded] = [await stateOf(s), await changesOf(s)]
     writes.length = 0
-    shared.faults.push(...breaks('refused', await daysPass(s)))
+    const stays = await keptByWork(s)
+    shared.faults.push(...breaks('refused', await daysPass(s, stays)))
     const after = await stateOf(s)
     shared.steps.push(`Main, ${DAYS_PASS}: ${before.size - after.size} gone from the bin`)
-    shared.faults.push(...breaks('meant', differs(s.labels, emptied(before), after)))
+    shared.faults.push(...breaks('meant', differs(s.labels, emptied(before, stays), after)))
     noteBinned(s, before, after)
     for (const each of open.values()) each.alone = false
     await gained(before)
@@ -540,7 +571,8 @@ export async function played(
       shared.faults.push(...breaks('recorded', ['what went is in more changes than one']))
     if (!second || shared.faults.length > 0) return
     shared.faults.push(...(await second.follow({ changes, writes })))
-    if (!second.parted && shared.faults.length === 0) {
+    // The other has no such workspace, so its days pass once the work is published.
+    if (!second.parted && stays.size === 0 && shared.faults.length === 0) {
       shared.faults.push(...breaks('refused', await daysPass(second.s)))
       shared.faults.push(...(await second.follow({ changes: [], writes: [] })))
     }
@@ -560,6 +592,8 @@ export async function played(
     const inWorkspace = place !== 'Main'
     const changed = undoes === undefined ? undefined : done.get(undoes)?.changed
     if (undoes !== undefined && !changed?.change) return void skip('there is nothing to undo')
+    const waits = undoes === undefined ? undefined : undos.get(undoes)
+    if (operation === PUBLISH_UNDO && !waits) return void skip('no undo of it waits')
     const key = undoes === undefined ? keyOf(on) : s.keys.item
     if (!key) return void skip('what it is done to was never made')
     const importing = inWorkspace && operation === 'import'
@@ -576,23 +610,29 @@ export async function played(
       : []
     const from = shared.steps.length
     writes.length = 0
+    const asks = undoes === undefined ? operation : 'undo'
     const did = await step(run, {
-      operation,
+      operation: asks,
+      ...(operation === LEAVE_UNDO ? { undo: 'leave' as const } : {}),
+      ...(operation === PUBLISH_UNDO && waits ? { undo: waits } : {}),
       key,
       kind: kind ?? (tree === 'pages' ? 'document' : tree === 'media' ? 'media' : 'element'),
       inWorkspace,
       mayRefuse: /has not changed that page|Undo that first\.$/,
       ...(changed ? { undoes: { ...changed, followed: undoes !== lastDone } } : {}),
     })
-    if (!inWorkspace) {
+    if (did.waiting) undos.set(undoes as number, { ...did.waiting, asked: id })
+    else if (undoes !== undefined) undos.delete(undoes)
+    if (!inWorkspace && !did.waiting) {
       for (const each of open.values()) each.alone = false
       await gained(mainWas)
     }
-    lastDone = id
-    shared.steps[from] = String(shared.steps[from])
-      .replace('in the workspace', place)
-      .replace('in Main', 'Main')
-      .replace(`undo Item`, undoes === undefined ? 'undo Item' : `undo step ${nth.get(undoes)}`)
+    if (!did.waiting) lastDone = id
+    for (let n = from; n < shared.steps.length; n++)
+      shared.steps[n] = String(shared.steps[n])
+        .replace('in the workspace', place)
+        .replace('in Main', 'Main')
+        .replace(`undo Item`, undoes === undefined ? 'undo Item' : `undo step ${nth.get(undoes)}`)
     if (importing) {
       run.s.staged = s.staged as string
       delete s.staged
@@ -650,6 +690,8 @@ export async function played(
         ? { changed: { change: did.change, before: did.before, after: did.after } }
         : {}),
     })
+    // What a step undoes of an undo asked for earlier is what its publish did.
+    if (operation === PUBLISH_UNDO && waits) done.set(waits.asked, done.get(id) as Done)
   }
 
   try {

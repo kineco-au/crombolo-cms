@@ -238,7 +238,9 @@ test('the page action menu: unpublish, public access, and the recycle bin', asyn
     .toBe(false)
 
   // Trashed again, then deleted from the bin
-  await page.request.put(`${API}/document/${home}/move-to-recycle-bin`, { data: {} })
+  await inMain(page, (headers) =>
+    page.request.put(`${API}/document/${home}/move-to-recycle-bin`, { headers, data: {} }),
+  )
   await openBin()
   await list.getByRole('link', { name: HOME }).click()
   await bar('Delete').click({ timeout: 30_000 })
@@ -287,14 +289,17 @@ test('a page others use to sign in is not trashed, and says which use it (story 
   expect((await page.request.post(`${API}/member-group`, { data: { name: group } })).status()).toBe(
     201,
   )
-  const set = await page.request.post(`${API}/document/${members}/public-access`, {
-    data: {
-      memberUserNames: [],
-      memberGroupNames: [group],
-      loginDocument: { id: login },
-      errorDocument: { id: login },
-    },
-  })
+  const set = await inMain(page, (headers) =>
+    page.request.post(`${API}/document/${members}/public-access`, {
+      headers,
+      data: {
+        memberUserNames: [],
+        memberGroupNames: [group],
+        loginDocument: { id: login },
+        errorDocument: { id: login },
+      },
+    }),
+  )
   expect(set.ok(), await set.text()).toBe(true)
   const { headers } = await workInWorkspace(page)
   await showContent(page)
@@ -312,8 +317,11 @@ test('a page others use to sign in is not trashed, and says which use it (story 
     false,
   )
 
-  await page.request.delete(`${API}/document/${members}`)
-  expect((await page.request.delete(`${API}/document/${login}`)).status()).toBe(200)
+  await inMain(page, async (headers) => {
+    await page.request.delete(`${API}/document/${members}`, { headers })
+    const gone = await page.request.delete(`${API}/document/${login}`, { headers })
+    expect(gone.status(), await gone.text()).toBe(200)
+  })
 })
 
 test('save and preview opens the preview app, framing the draft', async ({ page }) => {

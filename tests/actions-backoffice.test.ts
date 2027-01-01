@@ -20,7 +20,6 @@ import {
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import {
-  ChangeRepository,
   ContentTypeRepository,
   connect,
   fileHash,
@@ -58,7 +57,6 @@ import {
 } from '../packages/server/src/action-modules.ts'
 import { FOLDERS_IN_MAIN } from '../packages/server/src/actions-api.ts'
 import { areaOfFile } from '../packages/server/src/change-areas.ts'
-import { aboutMain } from './support/about-main.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { localSite } from './support/local-site.ts'
 import { cliLive } from './support/published.ts'
@@ -104,6 +102,8 @@ export default function Page() {
 }
 `
 
+const PLAIN = 'export default () => <main />\n'
+
 const BUTTON = `import { add as addOne } from '../actions/cart.ts'
 
 export default function AddButton() {
@@ -140,15 +140,15 @@ interface Listed {
   foldersEditable: boolean
 }
 
-async function site(config: Record<string, unknown> = {}) {
+async function site(config: Record<string, unknown> = {}, { used = true } = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'actions-backoffice-'))
   dirs.push(root)
   writeFileSync(join(root, 'package.json'), '{ "name": "site", "type": "module" }\n')
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': PAGE_TYPE,
-    'components/content-types/contentPage.tsx': VIEW,
-    'components/parts/add-button.tsx': BUTTON,
+    'components/content-types/contentPage.tsx': used ? VIEW : PLAIN,
+    ...(used ? { 'components/parts/add-button.tsx': BUTTON } : {}),
     'components/actions/cart.ts': CART,
     'components/actions/shop/newsletter.ts': JOIN,
   })
@@ -452,8 +452,7 @@ describe('making, renaming and deleting actions (story 713)', () => {
     s.send('PUT', `${V1}/partial-view/${enc(`/actions/${path}`)}/rename`, { name }, workspace)
 
   test('the first on a site with none is made with its folder, listed and answered', async () => {
-    aboutMain('1119')
-    const s = await site()
+    const s = await site({}, { used: false })
     rmSync(join(s.root, 'components', 'actions'), { recursive: true })
     expect((await s.list()).modules).toEqual([])
     const starter = (await (await s.send('GET', `${ACTIONS}?new`)).json()) as { content: string }
@@ -492,8 +491,7 @@ describe('making, renaming and deleting actions (story 713)', () => {
   })
 
   test('a module is renamed, its extension too, and deleted', async () => {
-    aboutMain('1119')
-    const s = await site()
+    const s = await site({}, { used: false })
     expect((await rename(s, 'cart.ts', 'cart.tsx')).status).toBe(201)
     expect((await rename(s, 'cart.tsx', 'basket.ts')).status).toBe(201)
     expect((await s.list()).modules.map((m) => m.path)).toEqual(['basket.ts', 'shop/newsletter.ts'])
@@ -502,7 +500,7 @@ describe('making, renaming and deleting actions (story 713)', () => {
     expect((await s.list()).modules.map((m) => m.path)).toEqual(['shop/newsletter.ts'])
   })
 
-  test('a folder is made, shown empty, renamed with its modules on the record, and deleted when empty', async () => {
+  test('a folder is made, shown empty, renamed and deleted while it is empty', async () => {
     const s = await site()
     const answer = async (method: string, body: unknown) => {
       const response = await s.send(method, FOLDERS, body)
@@ -513,21 +511,21 @@ describe('making, renaming and deleting actions (story 713)', () => {
     expect(await answer('POST', { path: 'shop' })).toEqual([409, 'There is already a folder shop.'])
     expect(await answer('POST', { path: 'my shop' })).toEqual([400, ACTION_NAME_SAID])
     expect(await answer('POST', { path: '../parts/x' })).toEqual([400, ACTION_NAME_SAID])
-    expect(await answer('PUT', { from: 'shop', to: 'a.b' })).toEqual([400, ACTION_NAME_SAID])
+    expect(await answer('PUT', { from: 'shop/pay', to: 'a.b' })).toEqual([400, ACTION_NAME_SAID])
     expect(await answer('DELETE', { path: 'shop' })).toEqual([409, 'shop is not empty.'])
 
-    expect(await answer('PUT', { from: 'shop', to: 'store' })).toEqual([200, undefined])
+    // One with actions in it changes in a workspace, as they do (story 1119).
+    expect(await answer('PUT', { from: 'shop', to: 'store' })).toEqual([
+      409,
+      'This folder has actions in it. Change them in a workspace.',
+    ])
+    expect(await answer('PUT', { from: 'shop/pay', to: 'shop/till' })).toEqual([200, undefined])
     const listed = await s.list()
-    expect(listed.folders).toEqual(['store', 'store/pay'])
-    expect(listed.modules.map((m) => m.path)).toEqual(['cart.ts', 'store/newsletter.ts'])
-    const changes = new ChangeRepository(s.h.server.db)
-    for (const folder of ['shop', 'store'])
-      expect(
-        await changes.touching({ file: `components/actions/${folder}/newsletter.ts` }),
-      ).toHaveLength(1)
+    expect(listed.folders).toEqual(['shop', 'shop/till'])
+    expect(listed.modules.map((m) => m.path)).toEqual(['cart.ts', 'shop/newsletter.ts'])
 
-    expect(await answer('DELETE', { path: 'store/pay' })).toEqual([200, undefined])
-    expect((await s.list()).folders).toEqual(['store'])
+    expect(await answer('DELETE', { path: 'shop/till' })).toEqual([200, undefined])
+    expect((await s.list()).folders).toEqual(['shop'])
     const audited = await s.h.server.db.q
       .selectFrom('audit_entry')
       .select(['action'])

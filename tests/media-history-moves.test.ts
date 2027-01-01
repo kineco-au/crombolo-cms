@@ -5,10 +5,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
+import { BACKOFFICE } from './support/harness.ts'
 import { DE, EN, picture } from './support/media-languages.ts'
 import { type MovingSite, movingSite } from './support/media-moves.ts'
+import { undone } from './support/undone.ts'
 
 const VARIES = { varies: true }
 const open: MovingSite[] = []
@@ -88,12 +89,14 @@ describe(`what leaves a site (${dialectUnderTest})`, () => {
       await from.save(key, { [DE]: 'Zeiten' }, [
         await from.file(DE, 'new-de.png', { body: picture(6, 6) }),
       ])
-      const run = await to.bring(from.written(await from.mediaBundle([key])))
+      await to.bring(from.written(await from.mediaBundle([key])))
       expect(await to.src(key, DE)).toEndWith('new-de.png')
       expect(to.stored(was)).toBe(true)
       expect(await to.served(was)).toBe(404)
-      const undone = await revertRun(to.db, run.runId as string, {})
-      expect(undone.check.outstanding).toEqual([])
+      const { items } = await to.h.json<{ items: Array<{ id: string }> }>(
+        `${BACKOFFICE}/crombolo/api/changes`,
+      )
+      await undone(to.h, String(items[0]?.id))
       const back = await to.src(key, DE)
       expect(back).toEndWith('old-de.png')
       expect(existsSync(join(to.root, 'media', ...back.replace('/media/', '').split('/')))).toBe(

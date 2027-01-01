@@ -409,7 +409,9 @@ describe(`a hosted site's user groups from the command line (${dialectUnderTest}
     // One site at a time: on Postgres each has the one test database.
     const coded = await hosted({ schemaWritable: false })
     for (const args of steps) {
-      await coded.refused('refused', ...args)
+      expect(await coded.refused('refused', ...args), args[0]).toContain(
+        "User groups can't be changed here, as this site's code sets them. Change them in schema/user-groups/ then restart the server.",
+      )
       expect(coded.text(args[1] as string)).toBeNull()
     }
     expect(await coded.record('others')).toBeUndefined()

@@ -341,7 +341,11 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
   async #publishes(key, ending) {
     this._busy = true
     try {
-      await ending
+      const { state } = (await ending) ?? {}
+      if (state && state !== 'published') {
+        changed()
+        return
+      }
       if (tabWorkspace()?.key === key)
         await switchWorkspace(null, { force: true, reopen: false }).catch(() => {})
       if (this.isConnected && this.workspace?.key === key) showWorkspace('main')
@@ -456,7 +460,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     const { width, height } = STAGE_BOX
     const name = (row) =>
       openHref(row)
-        ? html`<a href=${openHref(row)}><strong>${row.name}</strong></a>`
+        ? html`<a class="link" href=${openHref(row)}><strong>${row.name}</strong></a>`
         : html`<strong>${row.name}</strong>`
     return html`${this.#taken(standing.toAccept ?? [], back)}
     ${sections.map(
@@ -610,7 +614,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
                           ? html`<button type="button" class="link" @click=${() => this.#undo(row)}>${UNDO_LABEL}</button>`
                           : nothing
                       }
-                      ${openHref(row) ? html`<a href=${openHref(row)}>Open</a>` : nothing}
+                      ${openHref(row) ? html`<a class="link" href=${openHref(row)}>Open</a>` : nothing}
                     </li>`,
                 )}
               </ul>`

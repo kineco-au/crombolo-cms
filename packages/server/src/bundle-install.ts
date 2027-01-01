@@ -25,6 +25,7 @@ import {
   readBundlePackage,
   readPackageJson,
 } from '@crombolo/backoffice-host/registry'
+import { MAIN_MERGE_ONLY_WORDS } from '@crombolo/content'
 import { normaliseUuid, ObjectTypes, reached, type WorkflowKind } from '@crombolo/core'
 import {
   AccessPageError,
@@ -97,6 +98,7 @@ import {
   type CodeInstall,
   type CodeRevert,
   codeChanges,
+  codeHere,
   planCode,
   revertCode,
   stageCode,
@@ -173,15 +175,16 @@ import {
   planImport,
   swapImport,
 } from './import-finish.ts'
+import { heldFor, holdsAnImport, languagesFirst } from './import-held.ts'
 import { bringsOf } from './import-overtaken.ts'
 import {
   type ImportStageOutcome,
   ImportStagingRefused,
   type ImportToStage,
   type KeepingEdits,
-  NOT_COVERED,
   type StagedImport,
 } from './import-staging.ts'
+import { writtenToMain } from './import-to-main.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
 import { settleMain } from './main-settled.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
@@ -204,7 +207,12 @@ import { publishSchema } from './schema-store.ts'
 import { sensitiveFieldsAsked } from './sensitive-in-files.ts'
 import type { SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
-import { markRunPending, reconcileSiteFiles, unmarkRunPending } from './site-files.ts'
+import {
+  importHadNothing,
+  markRunPending,
+  reconcileSiteFiles,
+  unmarkRunPending,
+} from './site-files.ts'
 import {
   NO_SCHEMA,
   pruneSite,
@@ -858,28 +866,31 @@ export async function recordWorkflowsSkipped(
   }).catch(() => {})
 }
 
-/** What straight to Main stops for and staging does not: it is named with the workspace instead. */
-const NAMED_AS_STAGED: ReadonlySet<string> = new Set([
-  'missing-dependency',
-  'unresolved-reference',
-  'missing-blob',
-  'local-trashed',
-  'invalid-blocks',
-])
-
 /** Story 980: a bundle checked as it is staged, by the comparison an import straight to Main makes. */
 async function stagedCheck(
   db: Db,
   set: ContentSet,
   options: CheckOptions,
   publish: boolean | undefined,
-): Promise<TransferCheck> {
+  carried: CarriedSections,
+  /** Answered as an import that publishes itself is: what would keep it waiting stops it. */
+  deploys = false,
+): Promise<{ check: TransferCheck; held: string[] }> {
   const check = await checkBundle(db, set, { ...options, publish: publish ?? false, staged: true })
-  const findings = check.findings.map((finding) =>
-    NAMED_AS_STAGED.has(finding.code) ? { ...finding, kind: 'auto' as const } : finding,
-  )
-  return { ...check, findings, outstanding: findings.filter((f) => f.kind !== 'auto') }
+  const findings = check.findings.map((finding) => {
+    if (holdsAnImport(finding.code) && !deploys) return { ...finding, kind: 'auto' as const }
+    return finding.code === 'language-missing' && finding.subjectType === 'bundle'
+      ? { ...finding, message: languagesFirst([finding.subjectName ?? '']) }
+      : finding
+  })
+  return {
+    check: { ...check, findings, outstanding: findings.filter((f) => f.kind !== 'auto') },
+    held: heldFor(check.findings, { types: carriesTypeFiles(carried) }),
+  }
 }
+
+const carriesTypeFiles = ({ carries }: CarriedSections): boolean =>
+  Boolean(carries.schema?.length || carries.components?.length)
 
 /** What nothing is staged for until it is answered; staging itself refuses the rest. */
 const stopsStaging = (check: TransferCheck) =>
@@ -891,12 +902,12 @@ function saidOfStaged(
   carried: CarriedSections,
 ): NonNullable<ImportToStage['says']> {
   // Checked against the types here, which the bundle's own may be to change.
-  const types = carried.carries.schema?.length || carried.carries.components?.length
+  const types = carriesTypeFiles(carried)
   return check.findings.flatMap((f) => {
     const named =
       f.code === 'local-kept' ||
       f.code === REPLACED_HERE ||
-      (NAMED_AS_STAGED.has(f.code) && f.code !== 'local-trashed' && f.code !== 'invalid-blocks') ||
+      (holdsAnImport(f.code) && f.code !== 'local-trashed' && f.code !== 'invalid-blocks') ||
       (!types && ['invalid-blocks', 'editor-mismatch', 'language-missing'].includes(f.code))
     if (!named || !f.subjectKey) return []
     return [
@@ -917,7 +928,7 @@ const EDITS_NEED_WORKSPACE = 'Edits are kept only by an import into a workspace.
 export async function checkBundleContent(
   db: Db,
   site: CromboloConfig,
-  input: TransferInput & { skipWorkflows?: boolean },
+  input: TransferInput & { skipWorkflows?: boolean; deploys?: boolean },
   vouch?: Vouch,
 ): Promise<ContentCheckResult> {
   const config = await importingConfig(db, site)
@@ -947,15 +958,23 @@ export async function checkBundleContent(
     carried: whole,
   })
   const covered = [...found.carried, ...found.kept, ...found.files]
-  const workspaceOnly = config.mainWorkspaceOnly === true || input.aside === true
+  const workspaceOnly = !writtenToMain(input)
   const stages =
     (covered.length > 0 && !input.skipWorkflows) ||
     workspaceOnly ||
     Boolean(input.deleteFiles?.length || input.keepEdits)
   const bundle = stages ? await bundleApart(config, read) : read
-  const check = stages
-    ? await stagedCheck(db, bundle.set, prepared.options, prepared.options.publish)
-    : await checkBundle(db, bundle.set, prepared.options)
+  const { check } = stages
+    ? await stagedCheck(
+        db,
+        bundle.set,
+        prepared.options,
+        prepared.options.publish,
+        whole,
+        // One a workflow covers waits for its approval whatever it lacks.
+        input.deploys === true && covered.length === 0,
+      )
+    : { check: await checkBundle(db, bundle.set, prepared.options) }
   let deletes: FilesDeleted | undefined
   let staging: ContentCheckResult['staging']
   if (input.deleteFiles?.length || input.keepEdits) {
@@ -982,7 +1001,7 @@ export async function checkBundleContent(
             ...(input.keepEdits ? { keepEdits: true } : {}),
             check: true,
           })
-    if (would && would !== NOT_COVERED) {
+    if (would) {
       deletes = would.deletes
       if (would.edits && !would.workspace)
         staging = { ...would.edits, into: would.into ?? null, notes: would.notes ?? [] }
@@ -1143,7 +1162,10 @@ export interface ContentImportResult {
   staged?: StagedImport | null
   /** Story 978: what is left as it is here, where staging it changed nothing. */
   notes?: string[]
-  /** What it carries that no change holds, where staging it changed nothing. */
+  /**
+   * What it carries that no change holds, where staging it changed nothing; of one written to
+   * Main, the code it left as it is here.
+   */
   notStaged?: string[]
   /** Story 1222: the site's member types, user groups and workflows that the file has otherwise, left as they are. */
   left?: LeftHere[]
@@ -1417,14 +1439,11 @@ async function installBundleContentAs(
       ...(await outstanding({ ...emptyCheck(manifest.id), findings: inVain, outstanding: inVain })),
       provenance,
     }
-  // Story 695: what a workflow covers, or anything under Main merge-only, is staged whole into
-  // a workspace and sent for approval, unless an administrator skips the workflows.
+  // What isn't written to Main (story 1119), and what a workflow covers, is staged whole into a
+  // workspace and sent for approval.
   const covered = await coveredOf(db, set, prepared.under, replace, { config, carried })
   const coveredAll = [...covered.carried, ...covered.kept, ...covered.files]
-  const workspaceOnly =
-    (config.mainWorkspaceOnly === true || input.aside === true) &&
-    input.firstContent !== true &&
-    !input.unheld
+  const workspaceOnly = !writtenToMain(input)
   const skipping = input.firstContent === true || (input.skipWorkflows === true && !workspaceOnly)
   const deleteFiles = input.deleteFiles ?? []
   if (deleteFiles.length > 0 && (skipping || input.skipWorkflows))
@@ -1444,25 +1463,27 @@ async function installBundleContentAs(
             : keepEdits
               ? EDITS_NEED_WORKSPACE
               : workspaceOnly
-                ? 'Main takes changes only from a workspace: make this change in one.'
+                ? MAIN_MERGE_ONLY_WORDS
                 : `a workflow covers what this import brings: ${coveredAll.map((page) => `"${page.name}" (${page.workflow})`).join(', ')}`,
         ]),
         covered: coveredAll,
         provenance,
       }
     const apart = await bundleApart(config, bundle)
-    const check = await stagedCheck(
+    const { check, held } = await stagedCheck(
       db,
       apart.set,
       { ...prepared.options, takeBundle },
       effective.publish,
+      carried,
     )
     if (stopsStaging(check).length > 0)
       return { ...(await outstanding(check)), covered: coveredAll, provenance }
+    const label = input.label ?? bundle.package.packageName ?? manifest.id
     const staged = await input.stage({
       payloadDir: bundle.payloadDir,
       opened: { set: apart.set, openBlob: apart.openBlob, loaded: apart.loaded },
-      name: input.label ?? bundle.package.packageName ?? manifest.id,
+      name: label,
       bundleId: manifest.id,
       replace: Boolean(replace),
       publish: effective.publish ?? false,
@@ -1470,24 +1491,25 @@ async function installBundleContentAs(
       answers: answersGiven(prepared.options),
       plan: check.plan,
       says: saidOfStaged(check, carried),
+      ...(held.length > 0 ? { held } : {}),
       ...(deleteFiles.length > 0 ? { deleteFiles } : {}),
       ...(keepEdits ? { keepEdits } : {}),
-      ...(input.aside ? { always: true } : {}),
     })
-    if (staged !== NOT_COVERED) {
-      await writeReport(db, check.findings, { source: 'transfer', scope: manifest.id })
-      return {
-        ...refuse([]),
-        check,
-        staged: staged?.workspace ? staged : null,
-        ...(staged && !staged.workspace && staged.notes ? { notes: staged.notes } : {}),
-        ...(staged && !staged.workspace && staged.notStaged ? { notStaged: staged.notStaged } : {}),
-        ...(staged?.deletes ? { deletes: staged.deletes } : {}),
-        ...(staged?.edits ? { edits: staged.edits } : {}),
-        ...(left.length > 0 ? { left } : {}),
-        covered: coveredAll,
-        provenance,
-      }
+    await writeReport(db, check.findings, { source: 'transfer', scope: manifest.id })
+    await new TransferAnswerRepository(db).clear(manifest.id)
+    const change = !staged?.workspace ? await importHadNothing(db, manifest.id, label) : undefined
+    return {
+      ...refuse([]),
+      ...(change ? { runId: change } : {}),
+      check,
+      staged: staged?.workspace ? staged : null,
+      ...(staged && !staged.workspace && staged.notes ? { notes: staged.notes } : {}),
+      ...(staged && !staged.workspace && staged.notStaged ? { notStaged: staged.notStaged } : {}),
+      ...(staged?.deletes ? { deletes: staged.deletes } : {}),
+      ...(staged?.edits ? { edits: staged.edits } : {}),
+      ...(left.length > 0 ? { left } : {}),
+      covered: coveredAll,
+      provenance,
     }
   }
 
@@ -1517,6 +1539,10 @@ async function installBundleContentAs(
     )
   // The code half (story 241): only when asked, only where installs happen here.
   const code = effective.installCode ? codeChanges(planCode(config, carried)) : []
+  const installing = new Set(code.map((file) => file.path))
+  const leftOut = codeChanges(codeHere(config, carried)).flatMap(({ path }) =>
+    installing.has(path) ? [] : [path],
+  )
   if (code.length > 0 && !config.runtimeInstalls) return refuse([RUNTIME_INSTALLS_OFF], backup)
   // A bundle's value migrations are code too (story 300), unless they are the site's own.
   const migrations =
@@ -1531,13 +1557,14 @@ async function installBundleContentAs(
       ],
       backup,
     )
+  // A host that puts a site in the place of another brings its templates, whatever installs here.
+  const takesTemplates =
+    (effective.installTemplates ?? effective.installCode) === true &&
+    (config.runtimeInstalls || (Boolean(replace) && vouch?.vouchedBy === 'host'))
   // Templates are code as well (story 336): the server imports and runs them.
   const templates =
     vouch?.vouchedBy === 'site' || effective.withoutFiles ? [] : componentChanges(config, carried)
-  if (
-    templates.length > 0 &&
-    (!(effective.installTemplates ?? effective.installCode) || !config.runtimeInstalls)
-  )
+  if (templates.length > 0 && !takesTemplates)
     return refuse(
       [
         config.runtimeInstalls
@@ -1552,10 +1579,7 @@ async function installBundleContentAs(
     vouch?.vouchedBy === 'site' || effective.withoutFiles
       ? []
       : stylesheetCodeChanges(config, carried)
-  if (
-    loaded.length > 0 &&
-    (!(effective.installTemplates ?? effective.installCode) || !config.runtimeInstalls)
-  )
+  if (loaded.length > 0 && !takesTemplates)
     return refuse(
       [
         config.runtimeInstalls
@@ -1841,6 +1865,7 @@ async function installBundleContentAs(
     ],
     ...(siteData ? { siteData } : {}),
     ...(codeInstalled ? { code: codeInstalled } : {}),
+    ...(leftOut.length > 0 ? { notStaged: leftOut } : {}),
     provenance,
     ...(signature.warning ? { signatureWarning: signature.warning } : {}),
     sections: staged

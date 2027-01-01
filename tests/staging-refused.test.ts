@@ -369,7 +369,9 @@ describe(`a staging on a server that may not write now (story 860, ${dialectUnde
           await begin(s.db)
         },
       )
-      const { status, body } = await s.put(bytes, '').finally(() => staged.mockRestore())
+      const { status, body } = await s
+        .put(bytes, 'publish=true')
+        .finally(() => staged.mockRestore())
       expect({ status, ...body }).toEqual(answer)
       expect(await s.whole()).toEqual(before)
     }, 60_000)

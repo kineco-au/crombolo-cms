@@ -17,7 +17,8 @@ import {
 import { JWT_TOKEN_TYPE, oidc, REMOTE_API_PATH, TOKEN_EXCHANGE_GRANT } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { inWorkspace } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const API = `${ORIGIN}${REMOTE_API_PATH}`
@@ -94,8 +95,6 @@ async function site() {
   writeFiles(root, files)
   const h = await signedInServer({
     eachPublished: true,
-    // Story 669: its pages are made in Main, as a site an upgrade finds has them.
-    server: { asBefore669: true },
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -190,34 +189,40 @@ async function site() {
   return { h, tool, page }
 }
 
-const PUBLISH = { publishSchedules: [] }
-
 describe(`an exchanged sign-in and workflows (${dialectUnderTest})`, () => {
-  test('never publishes a covered page, though the person may skip, and sends it instead', async () => {
-    const { h, tool, page } = await site()
-    const key = await page('policy', 'Privacy')
-
-    const refused = await tool(`${V1}/document/${key}/publish`, 'PUT', PUBLISH)
-    expect(refused.status).toBe(400)
-    expect((await refused.json()).detail).toContain('needs approval through "Policy sign-off"')
-    const branch = await tool(`${V1}/document/${key}/publish-with-descendants`, 'PUT', {
-      cultures: [],
-      includeUnpublishedDescendants: true,
+  /** A change of `item` waiting in a workspace of its own. */
+  const waiting = async (h: Harness, item: string, name: string) => {
+    const opened = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name })
+    const { key } = (await opened.json()) as { key: string }
+    const saved = await inWorkspace(h, key).put(`${V1}/document/${item}`, {
+      values: [{ alias: 'body', culture: null, segment: null, value: `${name} text` }],
+      variants: [{ culture: null, segment: null, name }],
     })
-    expect(branch.status).toBe(400)
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    return `${BACKOFFICE}/crombolo/api/workspaces/${key}/publish`
+  }
 
+  test('never publishes a covered page, though the person may skip', async () => {
+    const { h, tool, page } = await site()
+    const publish = await waiting(h, await page('policy', 'Privacy'), 'Changed')
+    const skipping = publish.replace(/publish$/, 'without-approval')
+    for (const [at, body] of [
+      [publish, {}],
+      [skipping, { reason: 'Urgent' }],
+    ] as const) {
+      const refused = await tool(at, 'POST', body)
+      expect(refused.ok, await refused.text()).toBe(false)
+    }
     // The same person, signed in themselves, may still skip.
-    const other = await page('policy', 'Terms')
-    expect((await h.put(`${V1}/document/${other}/publish`, PUBLISH)).status).toBe(200)
-    const down = await tool(`${V1}/document/${other}/unpublish`, 'PUT', { cultures: null })
-    expect(down.status).toBe(400)
-    expect((await down.json()).detail).toContain('needs approval through "Policy sign-off"')
+    const done = await h.post(skipping, { reason: 'Urgent' })
+    expect(done.status, await done.clone().text()).toBe(200)
   })
 
   test('a page no workflow covers publishes as before', async () => {
-    const { tool, page } = await site()
-    const key = await page('note', 'Opening hours')
-    expect((await tool(`${V1}/document/${key}/publish`, 'PUT', PUBLISH)).status).toBe(200)
+    const { h, tool, page } = await site()
+    const publish = await waiting(h, await page('note', 'Opening hours'), 'Changed')
+    const done = await tool(publish, 'POST', {})
+    expect(done.status, await done.clone().text()).toBe(200)
   })
 
   test('skips no approval on a rollback, and pushes no site while a workflow exists', async () => {

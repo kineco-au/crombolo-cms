@@ -8,7 +8,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { DRAFT_IN_MAIN_DETAIL } from '@crombolo/content'
 import { SYSTEM_CONTENT_TYPE_KEYS, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { AuditLog } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
@@ -17,7 +16,6 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
 const WORKSPACES = `${PLUGIN}/workspaces`
-const DRAFT = { 'crombolo-draft-in-main': 'true' }
 const REASON = (reason: string) => ({
   'crombolo-without-approval': 'true',
   'crombolo-without-approval-reason': reason,
@@ -75,7 +73,7 @@ async function site(workflows: Record<string, string> = WORKFLOWS) {
   dirs.push(root)
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'css/site.css': 'body {}\n', ...workflows })
   const admin = await signedInServer({
-    writesMain: '1119',
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -149,20 +147,22 @@ async function site(workflows: Record<string, string> = WORKFLOWS) {
 }
 
 describe(`which choices an item of a kind shows (${dialectUnderTest}, story 720)`, () => {
-  test('nothing covers a kind no workflow names: the bar is as it was', async () => {
-    const s = await site({})
-    for (const kind of ['media', 'library', 'types', 'settings'])
-      expect(await s.choices(s.admin, kind)).toEqual({
-        covered: false,
-        saveInMain: false,
-        withoutApproval: false,
-        publish: 'keep',
-        offered: true,
-        into: false,
-      })
+  test('nothing is saved in Main, whoever asks, with a workflow or without', async () => {
+    for (const workflows of [{}, WORKFLOWS]) {
+      const s = await site(workflows)
+      for (const who of [s.admin, s.editor])
+        for (const kind of ['media', 'library'])
+          expect(await s.choices(who, kind)).toEqual({
+            covered: true,
+            saveInMain: false,
+            withoutApproval: false,
+            publish: 'keep',
+            into: false,
+          })
+    }
   })
 
-  test('nothing covers it: a workspace is offered, listed only when asked for (story 777)', async () => {
+  test('whether there is a workspace is said, and each listed only when asked for (story 777)', async () => {
     const s = await site({})
     const media = await s.made(await s.call(s.admin, 'POST', `${V1}/media`, s.folder('Logos')))
     const spring = await s.opened('Spring')
@@ -178,7 +178,7 @@ describe(`which choices an item of a kind shows (${dialectUnderTest}, story 720)
     )
     for (const kind of ['media', 'library', 'types', 'settings']) {
       const opened = await s.choices(s.admin, kind, '', false)
-      expect([kind, opened.offered, opened.into]).toEqual([kind, true, true])
+      expect([kind, opened.into]).toEqual([kind, true])
       expect(opened).not.toHaveProperty('workspaces')
     }
     const listed = (await s.choices(s.admin, 'media', media)).workspaces
@@ -193,102 +193,10 @@ describe(`which choices an item of a kind shows (${dialectUnderTest}, story 720)
     expect(again.status).toBe(409)
   })
 
-  test('an administrator keeps a Library item’s draft in Main, and saves the rest without approval', async () => {
-    const s = await site()
-    const library = await s.choices(s.admin, 'library')
-    expect([library.covered, library.saveInMain, library.withoutApproval, library.publish]).toEqual(
-      [true, true, false, 'reason'],
-    )
-    for (const kind of ['media', 'types', 'settings']) {
-      const shown = await s.choices(s.admin, kind)
-      expect([kind, shown.covered, shown.saveInMain, shown.withoutApproval]).toEqual([
-        kind,
-        true,
-        false,
-        true,
-      ])
-    }
-  })
-
-  test('an editor has the two saves alone, and no publish on a Library item', async () => {
-    const s = await site()
-    const library = await s.choices(s.editor, 'library')
-    expect([library.covered, library.saveInMain, library.publish]).toEqual([true, false, 'none'])
-    const media = await s.choices(s.editor, 'media')
-    expect([media.covered, media.saveInMain, media.withoutApproval]).toEqual([true, false, false])
-  })
-
   test('a kind the bar does not know is refused', async () => {
     const s = await site()
     const answer = await s.call(s.admin, 'GET', `${WORKSPACES}/save-choices?kind=pages`)
     expect(answer.status).toBe(400)
-  })
-})
-
-describe(`an administrator’s plain Save (${dialectUnderTest}, story 720)`, () => {
-  test('keeps a Library item’s draft in Main, on the record, and publishes nothing', async () => {
-    const s = await site()
-    const key = await s.made(
-      await s.call(s.admin, 'POST', `${V1}/element`, s.menu('Footer'), DRAFT),
-    )
-    await s.status(
-      await s.call(s.admin, 'PUT', `${V1}/element/${key}`, s.renamed('Bottom'), DRAFT),
-      200,
-    )
-    const saved = await s.admin.json<{ variants: Array<{ name: string; state?: string }> }>(
-      `${V1}/element/${key}`,
-    )
-    expect(saved.variants[0]?.name).toBe('Bottom')
-    const said = (await s.audit('Save')).concat(await s.audit('Create'))
-    expect(said.some((entry) => entry.detail === DRAFT_IN_MAIN_DETAIL(['Brand']))).toBe(true)
-    // A publish is not a draft: it meets the refusal.
-    const published = await s.call(
-      s.admin,
-      'PUT',
-      `${V1}/element/${key}/publish`,
-      { cultures: [] },
-      DRAFT,
-    )
-    expect(published.status).toBe(409)
-  })
-
-  test('is refused to anyone else, and on anything with no draft', async () => {
-    const s = await site()
-    expect((await s.call(s.editor, 'POST', `${V1}/element`, s.menu('Header'), DRAFT)).status).toBe(
-      409,
-    )
-    const media = await s.call(s.admin, 'POST', `${V1}/media`, s.folder('Logos'), DRAFT)
-    expect(media.status).toBe(409)
-    expect(((await media.json()) as { operationStatus?: string }).operationStatus).toBe('Covered')
-    const setting = await s.call(
-      s.admin,
-      'PUT',
-      `${PLUGIN}/seo/settings`,
-      { siteName: 'Harbour' },
-      DRAFT,
-    )
-    expect(setting.status).toBe(409)
-    expect(((await setting.json()) as { operationStatus?: string }).operationStatus).toBe('Covered')
-    const stylesheet = await s.call(
-      s.admin,
-      'POST',
-      `${V1}/stylesheet`,
-      { name: 'more.css', parent: null, content: 'a {}' },
-      DRAFT,
-    )
-    expect(stylesheet.status).toBe(409)
-    expect(((await stylesheet.json()) as { operationStatus?: string }).operationStatus).toBe(
-      'Covered',
-    )
-  })
-
-  test('Save without approval goes through the reason, on the record', async () => {
-    const s = await site()
-    await s.made(await s.call(s.admin, 'POST', `${V1}/media`, s.folder('Urgent'), REASON('recall')))
-    const entries = await s.audit('Without approval')
-    expect(entries.map((entry) => entry.detail)).toEqual([
-      'Without the approval of "Brand": recall',
-    ])
   })
 })
 

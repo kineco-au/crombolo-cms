@@ -127,7 +127,8 @@ down notices (story 365).
     `content-blueprints`, `media-changes`, `dictionary`, `content-check` and
     `recycle-bin-empty` mean content can be changed as the commands of those names change it
     (story 831, see "Changing content" below); `content-repair` that `content-check` answers `findings` and can repair (story 940); `content-one-language` that `publish` with `culture`
-    publishes that language alone (story 862).
+    publishes that language alone (story 862); `library-folder-delete` that `content-changes/delete` with
+    `foldersOnly` deletes Library folders in no workspace, and refuses anything else (story 1273).
   - `content-inspect` means what drew a page can be asked for (story 799, see below).
   - `schema-files` and `schema-edit` mean the site's schema files can be read,
     and changed by the definition (see below).
@@ -440,11 +441,14 @@ answered with a job, and without it as it always was:
 | `PUT changes/from-site`, `PUT changes?stage=true` or `?check=true` | `stage` |
 | `PUT changes` | `publish` |
 | `POST workspaces/{key}/publish`, `workspaces/publish`, `workspaces/{key}/without-approval`, `releases/{key}/publish` | `publish` |
+| `POST workspaces/{key}/send`, `approvals/workspaces/{ref}/approve` (story 1262) | `publish` |
 | `POST changes/{id}/revert` | `undo` |
 
 - **What can be refused at once is,** with the status it always had: rights, a wrong name, a file cut
   short. So is a publish for a later time. A job begins once a file is received and its hash is right.
 - **Then 202** with the job, `Preference-Applied: respond-async`, and `Location`, the path of the job.
+- **A send or an approval publishes only where nothing is left to approve.** One that is over within a second is answered
+  as it would be without the header. It has a job all the same, so that sent again with its key it approves nothing more.
 - **`Crombolo-Job: <key>`** is the client's own name for the job: 8 to 64 letters, digits, `-` or `_`. The same
   request sent again with it, by the same person, is answered with the job there is and starts nothing. So a client
   whose connection closed before the 202 sends it again. Another request with a key that is taken answers
@@ -469,6 +473,8 @@ without `answer`:
   ([`architecture.md`](architecture.md), "Bounded holds and waits"). Past that nothing is changed, and the job ends
   `refused` with a 503 in its `answer`.
 - **`done` with no `answer`** is one whose server stopped after its commit. Read the change, or the workspace, instead.
+- **A send or an approval whose server stopped** is `finishing` until the next server has published the workspace. Then its
+  `answer` is the request as it stands: `published`, or `sent-back` with why.
 - **Only whoever started it reads it.** Anyone else, an administrator too, is answered 404.
 - **It is kept for a day** after it ended.
 - **While servers of two versions run,** an older one answers 404 for a job. A client asks on for a minute before it
@@ -597,13 +603,13 @@ restart (`restart`).
 
 The answer carries `dryRun`, `structural`, `bundle`, `counts` (`create`,
 `update`, `unchanged`, `skip`), `findings` and `outstanding`. A dry run writes
-nothing and adds `clean` and `covered`, what a workflow covers there. An apply adds `runId` and
+nothing and adds `clean` and `covered`, what a workflow covers there. With `deploys: true` and no `workspace`, `outstanding` counts what would keep it from being published too. An apply adds `runId` and
 `published`. An apply with findings outstanding is refused with 409 and the same body, with no
 `runId`. A bundle carrying what a workflow covers, or any bundle under Main workspace-only, is staged
 whole into a workspace and sent for approval instead (story 695, [workflows](workflows.md#imports-go-through-the-workflows-story-695)):
 200 with `staged: true`, `runId: null`, `workspace` (`{ key, name }`), `request` (`{ key,
 workflows }`, null when left for its owner or not sent), `notSent` (`{ message, items }` when
-sending was refused, or the publish `deploys` asked for was: why it is left) and `notStaged` (what no
+sending was refused, or the publish `deploys` asked for was, or what it brings is not all there: why it is left) and `notStaged` (what no
 change carries). `codeLeftOut` is `{ files, says }` where the site's own code was left out, and null otherwise; a dry
 run and a direct apply give it too. A staging refused is
 `not-staged`, its reasons in `items`. `leftOut` is gone.
@@ -1358,7 +1364,7 @@ Library items as well as pages.
 | `POST <api>/environments/{id}/content/versions/{version}/rollback` `{ publish?, skipApproval?, cultures?, properties? }` | makes it the draft, whole, in `cultures`, or `properties` (`[{ alias, culture }]`, culture null for a shared one); then with `publish` publishes it; `{ page, version, published, cultures?, properties? }` |
 | `POST <api>/environments/{id}/content/versions/{version}/plan` `{ cultures?, properties? }` | what that rollback would do, writing nothing: `{ key, cultures, shared, kept, emptied, replaced, notRestored, refused }` |
 | `PUT <api>/environments/{id}/content/versions/{version}/keep` `{ keep }` | keeps it from cleanup, or with `keep: false` stops; `{ version, kept }` |
-| `GET <api>/environments/{id}/recycle-bin[?kind=content\|media][&olderThan=<days>]` | `{ items }`, newest first |
+| `GET <api>/environments/{id}/recycle-bin[?kind=content\|media\|library][&olderThan=<days>]` | `{ items, hidden }`, newest first. From 0.118.0 on each item has `goesAt`, when it is deleted by itself, null where nothing is, and `hidden` counts those the person may not open |
 | `POST <api>/environments/{id}/recycle-bin/{key}/restore` `{ target? }` | puts it back with what was below it; `target` a key, or null for the top level. Answers `{ item, restored, warnings?, change? }`, `change` the `{ id, key, name }` of the change it made (0.118.0 on). `409` naming what to restore for one that was deleted with it (0.118.0 on) |
 | `GET <api>/environments/{id}/recycle-bin/jobs/{job}` | a restore handed to the background: `{ state, progress, error }` |
 
@@ -2072,7 +2078,7 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/changes` `?skip&take` | the site's changes, newest first: `{ total, items }`, each with its `id` and the `key` it travels with, its `state`, and its `workspace` where the reader may open it. `&state=open`, `scheduled` or `not-published`, offered as `change-states`, lists those not published yet that the reader may open ([changes](changes.md#from-begun-to-undone-story-1147)) |
-| `GET <api>/environments/{id}/changes/held?keys=a,b` | which of those changes the site holds, made or applied here: `{ held }` |
+| `GET <api>/environments/{id}/changes/held?keys=a,b` | which of those changes the site holds, made or applied here: `{ held }`. From 0.118.0, where a published undo took any of them back here, `undone` too: each `{ key, name, undoneBy: { id, name }, says }` (story 1119) |
 | `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256`. 409 `bundle-before-files` for a bundle applied before the files it wrote were recorded; 409 `undo-not-finished` for an undo still being finished (story 1082); 413 `change-too-large` for one larger than the upload limit; 403 `forbidden` to someone who may not open all it holds, the names in `items` (story 908). Its `change.json` may list `leftOut`: paths a site file wrote that the change does not carry, which a site staging it returns among its `notes` (story 492). It may list `foldersBinned` and `foldersRestored`, the Library folders it put in the recycle bin or took out of it (`key`, `kind`, `name`, `parentKey`); one that stays, as something else is in it, is named in `notes` (story 1078) |
 | `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its publish will be, with the workspace's key; to someone in it or an administrator, and 404 to anyone else (story 660). 403 `forbidden` to a member who may not open all it holds, the names in `items` (story 902). With `linked=true`, for the workspace it is linked to (story 730) |
 | `GET <api>/environments/{id}/changes/since?at=` | everything edited, moved, deleted or restored since `at` (ISO), as one change. `places: true` in it says that it holds the moves and deletions, or names them in `leftOut` (story 986); a release before 0.117.0 sends neither, and a site that receives such a change says so in `notes`. `before` says the languages live at `at`, and `leftOut` names an item whose languages then can't be told (story 1216). 403 `forbidden` to someone who may not open all of them, where they are or where they were, the names in `items` (story 908) |
@@ -2371,6 +2377,10 @@ The suite is read-only unless `--push` is given. It covers:
   and a POST refused, when `published-items` is offered and the token may;
 - a refused tampered push;
 - with `--push`, a full push.
+
+A write to what the site serves may be refused instead of tried: with 403 `access-level` by a site that takes no
+changes, or with `covered` or `refused` by one that takes them only from a workspace (story `1119`). The check then
+passes on the refusal, and nothing is changed.
 
 The reference server passes it in `tests/remote-conformance.test.ts` on both
 database dialects.

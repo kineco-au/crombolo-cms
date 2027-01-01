@@ -46,6 +46,8 @@ export const CONTENT_CAPABILITIES = [
   'recycle-bin-empty-library',
   // Story 1120: a workspace is opened only for `new`.
   WORKSPACE_NEW,
+  // Story 1273: `foldersOnly` deletes Library folders with no workspace named.
+  'library-folder-delete',
   // Story 943: `permanently` deletes the files of media at once.
   'recycle-bin-permanently',
 ] as const
@@ -459,7 +461,11 @@ export function createRemoteContent(options: RemoteContentOptions): RemoteConten
           }),
         ),
         post('content-changes/delete', CONTENT, (asked, a) =>
-          commands.deleteContent(asked, { refs: a.some('refs'), dryRun: a.flag('dryRun') }),
+          commands.deleteContent(asked, {
+            refs: a.some('refs'),
+            dryRun: a.flag('dryRun'),
+            foldersOnly: a.flag('foldersOnly'),
+          }),
         ),
         post('content-changes/sort', ['site'], (asked, a) =>
           commands.sortContent(asked, {

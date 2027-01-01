@@ -307,41 +307,43 @@ describe('a setting by its name before', () => {
     return root
   }
 
-  test.each([
-    ['mainMergeOnly', 'mainWorkspaceOnly'],
-    ['mergeWithoutApproval', 'publishWithoutApproval'],
-  ])('%s stops the site whatever its value, beside the new one or not', (was, now) => {
-    for (const config of [{ [was]: true }, { [was]: false }, { [was]: true, [now]: true }])
-      expect(() => loadConfig(config as never)).toThrow(`\`${was}\` is now \`${now}\`.`)
-  })
+  test.each([['mergeWithoutApproval', 'publishWithoutApproval']])(
+    '%s stops the site whatever its value, beside the new one or not',
+    (was, now) => {
+      for (const config of [{ [was]: true }, { [was]: false }, { [was]: true, [now]: true }])
+        expect(() => loadConfig(config as never)).toThrow(`\`${was}\` is now \`${now}\`.`)
+    },
+  )
 
-  test.each([
-    ['CROMBOLO_MAIN_MERGE_ONLY', 'CROMBOLO_MAIN_WORKSPACE_ONLY'],
-    ['CROMBOLO_MERGE_WITHOUT_APPROVAL', 'CROMBOLO_PUBLISH_WITHOUT_APPROVAL'],
-  ])('%s too', (was, now) => {
-    const kept = Bun.env[now]
-    try {
-      for (const value of ['true', 'false', '']) {
-        Bun.env[was] = value
-        expect(() => loadConfig({})).toThrow(`\`${was}\` is now \`${now}\`.`)
-        Bun.env[now] = 'true'
-        expect(() => loadConfig({})).toThrow(`\`${was}\` is now \`${now}\`.`)
+  test.each([['CROMBOLO_MERGE_WITHOUT_APPROVAL', 'CROMBOLO_PUBLISH_WITHOUT_APPROVAL']])(
+    '%s too',
+    (was, now) => {
+      const kept = Bun.env[now]
+      try {
+        for (const value of ['true', 'false', '']) {
+          Bun.env[was] = value
+          expect(() => loadConfig({})).toThrow(`\`${was}\` is now \`${now}\`.`)
+          Bun.env[now] = 'true'
+          expect(() => loadConfig({})).toThrow(`\`${was}\` is now \`${now}\`.`)
+        }
+      } finally {
+        delete Bun.env[was]
+        if (kept === undefined) delete Bun.env[now]
+        else Bun.env[now] = kept
       }
-    } finally {
-      delete Bun.env[was]
-      if (kept === undefined) delete Bun.env[now]
-      else Bun.env[now] = kept
-    }
-    expect(() => loadConfig({})).not.toThrow()
-  })
+      expect(() => loadConfig({})).not.toThrow()
+    },
+  )
 
   test('is told to `upgrade check`, which reads the rest of the config', async () => {
-    const root = site("export default { siteName: 'Riverside', mainMergeOnly: true }\n")
-    expect(loadSiteConfig(root)).rejects.toThrow('`mainMergeOnly` is now `mainWorkspaceOnly`.')
+    const root = site("export default { siteName: 'Riverside', mergeWithoutApproval: true }\n")
+    expect(loadSiteConfig(root)).rejects.toThrow(
+      '`mergeWithoutApproval` is now `publishWithoutApproval`.',
+    )
     const told: unknown[] = []
     const config = await loadSiteConfig(root, { stops: ({ renamed }) => told.push(...renamed) })
-    expect(told).toEqual([{ was: 'mainMergeOnly', now: 'mainWorkspaceOnly' }])
-    expect(config).toMatchObject({ siteName: 'Riverside', mainWorkspaceOnly: false })
+    expect(told).toEqual([{ was: 'mergeWithoutApproval', now: 'publishWithoutApproval' }])
+    expect(config).toMatchObject({ siteName: 'Riverside', publishWithoutApproval: true })
   })
 })
 
@@ -362,14 +364,14 @@ describe('`crombolo upgrade check`, before the upgrade', () => {
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
   test('names a setting by its name before and blocks on it, whatever its value', () => {
-    configured('{ mainMergeOnly: false }')
+    configured('{ mergeWithoutApproval: false }')
     const { code, answer } = check()
     expect(code).not.toBe(0)
     expect(answer).toMatchObject({
       blocking: true,
-      renamedSettings: [{ was: 'mainMergeOnly', now: 'mainWorkspaceOnly' }],
+      renamedSettings: [{ was: 'mergeWithoutApproval', now: 'publishWithoutApproval' }],
     })
-    configured('{ mainWorkspaceOnly: false }')
+    configured('{ publishWithoutApproval: false }')
     expect(check()).toMatchObject({ code: 0, answer: { blocking: false, renamedSettings: [] } })
   }, 60_000)
 

@@ -12,7 +12,14 @@ import { SYSTEM_CONTENT_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import {
+  ASKS_MAIN,
+  BACKOFFICE,
+  type Harness,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
@@ -243,21 +250,22 @@ async function site() {
 
 describe(`a covered item is rolled back through a workspace (${dialectUnderTest}, story 691)`, () => {
   test('Main refuses a covered page’s rollback; the same rollback in a workspace holds it, Main untouched', async () => {
-    aboutMain('1123')
     const s = await site()
     const key = await s.page('policy', 'Terms', 'first words')
     await s.save(key, 'Terms', 'second words')
-    const [, first] = await s.mainVersions(key)
+    const first = (await s.mainVersions(key)).at(-1)
     const rollback = `${V1}/document-version/${first?.id}/rollback`
     for (const who of [s.admin, s.editor]) {
-      const refused = await s.call(who, 'POST', rollback)
+      const refused = await s.call(who, 'POST', rollback, undefined, { [ASKS_MAIN]: '1' })
       expect(refused.status).toBe(409)
-      const problem = (await refused.json()) as Problem & { covered?: { workflow: string } }
+      const problem = (await refused.json()) as Problem & { covered?: { workspaceOnly?: boolean } }
       expect(problem.operationStatus).toBe('Covered')
       // What the back office's covered prompt reads to open a workspace holding it.
-      expect(problem.covered?.workflow).toBe('Sign-off')
+      expect(problem.covered?.workspaceOnly).toBe(true)
     }
-    expect((await s.rollBack(first?.id as string)).status).toBe(409)
+    const straight = `${HISTORY}/versions/${first?.id}/rollback`
+    const asked = await s.call(s.editor, 'POST', straight, {}, { [ASKS_MAIN]: '1' })
+    expect(asked.status).toBe(409)
     const space = await s.opened('Undo terms')
     await s.ok(await s.call(s.editor, 'POST', rollback, undefined, s.inside(space)))
     expect(await s.body(key, space)).toBe('first words')
@@ -349,7 +357,6 @@ describe(`a covered item is rolled back through a workspace (${dialectUnderTest}
   })
 
   test('a covered Library item rolls back the same way', async () => {
-    aboutMain('1123')
     const s = await site()
     const menu = { documentType: { id: SYSTEM_CONTENT_TYPE_KEYS.Menu } }
     const made = await s.ok(
@@ -382,7 +389,7 @@ describe(`a covered item is rolled back through a workspace (${dialectUnderTest}
     )
     const first = versions.items.at(-1)?.id as string
     const rollback = `${V1}/element-version/${first}/rollback`
-    const refused = await s.call(s.admin, 'POST', rollback)
+    const refused = await s.call(s.admin, 'POST', rollback, undefined, { [ASKS_MAIN]: '1' })
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as Problem).operationStatus).toBe('Covered')
     const space = await s.opened('Footer')

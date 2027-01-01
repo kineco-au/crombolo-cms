@@ -179,7 +179,7 @@ export const onInit = async (host, extensionRegistry) => {
     .mine()
     .catch(() => undefined)
     .then(async (mine) =>
-      !mine?.enabled || (await startsInWorkspace(mine, host)) ? mine : new Promise(() => {}),
+      !mine?.enabled || (await startsInWorkspace(host)) ? mine : new Promise(() => {}),
     )
   // Before the covered prompt keeps its copy of a request, so that one sent again says it too.
   umbHttpClient.interceptors.request.use((request) => saysBlueprint(request, location.pathname))

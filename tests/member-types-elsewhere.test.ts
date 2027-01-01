@@ -186,7 +186,7 @@ const typeBody = (key: string, alias: string, name: string) => ({
 const noType = (source: string) =>
   `Nobody can be added as "Shelf club" yet: ${source}, where members are kept, doesn't have that member type. Add it there first.`
 const noField = (source: string) =>
-  `"Shelf mark" can't be filled in yet: ${source}, where members are kept, doesn't have that field on "Customer". Add it there first, or leave it empty.`
+  `"Shelf mark" can't be filled in yet: ${source}, where members are kept, doesn't have that field on "Customer". Add it there first.`
 
 describe(`member types the site holding the members lacks (${dialectUnderTest})`, () => {
   test('a type it lacks is not offered, and says why; once it is there it is, with no restart', async () => {
@@ -276,7 +276,7 @@ describe(`member types the site holding the members lacks (${dialectUnderTest})`
       ),
     ).toEqual({
       status: 400,
-      said: `${source}, where members are kept, wouldn't save this member. It runs an earlier release of crombolo, which doesn't say why. It may not have a field you filled in: "Nickname", "Shelf mark".`,
+      said: `${source}, where members are kept, couldn't save this member. It may not have a field you filled in: "Nickname", "Shelf mark". Upgrading it would tell you more.`,
     })
     expect(await heldThere()).toBe(0)
     expect((await holding.call(`${V1}/filter/member?take=0`)).status).toBe(200)

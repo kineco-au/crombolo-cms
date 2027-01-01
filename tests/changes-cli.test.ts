@@ -10,6 +10,7 @@ import { needsChangeStates } from '../packages/cli/src/support/change-states.ts'
 import { type LocalSite, localSite } from './support/local-site.ts'
 import { cliLive, commandBesideLive } from './support/published.ts'
 import { writeFiles } from './support/schema-files.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 const PAGE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
@@ -47,7 +48,7 @@ describe('changes <id>', () => {
     expect(ok('changes', id)).toContain('Spring: 1 file(s), 1 page(s)')
   }, 120_000)
 
-  test('shows one from when its workspace is opened, and lists it by its state', () => {
+  test('shows one from when its workspace is opened, and lists it by its state', async () => {
     const json = <T>(...args: string[]) => JSON.parse(ok(...args, '-o', 'json')) as T
     const names = (state: string) =>
       json<{ items: Array<{ name: string }> }>('changes', '--state', state).items.map((c) => c.name)
@@ -83,7 +84,7 @@ describe('changes <id>', () => {
     expect(some('--skip', '1')).not.toContain(change.id)
     expect(some('--skip', '1')).toHaveLength(1)
     expect(ok('changes')).toContain('Autumn  1 page new')
-    ok('revert', change.id, '--yes')
+    await undoneByCommand((args) => cliLive(here, [...args], env), change.id, ['page-deleted'])
     expect(ok('changes', change.id)).toContain('undone')
     expect(cliLive(here, ['changes', change.id, '--state', 'open'], env).code).not.toBe(0)
   }, 180_000)

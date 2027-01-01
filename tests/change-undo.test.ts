@@ -1,7 +1,7 @@
 /**
  * Story 833: whoever may publish a change may undo it. The rights publishing asks are asked
- * of every page and file, on every route; where a workflow covers something or Main takes
- * changes only from a workspace, the undo is held in one; an administrator chooses.
+ * of every page and file, on every route. The undo is a change of its own, which changes Main
+ * once it is published (story 1119), whoever asked for it.
  */
 
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -80,7 +80,7 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-async function site(options: { workspaceOnly?: boolean; workflow?: boolean } = {}) {
+async function site(options: { workflow?: boolean } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'change-undo-'))
   dirs.push(root)
@@ -106,7 +106,6 @@ async function site(options: { workspaceOnly?: boolean; workflow?: boolean } = {
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
-      mainWorkspaceOnly: options.workspaceOnly === true,
       remote: {
         enabled: true,
         environment: 'production',
@@ -238,6 +237,12 @@ async function site(options: { workspaceOnly?: boolean; workflow?: boolean } = {
   }
   const undo = (who: Harness, id: string, body: Record<string, unknown> = {}) =>
     call(who, 'POST', `${CHANGES}/${id}/revert`, body)
+  /** Undone, and the change that makes published by `by`: what the undo answered, and its id. */
+  const undone = async (who: Harness, id: string, by = who) => {
+    const answer = (await (await ok(await undo(who, id))).json()) as Undone
+    expect(answer.revertId).toBeNull()
+    return { ...answer, revertId: await publish(by, answer.change.key) }
+  }
   const documents = new DocumentRepository(db)
   const bodyOf = async (key: string) => {
     const answer = await admin.call(`${V1}/document/${key}`)
@@ -276,6 +281,7 @@ async function site(options: { workspaceOnly?: boolean; workflow?: boolean } = {
     publish,
     live,
     undo,
+    undone,
     remote,
     bodyOf,
     parentOf,
@@ -286,6 +292,18 @@ async function site(options: { workspaceOnly?: boolean; workflow?: boolean } = {
 }
 
 type Site = Awaited<ReturnType<typeof site>>
+interface Undone {
+  revertId: string | null
+  change: { key: string; name: string }
+  notBack: Array<{ name: string; what: string }>
+  drafts: Array<{ key: string; name: string }>
+}
+interface Shown {
+  status: string
+  state: string
+  undoes?: { id: string; name: string }
+  undoneBy?: { id: string; name: string }
+}
 interface Preview {
   name: string
   items: Array<{ name: string; becomes: string }>
@@ -363,14 +381,14 @@ async function everything(s: Site, who: Harness) {
 }
 
 describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
-  test('someone holding every right puts all of it back at once, and its history names them', async () => {
+  test('nothing in Main changes until the undo is published, and then all of it is as it was', async () => {
     const s = await site()
     const who = await s.person('studio', CODE)
-    const { change, asItWas } = await everything(s, who)
+    const { change, home, about, box, asItWas } = await everything(s, who)
     const before = await who.json<Preview>(`${CHANGES}/${change}/revert`)
     expect(before).toMatchObject({
       name: 'Spring sale',
-      inWorkspace: false,
+      inWorkspace: true,
       mayChoose: false,
       covered: [],
       inTheWay: [],
@@ -380,57 +398,50 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
     expect(becomes.get('Old')).toBe('back')
     expect(becomes.get('Offers')).toBe('bin')
     expect(becomes.get('stylesheets/sale.css')).toBe('removed')
-    const done = (await (await s.ok(await s.undo(who, change))).json()) as { revertId: string }
-    await asItWas()
-    const me = (await who.json<{ id: string }>(`${V1}/user/current`)).id
-    expect(await who.json(`${CHANGES}/${change}`)).toMatchObject({
-      status: 'reverted',
-      undone: { id: done.revertId, by: { key: me, name: 'studio@example.com' } },
-    })
-    // The undo is a change, undone in its turn.
-    await s.ok(await s.undo(who, done.revertId))
-    expect(s.sale()).toBe(true)
-  })
-
-  test('held in a workspace, nothing in Main changes until it is published, and then all of it does', async () => {
-    const s = await site({ workspaceOnly: true })
-    const who = await s.person('studio', CODE)
-    const { change, home, about, box, asItWas } = await everything(s, who)
-    expect(await who.json<Preview>(`${CHANGES}/${change}/revert`)).toMatchObject({
-      inWorkspace: true,
-      mayChoose: false,
-    })
-    const done = (await (await s.ok(await s.undo(who, change))).json()) as {
-      revertId: null
-      undoWorkspace: { key: string; name: string }
-    }
-    expect(done.revertId).toBeNull()
-    expect(done.undoWorkspace.name).toBe('Undo Spring sale')
+    const done = (await (await s.ok(await s.undo(who, change))).json()) as Undone
+    expect(done).toMatchObject({ revertId: null, change: { name: 'Undo Spring sale' } })
     expect(await s.bodyOf(home)).toEqual({ body: 'Sale on', live: true })
     expect(await s.parentOf(about)).toBe(box)
     expect(s.sale()).toBe(true)
-    await s.publish(who, done.undoWorkspace.key)
+    expect((await who.json<Shown>(`${CHANGES}/${change}`)).undoneBy).toBeUndefined()
+    const undoing = await s.publish(who, done.change.key)
     await asItWas()
+    expect(await who.json<Shown>(`${CHANGES}/${change}`)).toMatchObject({
+      status: 'applied',
+      state: 'published',
+      undoneBy: { id: undoing, name: 'Undo Spring sale' },
+    })
+    expect((await who.json<Shown>(`${CHANGES}/${undoing}`)).undoes).toEqual({
+      id: change,
+      name: 'Spring sale',
+    })
+    // The undo is a change, undone in its turn.
+    await s.undone(who, undoing)
+    expect(s.sale()).toBe(true)
+    expect(await s.bodyOf(home)).toEqual({ body: 'Sale on', live: true })
+    expect((await who.json<Shown>(`${CHANGES}/${change}`)).undoneBy).toBeUndefined()
   })
 
-  test('an administrator undoes at once as before, or chooses the workspace', async () => {
-    const s = await site({ workspaceOnly: true })
+  test('an administrator’s undo waits to be published too, whatever they ask for', async () => {
+    const s = await site()
     const [home] = (await s.live({ name: 'Home' })) as [string]
     const space = await s.workspace(s.admin, 'Sale')
     await s.edit(s.admin, home, 'Home', 'Sale on', space)
     const change = await s.publish(s.admin, space)
     expect(await s.admin.json<Preview>(`${CHANGES}/${change}/revert`)).toMatchObject({
-      inWorkspace: false,
-      mayChoose: true,
+      inWorkspace: true,
+      mayChoose: false,
     })
-    const held = await s.ok(await s.undo(s.admin, change, { inWorkspace: true }))
-    expect(await held.json()).toMatchObject({ undoWorkspace: { name: 'Undo Sale' } })
+    const held = (await (
+      await s.ok(await s.undo(s.admin, change, { inWorkspace: false }))
+    ).json()) as Undone
+    expect(held.change.name).toBe('Undo Sale')
     expect(await s.bodyOf(home)).toEqual({ body: 'Sale on', live: true })
-    await s.ok(await s.undo(s.admin, change))
+    await s.publish(s.admin, held.change.key)
     expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
   })
 
-  test('a workflow covering a page puts the undo in a workspace, naming both', async () => {
+  test('a workflow covering a page covers its undo, which its approval publishes', async () => {
     const s = await site({ workflow: true })
     const who = await s.person('studio', CODE)
     const [terms] = (await s.live({ name: 'Terms', type: 'policy' })) as [string]
@@ -444,32 +455,17 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
     const reopening = await s.undo(who, change, { toWorkspace: true })
     expect(reopening.status).toBe(409)
     const done = (await (await s.ok(await s.undo(who, change))).json()) as {
-      undoWorkspace: { key: string }
+      change: { key: string }
     }
     expect(await s.bodyOf(terms)).toEqual({ body: 'Stricter', live: true })
-    expect(
-      (await s.call(who, 'POST', `${WORKSPACES}/${done.undoWorkspace.key}/publish`, {})).status,
-    ).not.toBe(200)
+    for (const one of [who, s.admin])
+      expect(
+        (await s.call(one, 'POST', `${WORKSPACES}/${done.change.key}/publish`, {})).status,
+      ).toBe(409)
     expect(await s.bodyOf(terms)).toEqual({ body: 'Stricter', live: true })
-    await s.publish(who, done.undoWorkspace.key)
+    const undoing = await s.publish(who, done.change.key)
     expect(await s.bodyOf(terms)).toEqual({ body: 'Terms first', live: true })
-  })
-
-  test('with toWorkspace the work is reopened as theirs', async () => {
-    const s = await site()
-    const who = await s.person('studio')
-    const [home] = (await s.live({ name: 'Home' })) as [string]
-    const space = await s.workspace(who, 'Sale')
-    await s.edit(who, home, 'Home', 'Sale on', space)
-    const change = await s.publish(who, space)
-    const done = (await (await s.ok(await s.undo(who, change, { toWorkspace: true }))).json()) as {
-      workspace: string
-    }
-    expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
-    const { items } = await who.json<{ items: Array<{ key: string; owner?: { key: string } }> }>(
-      WORKSPACES,
-    )
-    expect(items.map((w) => w.key)).toContain(done.workspace)
+    expect((await who.json<Shown>(`${CHANGES}/${change}`)).undoneBy?.id).toBe(undoing)
   })
 
   test('someone lacking a right is refused on every route and told which, and nothing changes', async () => {
@@ -483,8 +479,6 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
       'You may not change the site’s templates, actions, routes, middleware, stylesheets, scripts or public files.',
     ])
     expect((await noCode.call(`${CHANGES}/${change}/revert`)).status).toBe(403)
-    expect((await s.undo(noCode, change, { inWorkspace: true })).status).toBe(403)
-    expect((await s.undo(noCode, change, { toWorkspace: true })).status).toBe(403)
     const far = await s.remote(noCode, 'POST', `changes/${change}/revert`, {})
     expect(far.status).toBe(403)
     expect(await far.json()).toMatchObject({
@@ -519,11 +513,10 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
       expect.objectContaining({ name: 'Home', by: 'Opening hours' }),
     ])
     expect((await s.undo(who, change)).status).toBe(409)
-    expect((await s.undo(who, change, { inWorkspace: true })).status).toBe(409)
     expect(await s.bodyOf(home)).toEqual({ body: 'Sale on', live: true })
   })
 
-  test('a delete made straight in Main puts the page back under its parent; undone in its turn, it goes again', async () => {
+  test('undoing a delete puts the page back under its parent; undone in its turn, it goes again', async () => {
     const s = await site()
     const who = await s.person('studio')
     const [home] = (await s.live({ name: 'Home' })) as [string]
@@ -532,71 +525,64 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
     const latest = async () =>
       (await s.admin.json<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
     const deleted = await latest()
-    const back = (await (await s.ok(await s.undo(who, deleted))).json()) as { revertId: string }
+    const back = await s.undone(who, deleted)
     expect(await s.parentOf(news)).toBe(home)
     expect(await s.bodyOf(news)).toEqual({ body: 'News first', live: true })
-    await s.ok(await s.undo(who, back.revertId))
+    await s.undone(who, back.revertId)
     expect(await s.parentOf(news)).toBe('bin')
     const [late] = (await s.live({ name: 'Late', parent: home })) as [string]
     await s.ok(await s.call(who, 'PUT', `${V1}/document/${late}/move-to-recycle-bin`, {}))
     const again = await latest()
     await s.ok(await s.call(s.admin, 'DELETE', `${V1}/recycle-bin/document/${late}`))
-    await s.ok(await s.undo(who, again))
+    await s.undone(who, again)
     expect(await s.parentOf(late)).toBe(home)
   })
 
-  for (const inWorkspace of [false, true])
-    test(`a type it made, one it changed and a page of each go back ${inWorkspace ? 'in a workspace' : 'at once'}`, async () => {
-      const s = await site()
-      const [home] = (await s.live({ name: 'Home' })) as [string]
-      const note = (await s.types.byAlias('note'))?.key as string
-      const own = await s.admin.json<Record<string, unknown>>(`${V1}/document-type/${note}`)
-      const space = await s.workspace(s.admin, 'Events')
-      const event = crypto.randomUUID()
-      const type = { ...own, id: event, alias: 'event', name: 'Event' }
-      const properties = (own.properties as Array<Record<string, unknown>>).map((p) => ({
-        ...p,
-        id: crypto.randomUUID(),
-      }))
-      await s.ok(
-        await s.call(
-          s.admin,
-          'POST',
-          `${V1}/document-type`,
-          { ...type, properties, containers: [], allowedTemplates: [], defaultTemplate: null },
-          space,
-        ),
-        201,
-      )
-      await s.ok(
-        await s.call(
-          s.admin,
-          'PUT',
-          `${V1}/document-type/${note}`,
-          { ...own, icon: 'icon-star' },
-          space,
-        ),
-      )
-      const party = await s.make(s.admin, 'Party', { typeKey: event, workspace: space })
-      await s.edit(s.admin, home, 'Home', 'Party on', space)
-      const change = await s.publish(s.admin, space)
-      expect((await s.types.byAlias('note'))?.icon).toBe('icon-star')
-      expect(await s.types.byAlias('event')).toBeDefined()
+  test('a type it made, one it changed and a page of each go back', async () => {
+    const s = await site()
+    const [home] = (await s.live({ name: 'Home' })) as [string]
+    const note = (await s.types.byAlias('note'))?.key as string
+    const own = await s.admin.json<Record<string, unknown>>(`${V1}/document-type/${note}`)
+    const space = await s.workspace(s.admin, 'Events')
+    const event = crypto.randomUUID()
+    const type = { ...own, id: event, alias: 'event', name: 'Event' }
+    const properties = (own.properties as Array<Record<string, unknown>>).map((p) => ({
+      ...p,
+      id: crypto.randomUUID(),
+    }))
+    await s.ok(
+      await s.call(
+        s.admin,
+        'POST',
+        `${V1}/document-type`,
+        { ...type, properties, containers: [], allowedTemplates: [], defaultTemplate: null },
+        space,
+      ),
+      201,
+    )
+    await s.ok(
+      await s.call(
+        s.admin,
+        'PUT',
+        `${V1}/document-type/${note}`,
+        { ...own, icon: 'icon-star' },
+        space,
+      ),
+    )
+    const party = await s.make(s.admin, 'Party', { typeKey: event, workspace: space })
+    await s.edit(s.admin, home, 'Home', 'Party on', space)
+    const change = await s.publish(s.admin, space)
+    expect((await s.types.byAlias('note'))?.icon).toBe('icon-star')
+    expect(await s.types.byAlias('event')).toBeDefined()
 
-      const done = (await (await s.ok(await s.undo(s.admin, change, { inWorkspace }))).json()) as {
-        undoWorkspace?: { key: string }
-      }
-      if (inWorkspace) {
-        expect(await s.types.byAlias('event')).toBeDefined()
-        await s.publish(s.admin, done.undoWorkspace?.key as string)
-      }
-      expect((await s.types.byAlias('note'))?.icon).toBe(own.icon as string)
-      expect(await s.types.byAlias('event')).toBeUndefined()
-      expect(await s.parentOf(party)).toBe('bin')
-      expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
-    })
+    await s.undone(s.admin, change)
+    expect((await s.types.byAlias('note'))?.icon).toBe(own.icon as string)
+    expect(await s.types.byAlias('event')).toBeUndefined()
+    expect(await s.parentOf(party)).toBe('bin')
+    expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
+  })
 
-  test('two undoing it at once: one does, and the other is told', async () => {
+  test('two undoing it at once: each makes a change, and the second published has nothing left to do', async () => {
     const s = await site()
     const who = await s.person('studio')
     const [home] = (await s.live({ name: 'Home' })) as [string]
@@ -604,8 +590,15 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
     await s.edit(who, home, 'Home', 'Sale on', space)
     const change = await s.publish(who, space)
     const both = await Promise.all([s.undo(who, change), s.undo(s.admin, change)])
-    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+    expect(both.map((r) => r.status)).toEqual([200, 200])
+    const [mine, theirs] = (await Promise.all(both.map((r) => r.json()))) as [Undone, Undone]
+    expect(await s.bodyOf(home)).toEqual({ body: 'Sale on', live: true })
+    const undoing = await s.publish(who, mine.change.key)
     expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
+    const second = await s.call(s.admin, 'POST', `${WORKSPACES}/${theirs.change.key}/publish`, {})
+    await s.ok(second)
+    expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
+    expect((await who.json<Shown>(`${CHANGES}/${change}`)).undoneBy?.id).toBe(undoing)
   })
 
   test('a page moved to the recycle bin and emptied from it is made again', async () => {
@@ -616,25 +609,69 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
     await s.ok(await s.call(who, 'PUT', `${V1}/document/${home}/move-to-recycle-bin`, {}, space))
     const change = await s.publish(who, space)
     await s.ok(await s.call(s.admin, 'DELETE', `${V1}/recycle-bin/document/${home}`))
-    await s.ok(await s.undo(who, change))
+    await s.undone(who, change)
     expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
   })
 })
 
-describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
-  interface Undone {
-    revertId: string | null
-    undoWorkspace?: { key: string }
-    notBack: Array<{ name: string; what: string }>
-    drafts: Array<{ key: string; name: string }>
+describe(`story 1119: publishing an undo (${dialectUnderTest})`, () => {
+  /** Two pages and a stylesheet changed by the administrator, and undone by a person who may. */
+  const undoing = async () => {
+    const s = await site()
+    const who = await s.person('studio', CODE)
+    const { change, home, asItWas } = await everything(s, s.admin)
+    const made = (await (await s.ok(await s.undo(who, change))).json()) as Undone
+    const publishes = (one: Harness) =>
+      s.call(one, 'POST', `${WORKSPACES}/${made.change.key}/publish`, { accept: ['file-removed'] })
+    const undoneBy = async () => (await who.json<Shown>(`${CHANGES}/${change}`)).undoneBy
+    return { s, who, change, home, asItWas, made: made.change.key, publishes, undoneBy }
   }
+
+  test('is for anyone who may do everything it does, and nobody else is told of it', async () => {
+    const { s, home, made, publishes, undoneBy, asItWas } = await undoing()
+    const [other, lesser] = [await s.person('other', CODE), await s.person('nocode')]
+    const refused = await publishes(lesser)
+    expect([refused.status, await refused.json()]).toEqual([
+      404,
+      { message: 'There is no such workspace.' },
+    ])
+    expect(await s.bodyOf(home)).toEqual({ body: 'Sale on', live: true })
+    expect(await undoneBy()).toBeUndefined()
+    const id = await s.publish(other, made)
+    await asItWas()
+    expect((await undoneBy())?.id).toBe(id)
+  })
+
+  test('published by somebody else, it is undone all the same, and both are named', async () => {
+    const { s, who, made, asItWas, undoneBy } = await undoing()
+    const id = await s.publish(s.admin, made)
+    await asItWas()
+    expect(await undoneBy()).toEqual({ id, name: 'Undo Spring sale' })
+    const me = (await who.json<{ id: string }>(`${V1}/user/current`)).id
+    const { items } = await s.admin.json<{
+      items: Array<{ id: string; owner: { key: string } | null }>
+    }>(CHANGES)
+    expect(items.find((c) => c.id === id)?.owner?.key).toBe(me)
+  })
+
+  test('discarded and not published, nothing is undone, and it can be undone again', async () => {
+    const { s, who, change, made, home, asItWas, undoneBy } = await undoing()
+    await s.ok(await s.call(who, 'DELETE', `${WORKSPACES}/${made}`), 204)
+    expect(await s.bodyOf(home)).toEqual({ body: 'Sale on', live: true })
+    expect(s.sale()).toBe(true)
+    expect(await undoneBy()).toBeUndefined()
+    const { revertId } = await s.undone(who, change)
+    await asItWas()
+    expect((await undoneBy())?.id).toBe(revertId)
+  })
+})
+
+describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
   const without = (s: Site, ...verbs: string[]) => ({
     ...CODE,
     permissions: s.editorGroup.permissions.filter((p) => !verbs.includes(p)),
   })
   const becomes = (preview: Preview) => preview.items.map((i) => [i.name, i.becomes])
-  const undone = async (s: Site, who: Harness, id: string, body = {}) =>
-    (await (await s.ok(await s.undo(who, id, body))).json()) as Undone
   const nameOf = async (s: Site, key: string) => (await s.nodes.byKey(key))?.text
 
   test('who may not delete leaves the pages it made as drafts, and it can be undone in its turn', async () => {
@@ -657,15 +694,13 @@ describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
       ['Home', 'back'],
       ['Offers', 'unpublished'],
     ])
-    const done = await undone(s, who, change)
+    const done = await s.undone(who, change)
     expect(done.drafts.map((d) => d.name)).toEqual(['Offers', 'Deals'])
     expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
     expect(await s.bodyOf(offers)).toEqual({ body: 'Offers first', live: false })
     expect(await s.bodyOf(deals)).toEqual({ body: 'Deals first', live: false })
     expect(await s.parentOf(deals)).toBe(offers)
-    const said = await who.json<{ undone: { drafts: string[] } }>(`${CHANGES}/${change}`)
-    expect(said.undone.drafts.sort()).toEqual([offers, deals].sort())
-    await s.ok(await s.undo(who, done.revertId as string))
+    await s.undone(who, done.revertId)
     expect(await s.bodyOf(offers)).toEqual({ body: 'Offers first', live: true })
     expect(await s.bodyOf(deals)).toEqual({ body: 'Deals first', live: true })
   })
@@ -702,8 +737,8 @@ describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
       await s.call(s.admin, 'PUT', `${V1}/document/${offers}/move-to-recycle-bin`, {}, bin),
     )
     const tidy = await s.publish(s.admin, bin)
-    const back = await undone(s, s.admin, tidy)
-    expect((await s.undo(noDelete, back.revertId as string)).status).toBe(403)
+    const back = await s.undone(s.admin, tidy)
+    expect((await s.undo(noDelete, back.revertId)).status).toBe(403)
     expect(await s.bodyOf(offers)).toEqual({ body: 'Offers first', live: true })
   })
 
@@ -733,7 +768,7 @@ describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
         ['Lone', 'bin'],
       ]),
     )
-    await undone(s, who, change)
+    await s.undone(who, change)
     expect(await s.parentOf(kept)).toBe(top)
     expect(await s.bodyOf(top)).toEqual({ body: 'Top first', live: false })
     expect(await s.parentOf(other)).toBe('bin')
@@ -751,7 +786,6 @@ describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
       (await who.json<Preview>(`${CHANGES}/${id}/revert`)).inTheWay.map((r) => r.name)
     expect(await inTheWay(change)).toEqual(['Offers'])
     expect((await s.undo(who, change)).status).toBe(409)
-    expect((await s.undo(who, change, { inWorkspace: true })).status).toBe(409)
     expect(await s.bodyOf(late)).toEqual({ body: 'Late first', live: true })
 
     const second = await s.workspace(s.admin, 'News')
@@ -765,36 +799,29 @@ describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
     expect(await s.bodyOf(news)).toEqual({ body: 'Newer', live: true })
   })
 
-  for (const workspaceOnly of [false, true])
-    test(`a page that comes back keeps its name, and the draft takes another ${workspaceOnly ? 'in a workspace' : 'at once'}`, async () => {
-      const s = await site({ workspaceOnly })
-      const who = await s.person('nodelete', without(s, DocumentPermissions.Delete))
-      const [old] = (await s.live({ name: 'Offers' })) as [string]
-      const space = await s.workspace(s.admin, 'New offers')
-      await s.ok(
-        await s.call(s.admin, 'PUT', `${V1}/document/${old}/move-to-recycle-bin`, {}, space),
-      )
-      const made = await s.make(s.admin, 'Offers', { workspace: space })
-      const change = await s.publish(s.admin, space)
-      // Who may not delete either page can't undo the delete either.
-      const refused = await s.undo(who, change)
-      expect(refused.status).toBe(403)
-      const mover = await s.person('atnew', {
-        ...CODE,
-        granular: s.editorGroup.permissions
-          .filter((p) => p !== DocumentPermissions.Delete)
-          .map((permission) => ({ key: made, permission, context: 'Document' })),
-      })
-      const done = await undone(s, mover, change)
-      if (workspaceOnly) {
-        expect(await s.bodyOf(made)).toMatchObject({ live: true })
-        await s.publish(mover, done.undoWorkspace?.key as string)
-      }
-      expect(await nameOf(s, old)).toBe('Offers')
-      expect(await s.bodyOf(old)).toEqual({ body: 'Offers first', live: true })
-      expect(await nameOf(s, made)).toBe('Offers (1)')
-      expect(await s.bodyOf(made)).toEqual({ body: 'Offers first', live: false })
+  test('a page that comes back keeps its name, and the draft takes another', async () => {
+    const s = await site()
+    const who = await s.person('nodelete', without(s, DocumentPermissions.Delete))
+    const [old] = (await s.live({ name: 'Offers' })) as [string]
+    const space = await s.workspace(s.admin, 'New offers')
+    await s.ok(await s.call(s.admin, 'PUT', `${V1}/document/${old}/move-to-recycle-bin`, {}, space))
+    const made = await s.make(s.admin, 'Offers', { workspace: space })
+    const change = await s.publish(s.admin, space)
+    // Who may not delete either page can't undo the delete either.
+    const refused = await s.undo(who, change)
+    expect(refused.status).toBe(403)
+    const mover = await s.person('atnew', {
+      ...CODE,
+      granular: s.editorGroup.permissions
+        .filter((p) => p !== DocumentPermissions.Delete)
+        .map((permission) => ({ key: made, permission, context: 'Document' })),
     })
+    await s.undone(mover, change)
+    expect(await nameOf(s, old)).toBe('Offers')
+    expect(await s.bodyOf(old)).toEqual({ body: 'Offers first', live: true })
+    expect(await nameOf(s, made)).toBe('Offers (1)')
+    expect(await s.bodyOf(made)).toEqual({ body: 'Offers first', live: false })
+  })
 
   test('a page of a type the change made has nothing to stay as, so it is refused', async () => {
     const s = await site()
@@ -872,7 +899,7 @@ describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
     expect(becomes(await who.json<Preview>(`${CHANGES}/${change}/revert`))).toEqual([
       ['Greeting', 'unpublished'],
     ])
-    await undone(s, who, change)
+    await s.undone(who, change)
     const item = await s.admin.json<{ isTrashed: boolean; variants: Array<{ state: string }> }>(
       `${V1}/element/${key}`,
     )
@@ -880,41 +907,38 @@ describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
     expect(item.variants[0]?.state).toBe('Draft')
   })
 
-  for (const inWorkspace of [false, true])
-    test(`a draft is named before as they are after ${inWorkspace ? 'in a workspace' : 'at once'}`, async () => {
-      aboutMain('1123')
-      const s = await site()
-      const who = await s.person('nodelete', without(s, DocumentPermissions.Delete))
-      const [home, about, plain] = (await s.live(
-        { name: 'Home' },
-        { name: 'About' },
-        { name: 'Plain' },
-      )) as [string, string, string]
-      // A draft on top of what is live, saved straight in Main.
-      await s.ok(
-        await s.call(s.admin, 'PUT', `${V1}/document/${about}`, {
-          template: null,
-          values: [{ alias: 'body', culture: null, segment: null, value: 'About, half done' }],
-          variants: [{ culture: null, segment: null, name: 'About' }],
-        }),
-      )
-      const space = await s.workspace(s.admin, 'Sale')
-      await s.edit(s.admin, home, 'Home', 'Sale on', space)
-      await s.edit(s.admin, about, 'About', 'About the sale', space)
-      await s.edit(s.admin, plain, 'Plain', 'Plain sale', space)
-      const offers = await s.make(s.admin, 'Offers', { workspace: space })
-      const change = await s.publish(s.admin, space)
-      const asked = inWorkspace ? '?inWorkspace=true' : ''
-      const before = await who.json<Preview>(`${CHANGES}/${change}/revert${asked}`)
-      expect(before.notBack).toEqual(inWorkspace ? [{ name: 'About', what: 'draft' }] : [])
-      const done = await undone(s, who, change, { inWorkspace })
-      expect(done.notBack).toEqual(before.notBack)
-      expect(done.drafts).toEqual([{ key: offers, name: 'Offers' }])
-      if (inWorkspace) await s.publish(who, done.undoWorkspace?.key as string)
-      expect(await s.bodyOf(offers)).toEqual({ body: 'Offers first', live: false })
-      expect(await s.bodyOf(about)).toEqual({
-        body: inWorkspace ? 'About first' : 'About, half done',
-        live: true,
-      })
+  test('a draft that does not come back is named before as it is after', async () => {
+    aboutMain('1123')
+    const s = await site()
+    const who = await s.person('nodelete', without(s, DocumentPermissions.Delete))
+    const [home, about, plain] = (await s.live(
+      { name: 'Home' },
+      { name: 'About' },
+      { name: 'Plain' },
+    )) as [string, string, string]
+    // A draft on top of what is live, saved straight in Main.
+    await s.ok(
+      await s.call(s.admin, 'PUT', `${V1}/document/${about}`, {
+        template: null,
+        values: [{ alias: 'body', culture: null, segment: null, value: 'About, half done' }],
+        variants: [{ culture: null, segment: null, name: 'About' }],
+      }),
+    )
+    const space = await s.workspace(s.admin, 'Sale')
+    await s.edit(s.admin, home, 'Home', 'Sale on', space)
+    await s.edit(s.admin, about, 'About', 'About the sale', space)
+    await s.edit(s.admin, plain, 'Plain', 'Plain sale', space)
+    const offers = await s.make(s.admin, 'Offers', { workspace: space })
+    const change = await s.publish(s.admin, space)
+    const before = await who.json<Preview>(`${CHANGES}/${change}/revert`)
+    expect(before.notBack).toEqual([{ name: 'About', what: 'draft' }])
+    const done = await s.undone(who, change)
+    expect(done.notBack).toEqual(before.notBack)
+    expect(done.drafts).toEqual([{ key: offers, name: 'Offers' }])
+    expect(await s.bodyOf(offers)).toEqual({ body: 'Offers first', live: false })
+    expect(await s.bodyOf(about)).toEqual({
+      body: 'About first',
+      live: true,
     })
+  })
 })

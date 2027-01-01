@@ -122,8 +122,16 @@ An extension runs once per site, beside it, and owns at most one place in it.
   `api` made while answering one carries that request's workspace
   (`BundleCaller.workspace`, `createBundleApi`'s `workspace`), and the API holds it to
   the rules its own calls meet: one the person may use, `mine` opening their own, a
-  published one refused. On a site requiring workspaces, a back-office route's call naming
-  none is sent in the person's own, so it is never refused for naming none.
+  published one refused. A call that names none, as where the tab is in Main, is refused with
+  409, *Main takes changes only from a workspace: make this change in one.* (story 1119).
+- **Writes of its own, from a job, an event or a visitor's request, go to Main,** as none has a
+  workspace to name (story 1119). With `content.write` it makes, publishes, takes down and deletes
+  pages, and moves one that isn't live; to move a live one is refused with 400. It saves no page
+  that is there, live or not: the API asks for the revision it was read at, which a call through
+  `api` can't send (428; story 1280). With
+  `media.write` it adds and deletes media, and changes none that is there. What a workflow covers is
+  refused, naming it. A job acting for whoever granted it (`user.delegate`) writes as that person,
+  and is refused as they are.
 - **Every node runs it.** A `web` node loads the site's extensions too, for their
   components, public routes and writes to their own tables, which every node opens
   (only a node that owns the database migrates them). Through `api` it reads the site

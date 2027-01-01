@@ -9,7 +9,7 @@ As a developer, I want the tests that try operations one after another to work t
 
 ## Context
 
-Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-main.md), accepted by the maintainer 2026-12-30: what a workspace can hold is read only in Main, and Main changes in one way, a workspace is published. Built before `1087`.
+Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-main.md), accepted by the maintainer 2026-12-30: what a workspace can hold is read only in Main, and Main changes in one way, a workspace is published. `1087` is built after `1119` and doesn't wait for this.
 
 The pairs and sequences of `938`, with the second site of `1049`, do many of their operations straight in Main (`Main: bin About`, `Main: sort Newer`). After `1119` Main refuses them.
 
@@ -19,7 +19,7 @@ The pairs and sequences of `938`, with the second site of `1049`, do many of the
 
 1. **A step in Main becomes one published at once.** The player opens a workspace, does the operation there by the same request, and publishes it, as two people working apart would. The place is called *published*: `published: bin Below`. Kept sequences are rewritten by that one word, and the meant state of each operation in `operations.ts` stays, but for step 3.
 2. **The places of the pairs** become: *in one workspace*; *published, then published*; *in a workspace, then published by another*; *published by another, then in a workspace*. The fourth is the case of Main changing under an open workspace, so nothing tried goes untried.
-3. **What stays a step in Main:** deleting for good from the bin and emptying it (`1152`), and the Library's folders, as no workspace takes them. Restoring is a change with no workspace (`1151`), made and published by its own request, and any other step on something in the bin is refused (`1150`), so a kept sequence with one is a refusal or is dropped. `1155` counts them. *undo* is `changes/<id>/undo`, which makes a change with no workspace (`1119`), then published. *import* is staged, then published. Taking a page down or bringing one back from Main, and an import that names no workspace, are made and published as a change with no workspace (`1148`), by its own requests.
+3. **What stays a step in Main:** deleting for good from the bin and emptying it (`1152`), and the Library's folders, as no workspace takes them. Restoring is a change with no workspace (`1151`), made and published by its own request, and any other step on something in the bin is refused (`1150`), so a kept sequence with one is a refusal or is dropped. `1155` leaves to this story the steps on the bin rewritten as publishes, and the counts before and after in `docs/testing.md`. *undo* is `changes/<id>/undo`, which makes a change with no workspace (`1119`), then published. *import* is staged, then published. Taking a page down or bringing one back from Main, and an import that names no workspace, are made and published as a change with no workspace (`1148`), by its own requests.
 4. **What can't happen any more,** and is dropped: a draft saved in Main and left; an item made in Main and never published, which now comes only from another site or an old file and is tried in the carried pairs; a page's times (`1122`). `NOT_RECORDED` for media by hand goes too, as each is now a change that can be undone, and those pairs are tried.
 5. **The generator** (`sequenceOf`, `mixedSteps`) draws from the new places. The same seed then does other steps, so `operation-seeds.test.ts` and the seeds named in stories are of before.
 6. **Files:** `operation-pairs-*-main` are renamed `-published`; `operation-type-pairs.ts` has the same four places.
@@ -29,7 +29,9 @@ The pairs and sequences of `938`, with the second site of `1049`, do many of the
 
 **What may break.** Time: a publish for each step in place of a request. Measure the pairs before and after; if CI is longer by more than a quarter, the pairs that differ only by who publishes are left to the night, said in `docs/testing.md`.
 
-**Order and size.** L, not M. With `1119`, which it must be merged with: Main refuses the old steps from that commit on. `1148` adds its own operations as it lands: here they take the new places. The ten-minute runs and `1100` after `1123`. `949` and `1087` read its places.
+**Order and size.** L, not M. With `1119`, which it must be merged with: Main refuses the old steps from that commit on. `1148` adds its own operations as it lands: here they take the new places. The ten-minute runs and `1100` after it. `949` reads its places.
+
+**For 0.118.0** it keeps all of this. `1123` is for 0.119.0, so what waited for it is changed: the ten-minute runs and `1100` come after this story, and the option by which a test's server writes to Main goes with `1123`, whose tests are then the last to use it.
 
 ## Acceptance criteria
 
@@ -41,3 +43,4 @@ The pairs and sequences of `938`, with the second site of `1049`, do many of the
 - [ ] A random run of ten minutes on SQLite and five on Postgres, with the second site, finds nothing or each thing found is in a story.
 - [ ] The nightly run (`1033`) and `1100` use these, with no sequence of the old places left.
 - [ ] No new `crombolo` command and no operation added: it moves those there are.
+- [ ] No test of this story's is left that has a server write to Main: `aboutMain('1124')` and `writesMain: '1124'` are used nowhere, the rows of `docs/testing.md` under this number are gone, and the number in `tests/main-writes.test.ts` falls with them.

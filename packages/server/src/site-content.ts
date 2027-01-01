@@ -10,7 +10,7 @@ import type { Principal } from '@crombolo/api-management'
 import { canReadDocument } from '@crombolo/api-management'
 import { AuthStore } from '@crombolo/auth'
 import type { DocumentOperations, Refusal } from '@crombolo/content'
-import { userActor } from '@crombolo/content'
+import { LIVE_NOT_CHANGED, userActor } from '@crombolo/content'
 import { type DocumentValue, normaliseUuid, Outcome, ok, toSectionAliases } from '@crombolo/core'
 import {
   ContentTypeRepository,
@@ -255,7 +255,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     if (locked) return Outcome.forbidden(locked)
     const workspace = at().workspace
     if (workspace && !scratch) {
-      const now = await new WorkspaceRepository(db).byKey(workspace.key)
+      const now = await new WorkspaceRepository(db).asked(workspace.key)
       if (now?.sent) return Outcome.forbidden(sentReadOnly(now))
       if (now?.state !== 'open') return Outcome.forbidden(STAGED_READ_ONLY)
       if (now.stagedReadOnly) return Outcome.forbidden(editedWhere(now))
@@ -267,7 +267,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
       )
     const who = await principal()
     if (!who) return notActing()
-    return userActor(who, { via: scope.via, source: scope.source } as never)
+    return userActor(who, { via: scope.via, source: scope.source } as never, { siteCode: true })
   }
 
   const properties = async (typeKey: string): Promise<ValueProperty[]> =>
@@ -432,6 +432,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     const found = await scratchBase(scratch, key)
     if (found instanceof Outcome) return found
     const { actor, base } = found
+    if (base.published && !at().workspace) return Outcome.badRequest(LIVE_NOT_CHANGED)
     const converted = toDocumentValues(change.values ?? {}, await properties(base.contentTypeKey), {
       culture: change.culture,
       existing: base.values,
@@ -619,6 +620,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
       if (actor instanceof Outcome) return actor
       const existing = UUID.test(key) ? await at().repo.byKey(key) : undefined
       if (!existing) return Outcome.notFound()
+      if (existing.published && !at().workspace) return Outcome.badRequest(LIVE_NOT_CHANGED)
       const refused = await temporary(change.values)
       if (refused) return refused
       const converted = toDocumentValues(

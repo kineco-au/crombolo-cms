@@ -22,6 +22,46 @@ import { LIBRARY_FOLDER } from './library-folder-change.ts'
 export interface FoldersMoved {
   foldersBinned: ChangeFolder[]
   foldersRestored: ChangeFolder[]
+  foldersMade?: ChangeFolder[]
+}
+
+/** Folders in the order they are made: by their place in the file, each after the one it is in. Pure. */
+export const foldersInOrder = (
+  folders: ReadonlyArray<ChangeFolder & { sortOrder: number }>,
+): ChangeFolder[] =>
+  outermostFirst([...folders].sort((a, b) => a.sortOrder - b.sortOrder)).map(
+    ({ sortOrder: _, ...folder }) => folder,
+  )
+
+type Made = NonNullable<StagedChange['foldersMade']>
+
+/** Those a staged change makes that nothing it brings goes in, at any depth. Pure. */
+export function foldersLeftEmpty({
+  foldersMade = [],
+  filed = [],
+}: Pick<StagedChange, 'foldersMade' | 'filed'>): Made {
+  const holds = new Set(filed.flatMap(({ folders }) => folders.map(({ key }) => key)))
+  return foldersMade.filter(({ key }) => !holds.has(key))
+}
+
+export const emptyFolderSaid = (name: string): string =>
+  `The folder "${name}" is made, with nothing in it.`
+
+/** Those of a change that this site lacks; one in its recycle bin stays there, and is named. */
+export async function stageFoldersMade(
+  db: Db,
+  change: Pick<ChangeBundle, 'foldersMade'>,
+  note: (item: string, says: string) => void,
+): Promise<Made> {
+  const nodes = new NodeRepository(db)
+  const out: Made = []
+  for (const { key, kind, name, parentKey } of change.foldersMade ?? []) {
+    const here = await nodes.byKey(key)
+    if (here?.trashed)
+      note(key, `The folder "${name}" is in the recycle bin here, and stays there.`)
+    else if (!here) out.push({ key: normaliseUuid(key), kind, name, parentKey })
+  }
+  return out
 }
 
 /** Folders with each after the one it is in, where that is among them. Pure. */
@@ -49,10 +89,14 @@ export async function foldersMoved(
   places: ReadonlyMap<string, { after: PagePlace }>,
 ): Promise<FoldersMoved> {
   const nodes = new NodeRepository(db)
-  const of = async (action: TransferChange['action']) => {
+  const of = async (
+    action: TransferChange['action'],
+    rowKind: string = LIBRARY_FOLDER,
+    kind: ChangeFolder['kind'] = 'element',
+  ) => {
     const out: ChangeFolder[] = []
     for (const row of rows) {
-      if (row.kind !== LIBRARY_FOLDER || row.action !== action) continue
+      if (row.kind !== rowKind || row.action !== action) continue
       const key = normaliseUuid(row.nodeKey)
       const node = await nodes.byKey(key)
       const was = removed.get(key)
@@ -61,16 +105,18 @@ export async function foldersMoved(
       const above = node && node.parentId > 0 ? await nodes.byId(node.parentId) : undefined
       const place = action === 'unrecycle' ? places.get(key)?.after : was
       const parentKey = place ? place.parentKey : (above?.key ?? null)
-      out.push({
-        key,
-        kind: 'element',
-        name,
-        parentKey: parentKey && normaliseUuid(parentKey),
-      })
+      out.push({ key, kind, name, parentKey: parentKey && normaliseUuid(parentKey) })
     }
     return outermostFirst(out)
   }
-  return { foldersBinned: await of('recycle'), foldersRestored: await of('unrecycle') }
+  return {
+    foldersBinned: await of('recycle'),
+    foldersRestored: await of('unrecycle'),
+    foldersMade: [
+      ...(await of('create')),
+      ...(await of('create', 'blueprint-folder', 'blueprint')),
+    ],
+  }
 }
 
 /** What an open workspace will do to them once it is published. */
@@ -93,12 +139,31 @@ export async function foldersStaged(
       parentKey: target?.objectType === node.objectType ? normaliseUuid(target.key) : null,
     })
   }
-  const foldersBinned = (workspace.stagedChanges ?? []).flatMap(({ foldersBinned = [] }) =>
+  const waiting: ChangeFolder[] = []
+  for (const { kind, key, nodeId } of pendings) {
+    const node = kind === 'trash' && key !== null ? await nodes.byId(nodeId) : undefined
+    if (node?.objectType !== ObjectTypes.ElementContainer || node.trashed) continue
+    const above = node.parentId > 0 ? await nodes.byId(node.parentId) : undefined
+    waiting.push({
+      key: normaliseUuid(node.key),
+      kind: 'element',
+      name: node.text ?? '',
+      parentKey: above ? normaliseUuid(above.key) : null,
+    })
+  }
+  const staged = (workspace.stagedChanges ?? []).flatMap(({ foldersBinned = [] }) =>
     foldersBinned.map(
       ({ key, name, parentKey }): ChangeFolder => ({ key, kind: 'element', name, parentKey }),
     ),
   )
-  return { foldersBinned, foldersRestored: outermostFirst(foldersRestored) }
+  const foldersMade: ChangeFolder[] = []
+  for (const folder of (workspace.stagedChanges ?? []).flatMap((c) => c.foldersMade ?? []))
+    if (!(await nodes.byKey(folder.key))) foldersMade.push(folder)
+  return {
+    foldersBinned: [...staged, ...outermostFirst(waiting)],
+    foldersRestored: outermostFirst(foldersRestored),
+    foldersMade,
+  }
 }
 
 /** Where a folder that is taken out of the bin goes here, or what is in the way. Pure. */

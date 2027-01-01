@@ -3544,6 +3544,7 @@ crombolo content delete library:/Menus/Old
   - `key` (string)
   - `name` (string)
   - `changed` (boolean)
+  - `waits` (boolean)
 - `changed` (boolean)
 - `workspace` (string)
 
@@ -4211,6 +4212,7 @@ crombolo content move library:/Footer --to library:/Menus
   - `key` (string)
   - `name` (string)
   - `changed` (boolean)
+  - `waits` (boolean)
 - `changed` (boolean)
 - `target` (object)
   - `key` (string)
@@ -4507,7 +4509,7 @@ crombolo content update library:/Menus/Footer --set alias=footer --workspace "Sp
 Approve a workspace's request at a stage you can approve. Each run acts again.
 
 ```
-crombolo approvals approve <workspace> [--accept <accept>] [--profile <profile>] [--env <env>] [--workflow <workflow>] [--stage <stage>] [--note <note>] [--hold]
+crombolo approvals approve <workspace> [--accept <accept>] [--profile <profile>] [--env <env>] [--workflow <workflow>] [--stage <stage>] [--note <note>] [--hold] [--timeout <timeout>]
 ```
 
 | Argument | Type | What it is |
@@ -4520,6 +4522,7 @@ crombolo approvals approve <workspace> [--accept <accept>] [--profile <profile>]
 | `--stage` | string | The stage, where you can decide several. |
 | `--note` | string | What you say with it. |
 | `--hold` | boolean | Hold it once approved, rather than publish it. |
+| `--timeout` | integer | With --profile, seconds to wait for a hosted site; it carries on after that. Default `1800`. |
 
 For example:
 
@@ -4538,7 +4541,7 @@ crombolo approvals approve "Spring sale" --workflow "Legal review" --note "Looks
 - `workspace` (object)
 - `workflows` (array of object)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `timeout`, `unavailable`.
 
 ### `crombolo approvals list`
 
@@ -5231,6 +5234,7 @@ crombolo media delete /Uploads/a.jpg /Uploads/b.jpg --dry-run
   - `key` (string)
   - `name` (string)
   - `changed` (boolean)
+  - `waits` (boolean)
 - `changed` (boolean)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
@@ -5607,6 +5611,7 @@ crombolo media move /Uploads/a.jpg /Uploads/b.jpg --to /Gallery --dry-run
   - `key` (string)
   - `name` (string)
   - `changed` (boolean)
+  - `waits` (boolean)
 - `changed` (boolean)
 - `target` (object)
   - `key` (string)
@@ -9976,7 +9981,7 @@ crombolo workspace list --page /Home/Visit
 Open a workspace, to change pages, types and files apart from Main; with --from, once level with another site’s Main. Each run acts again.
 
 ```
-crombolo workspace open <name> [--profile <profile>] [--env <env>] [--include-private] [--from <from>] [--from-env <from-env>] [--yes]
+crombolo workspace open <name> [--profile <profile>] [--env <env>] [--include-private] [--from <from>] [--from-env <from-env>] [--publish] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -9987,6 +9992,7 @@ crombolo workspace open <name> [--profile <profile>] [--env <env>] [--include-pr
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--from` | string | The site to start from, by its profile: its published changes are brought first, and the two workspaces are linked. |
 | `--from-env` | string | Its environment. |
+| `--publish` | boolean | With --from: publish the changes it takes here, rather than leaving them to wait. |
 | `--yes` | boolean | With --from: bring them and open it, rather than only saying what would come. |
 
 For example:
@@ -9994,7 +10000,7 @@ For example:
 ```
 crombolo workspace open "Spring sale"
 crombolo workspace open "Spring sale" --profile riverside --env production
-crombolo workspace open "Spring sale" --from riverside --from-env production --yes
+crombolo workspace open "Spring sale" --from riverside --from-env production --publish --yes
 ```
 
 **Output** (single, with `-o json`):
@@ -10005,6 +10011,8 @@ crombolo workspace open "Spring sale" --from riverside --from-env production --y
 - `from` (string)
 - `changes` (array of object)
 - `applied` (array of string)
+- `waiting` (array of object)
+- `behind` (array of object)
 - `workspace` (string)
 - `conflicts` (array of object)
 - `linked` (boolean)
@@ -10198,7 +10206,7 @@ crombolo workspace publish "Recall notice" --without-approval --reason "Product 
 Bring changes from another site: those published there that this site lacks, or one of its workspaces to work on here. Each run acts again.
 
 ```
-crombolo workspace pull [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--from <from>] [--from-env <from-env>] [--yes]
+crombolo workspace pull [<workspace>] [--profile <profile>] [--env <env>] [--include-private] [--from <from>] [--from-env <from-env>] [--yes] [--publish]
 ```
 
 | Argument | Type | What it is |
@@ -10210,11 +10218,12 @@ crombolo workspace pull [<workspace>] [--profile <profile>] [--env <env>] [--inc
 | `--from` | string | The site it comes from, by its profile; not needed for a workspace linked to one. |
 | `--from-env` | string | Its environment. |
 | `--yes` | boolean | Bring it, rather than only saying what would come. |
+| `--publish` | boolean | With no workspace named: publish each change here too, rather than leaving it to wait. |
 
 For example:
 
 ```
-crombolo workspace pull --from riverside --from-env production --yes
+crombolo workspace pull --from riverside --from-env production --publish --yes
 crombolo workspace pull "Spring sale" --from riverside --from-env production --yes
 crombolo workspace pull "Spring sale" --yes
 ```
@@ -10224,6 +10233,8 @@ crombolo workspace pull "Spring sale" --yes
 - `where` (string)
 - `from` (string)
 - `applied` (array of string)
+- `waiting` (array of object)
+- `behind` (array of object)
 - `workspace` (string)
 - `conflicts` (array of object)
 - `linked` (boolean)
@@ -10503,7 +10514,7 @@ crombolo workspace resolve "Spring sale" linked:components/banner.tsx --theirs
 Send a workspace for approval: the last approval publishes it, unless it is held. Each run acts again.
 
 ```
-crombolo workspace send [<workspace>] [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--until <until>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
+crombolo workspace send [<workspace>] [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--timeout <timeout>] [--note <note>] [--at <at>] [--until <until>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
 ```
 
 | Argument | Type | What it is |
@@ -10513,6 +10524,7 @@ crombolo workspace send [<workspace>] [--accept <accept>] [--profile <profile>] 
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--timeout` | integer | With --profile, seconds to wait for a hosted site; it carries on after that. Default `1800`. |
 | `--note` | string | What you say to the approvers. |
 | `--at` | string | When it goes live once approved, as an ISO date and time. |
 | `--until` | string | Unpublish the pages it puts up again at this time, as an ISO date and time; none for never. |
@@ -10563,7 +10575,7 @@ crombolo workspace send "Spring sale" --without-approval "Editorial review"
   - `liveLibraryItems` (integer)
   - `entries` (integer)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `timeout`, `unavailable`.
 
 ### `crombolo workspace send-back`
 
@@ -11556,7 +11568,7 @@ crombolo changes request "Spring offer" --dry-run
 Send a change with no workspace for approval: the last approval publishes it, unless it is held. Each run acts again.
 
 ```
-crombolo changes send <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--until <until>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
+crombolo changes send <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--timeout <timeout>] [--note <note>] [--at <at>] [--until <until>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
 ```
 
 | Argument | Type | What it is |
@@ -11566,6 +11578,7 @@ crombolo changes send <change> [--accept <accept>] [--profile <profile>] [--env 
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--timeout` | integer | With --profile, seconds to wait for a hosted site; it carries on after that. Default `1800`. |
 | `--note` | string | What you say to the approvers. |
 | `--at` | string | When it goes live once approved, as an ISO date and time. |
 | `--until` | string | Unpublish the pages it puts up again at this time, as an ISO date and time; none for never. |
@@ -11617,7 +11630,7 @@ crombolo changes send "Spring offer" --dry-run
   - `liveLibraryItems` (integer)
   - `entries` (integer)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `timeout`, `unavailable`.
 
 ### `crombolo changes send-back`
 
@@ -11786,10 +11799,10 @@ crombolo changes withdraw "Spring offer"
 
 ### `crombolo revert`
 
-Undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with. Each run acts again.
+Undo a change with a change of its own, which is published as any other. Each run acts again.
 
 ```
-crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--timeout <timeout>] [--in-workspace] [--to-workspace <to-workspace>] [--yes]
+crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--timeout <timeout>] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -11800,24 +11813,18 @@ crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>]
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--timeout` | integer | With --profile, seconds to wait for a hosted site; it carries on after that. Default `1800`. |
-| `--in-workspace` | boolean | Put the undo in a workspace, leaving Main as it is until that is published. |
-| `--to-workspace` | string | Undo it, and reopen its work in a workspace of this name. |
-| `--yes` | boolean | Revert it, rather than only saying what would change. |
+| `--yes` | boolean | Make the undo, rather than only saying what would change. |
 
 For example:
 
 ```
 crombolo revert 6f1c… --yes
-crombolo revert 6f1c… --in-workspace --yes
-crombolo revert 6f1c… --to-workspace "Spring sale, again" --yes
 ```
 
 **Output** (single, with `-o json`):
 
 - `where` (string)
 - `reverted` (boolean)
-- `workspace` (string)
-- `shared` (array of string)
 - `undoWorkspace` (string)
 - `items` (array of object)
 - `notBack` (array of object)
@@ -14736,7 +14743,11 @@ crombolo upgrade check --set article.subtitle=None
 - `filesLeft` (array of integer)
 - `recycleBin` (object)
   - `items` (integer)
+  - `changed` (integer)
   - `from` (string)
+- `refusedPublishing` (array of object)
+  - `file` (string)
+  - `calls` (array of string)
 - `unstatedSkip` (array of object)
   - `workflow` (string)
   - `file` (string)

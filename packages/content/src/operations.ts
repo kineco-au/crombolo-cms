@@ -150,20 +150,15 @@ export type CoveredWrite =
     }
   | { parentKey: string | null; contentTypeKey: string; name: string; does: 'make' }
 
-/**
- * The workflow covering a write, and the page it is about; or, on a site where Main takes
- * changes only from a workspace, `workspaceOnly` in place of a workflow.
- */
+/** The page a write is about, and why it isn't made: the workflow covering it, or `workspaceOnly`. */
 export interface CoveredBy {
   workflow?: string
-  /** Main takes changes only from a workspace (`CROMBOLO_MAIN_WORKSPACE_ONLY`): nothing is written to it directly. */
+  /** Main takes changes only from a workspace: nothing is written to it directly. */
   workspaceOnly?: true
   page: string
   key: string | null
   /** Story 684: the kind the workflow covers, for an item that is not a page. */
   kind?: 'media' | 'library' | 'types' | 'settings'
-  /** Story 671: whoever asked may make it without approval, every covering workflow letting them. */
-  maySkip?: boolean
   /**
    * Story 672: where they may not, an administrator may still make it without approval, with
    * a reason.
@@ -173,13 +168,19 @@ export interface CoveredBy {
   mainOnly?: boolean
 }
 
-/**
- * Story 671: whether a write to Main may go ahead without approval: the workflows it skips, or
- * why it may not.
- */
-export type SkipInMain = { workflows: string[] } | { refused: string }
+/** What code is told where it changes a page that is live in Main, whose draft Main doesn't keep. */
+export const LIVE_NOT_CHANGED =
+  "This page is live, so the site's code cannot change it here. It can change one that is not published."
 
-/** Why every direct write is refused where Main takes changes only from a workspace. */
+/** What code is told where it changes a media item in Main, where every one is live. */
+export const MEDIA_NOT_CHANGED =
+  "This media item is live, so the site's code cannot change it here. It can add one, and delete one."
+
+/** The pages a write alters as they stand, which code does in Main only where they aren't live. */
+export const alteredBy = (writes: readonly CoveredWrite[]): string[] =>
+  writes.flatMap((write) => (write.does === 'change' || write.does === 'move' ? [write.key] : []))
+
+/** Why every direct write to Main is refused. */
 export const MAIN_MERGE_ONLY_WORDS =
   'Main takes changes only from a workspace: make this change in one.'
 
@@ -288,32 +289,10 @@ export interface DocumentOperationsOptions {
     act: 'publish' | 'unpublish',
   ): Promise<boolean>
   /**
-   * Story 669: in Main, the workflow covering a write, if one does: a covered change is made
-   * in a workspace and sent for approval, whoever makes it.
+   * In Main, why a write is refused, naming what it is about: it is made in a workspace. The
+   * site's own code is refused only what a workflow covers.
    */
-  coveredBy?(writes: readonly CoveredWrite[]): Promise<CoveredBy | undefined>
-  /**
-   * Story 671: whether this person may make a covered write to Main without approval, each
-   * covering workflow letting a publisher skip it; none for an operator.
-   */
-  skipInMain?(
-    principal: ContentPrincipal | undefined,
-    writes: readonly CoveredWrite[],
-  ): Promise<SkipInMain>
-  /**
-   * Story 672: whether this person may make a covered write to Main without approval with this
-   * reason, past every covering workflow; with no reason, whether it would be offered.
-   */
-  withoutApprovalInMain?(
-    principal: ContentPrincipal | undefined,
-    writes: readonly CoveredWrite[],
-    reason?: string,
-  ): Promise<SkipInMain>
-  /**
-   * Story 716: whether this person may keep a covered page's draft in Main, with their plain
-   * *Save*: an administrator signed in for themselves.
-   */
-  draftInMain?(principal: ContentPrincipal): Promise<boolean>
+  coveredBy?(writes: readonly CoveredWrite[], siteCode?: boolean): Promise<CoveredBy | undefined>
   /**
    * Story 726: every check a write makes, and nothing written: a write a wrapped action makes
    * off the live site is checked as the real one is, then kept in the scratch store instead.
@@ -808,8 +787,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   const needsApproval = (reason: string) => refuse('needsApproval', 400, reason)
 
   /**
-   * Story 669: the one refusal of a covered write to Main, for a person and the command line
-   * alike, administrators included. The site itself acts on what was already decided.
+   * The one refusal of a write to Main, for a person and the command line alike, administrators
+   * included, but for the site's own code. The site itself acts on what was already decided.
    */
   const coveredRefusal = async (
     actor: Actor,
@@ -817,61 +796,14 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   ): Promise<Refusal | undefined> => {
     if (workspace !== undefined || !options.coveredBy) return undefined
     if (actor.kind !== 'user' && actor.kind !== 'operator') return undefined
-    const by = writes.length > 0 ? await options.coveredBy(writes) : undefined
-    if (!by) return undefined
-    // Main takes changes only from a workspace: no skip or reason gets a write past it.
-    if (by.workspaceOnly) return { ...refuse('covered', 409, coveredWords(by)), covered: by }
-    const principal = actor.kind === 'user' ? actor.principal : undefined
-    const without = actor.withoutApproval
-    // Story 672: an administrator, with a reason, past every covering workflow.
-    if (without?.reason !== undefined) {
-      const over = await options.withoutApprovalInMain?.(principal, writes, without.reason)
-      if (over && 'workflows' in over) {
-        for (const name of over.workflows)
-          if (!without.workflows.includes(name)) without.workflows.push(name)
-        return undefined
-      }
-      return {
-        ...refuse('covered', 409, over && 'refused' in over ? over.refused : coveredWords(by)),
-        covered: by,
-      }
-    }
-    // Story 671: a publisher the workflows let skip them may, when they ask.
-    const skip = await options.skipInMain?.(principal, writes)
-    if (without && skip && 'workflows' in skip) {
-      for (const name of skip.workflows)
-        if (!without.workflows.includes(name)) without.workflows.push(name)
-      return undefined
-    }
-    if (without)
-      return {
-        ...refuse('covered', 409, skip && 'refused' in skip ? skip.refused : coveredWords(by)),
-        covered: by,
-      }
-    const maySkip = skip !== undefined && 'workflows' in skip
-    const override = maySkip ? undefined : await options.withoutApprovalInMain?.(principal, writes)
-    const mayOverride = override !== undefined && 'workflows' in override
-    return {
-      ...refuse('covered', 409, coveredWords(by)),
-      covered: { ...by, ...(maySkip ? { maySkip } : {}), ...(mayOverride ? { mayOverride } : {}) },
-    }
-  }
-
-  /**
-   * Story 716: an administrator's plain *Save* of a covered page in Main keeps its draft there,
-   * noting the workflow it went past; anything else meets the covered refusal.
-   */
-  const draftOrCovered = async (actor: Actor, write: CoveredWrite) => {
-    const draft = actor.kind === 'user' ? actor.draftInMain : undefined
-    if (draft && actor.kind === 'user' && workspace === undefined && options.coveredBy) {
-      const by = await options.coveredBy([write])
-      if (!by) return undefined
-      if (!by.workspaceOnly && by.workflow && (await options.draftInMain?.(actor.principal))) {
-        if (!draft.workflows.includes(by.workflow)) draft.workflows.push(by.workflow)
-        return undefined
-      }
-    }
-    return coveredRefusal(actor, write)
+    const siteCode = actor.kind === 'user' && actor.siteCode === true
+    const by = writes.length > 0 ? await options.coveredBy(writes, siteCode) : undefined
+    if (by) return { ...refuse('covered', 409, coveredWords(by)), covered: by }
+    // One tried off the live site is judged as the visit has the page, before this is asked.
+    if (siteCode && options.checkOnly !== true)
+      for (const key of alteredBy(writes))
+        if ((await repo.byKey(key))?.published) return refuse('invalid', 400, LIVE_NOT_CHANGED)
+    return undefined
   }
 
   /** A user may not change a property their groups only read (story 088). */
@@ -1359,7 +1291,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const startless = await blueprintGone(input)
       if (startless) return startless
       if (!languagesAllowed(actor, culturesSaved(input))) return forbidden()
-      const covered = await draftOrCovered(actor, made(input))
+      const covered = await coveredRefusal(actor, made(input))
       if (covered) return covered
       const deleted = await typeDeleted(actor, input.contentTypeKey)
       if (deleted) return deleted
@@ -1408,7 +1340,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!languagesAllowed(actor, culturesSaved(said))) return forbidden()
       const binned = await binRefusal(actor, [key])
       if (binned) return binned
-      const covered = await draftOrCovered(actor, { key, does: 'change' })
+      const covered = await coveredRefusal(actor, { key, does: 'change' })
       if (covered) return covered
       const unknown = await unknownRefusal({ key }, input.values)
       if (unknown) return unknown

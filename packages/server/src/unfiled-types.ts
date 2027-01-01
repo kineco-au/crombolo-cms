@@ -57,6 +57,10 @@ export const unfiledPlace = ({ kind, key }: Pick<UnfiledType, 'kind' | 'key'>): 
 /** The key of the type a path notes the deletion of. */
 export const unfiledAt = (path: string): string | undefined => PLACE.exec(path)?.[1]
 
+/** Why the deletion of one is never undone; `name` is what it was called. */
+export const unfiledNotBack = (name: string): string =>
+  `The type "${name}" had no file, so its deletion can’t be undone.`
+
 /** What stands for its text there. */
 export const unfiledText = ({ type }: UnfiledType): string =>
   `// A type with no file, as its alias can't name one.\nname: ${JSON.stringify(type.name)}\nalias: ${JSON.stringify(type.alias)}\n`

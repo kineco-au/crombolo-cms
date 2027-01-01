@@ -11,7 +11,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { ContentTypeRepository, DataTypeRepository } from '@crombolo/data'
 import { nextSchemaVersion } from '@crombolo/schema'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -144,7 +143,6 @@ describe('a change made through the backoffice', () => {
   })
 
   test('the same change with no content is only a minor', async () => {
-    aboutMain('1119')
     const { h, schemaDir } = await site()
     const dataTypes = new DataTypeRepository(h.server.db)
     const textstring = await dataTypes.byAlias('textstring')

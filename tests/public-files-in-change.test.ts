@@ -7,7 +7,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from 'node:path'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite, sha256 } from './support/deploying-site.ts'
-import { BACKOFFICE, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
+import { ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
+import { undone } from './support/undone.ts'
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x80]
 const FIRST = new Uint8Array([...PNG, 1])
@@ -48,14 +49,6 @@ const published = async (key: string, accept: string[] = []) => {
   expect(answered.status, JSON.stringify(body)).toBe(200)
   return body.changeId
 }
-const undone = async (change: string) => {
-  const answered = await site.send(
-    'POST',
-    `${BACKOFFICE}/crombolo/api/changes/${change}/revert`,
-    {},
-  )
-  expect(answered.status, await answered.clone().text()).toBe(200)
-}
 const served = async (path: string) => {
   const answered = await site.h.server.fetch(new Request(`${ORIGIN}/${path}`))
   return answered.status === 200 ? new Uint8Array(await answered.arrayBuffer()) : answered.status
@@ -92,7 +85,7 @@ describe(`public files in a change (${dialectUnderTest})`, () => {
     expect(await served(LOGO)).toEqual(SECOND)
     expect(await served('files/new.pdf')).toEqual(THIRD)
 
-    await undone(change)
+    await undone(site.h, change)
     expect(bytesAt(LOGO)).toEqual(FIRST)
     expect(existsSync(onDisk('files/new.pdf'))).toBe(false)
     expect(bytesAt('fonts/old.woff2')).toEqual(FIRST)

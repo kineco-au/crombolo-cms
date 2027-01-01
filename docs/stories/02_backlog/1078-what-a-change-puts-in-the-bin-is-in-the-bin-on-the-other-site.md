@@ -1,6 +1,6 @@
 # 1078 — What a change puts in the bin is in the bin on the other site
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.119.0
 **Depends on:** 1049, 1119, 1123, 1124
 
 ## Story
@@ -93,6 +93,10 @@ They tried only a Library item's name. Pages, media and fields are to be covered
 - **Seed 341271761,** media: `one workspace: delete Below`, `Main: bin Item`, `one workspace: go live`, `Main: restoreTo Item`. *Below* and *Deep* come out with it on the second site.
 
 **A third, from the same runs, traced in `1082`.** Seed 341260014, pages: `Main: import Deep`, `Main: delete Deep`, `another: import Down`, `Main: undo step 2`. Main's undo puts back *Deep* alone, as a workspace has the imported pages by then. On the second site they were binned with *Deep*, and come out of the bin with it. It is on this story's list.
+
+**From `1119` on,** the kept sequence *a restore undone* passes, and is off the waiting list, kept as a test. By reading, what mended it is `7b8e5c29a`, or `1a988fb0a`, which had an undo's publish give back all it had. It was not run commit by commit.
+
+**Not here:** a folder that a change *makes*, an import's with nothing in it, is made by `1293`, on the site and on another that takes the change.
 
 ## Acceptance criteria
 

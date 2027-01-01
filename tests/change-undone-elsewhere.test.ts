@@ -5,6 +5,7 @@
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ChangeRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
+import { revertRun } from '@crombolo/transfer'
 import {
   bringChanges,
   changesLacked,
@@ -17,6 +18,7 @@ import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { giveAdminsInstallCode, ORIGIN, V1 } from './support/harness.ts'
 import { CONFIG } from './support/operation-site.ts'
+import { undone } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(90_000)
@@ -73,18 +75,18 @@ async function site(name: string) {
     const { items } = await as.json<{ items: Array<{ id: string; key: string }> }>('GET', 'changes')
     return items[0] as { id: string; key: string }
   }
-  const undo = (id: string, how: Record<string, unknown> = {}) =>
-    as.json<{ workspace?: string; undoWorkspace?: { key: string }; revertId: string | null }>(
-      'POST',
-      `changes/${id}/revert`,
-      how,
-    )
+  const undo = (id: string) => undone(s.h, id)
+  /** As `crombolo site revert` does, and every undo did before 0.118.0: nothing waits. */
+  const undoAtOnce = async (id: string) => {
+    const done = await revertRun(s.db, id, { nodeId: 'test' })
+    expect(done.runId, JSON.stringify(done.check.outstanding)).toBeDefined()
+  }
   /** Whether the page is there, and not in the bin. */
   const has = async (page: string) => {
     const read = await s.h.call(`${V1}/document/${page}`)
     return read.ok && !((await read.json()) as { isTrashed: boolean }).isTrashed
   }
-  return { s, as, published, newest, undo, has }
+  return { s, as, published, newest, undo, undoAtOnce, has }
 }
 type Site = Awaited<ReturnType<typeof site>>
 const pair = async () => ({
@@ -107,17 +109,29 @@ const named = (lacked: Lacked) => lacked.changes.map((c) => c.name)
 const brings = async (here: Site, there: Site) => {
   const lacked = await changesLacked(here.as, there.as)
   const io = { say: () => {} } as never
-  const done = await bringChanges(io, here.as, there.as, lacked.changes)
+  const done = await bringChanges(io, here.as, there.as, lacked, { publish: true })
   expect(done).toMatchObject({ conflicts: [], stopped: false })
   return done.applied
 }
 
+/** The same where an undo deletes something: that waits until somebody publishes it, and the rest is brought. */
+const bringsDeleting = async (here: Site, there: Site) => {
+  const io = { say: () => {} } as never
+  for (let n = 0; n < 5; n++) {
+    const lacked = await changesLacked(here.as, there.as)
+    const done = await bringChanges(io, here.as, there.as, lacked, { publish: true })
+    if (!done.stopped) return
+    expect(done.conflicts.map(({ says }) => says).join()).toContain('is moved to the recycle bin')
+    await here.s.publishing(done.workspace as string)
+  }
+  throw new Error('It never ends.')
+}
+
 describe(`a change undone on the other site (${dialectUnderTest}, story 1170)`, () => {
-  test('one taken from elsewhere, published and undone there is not brought; one that stands is', async () => {
+  test('one undone there at once is not brought; one that stands is', async () => {
     const { here, there } = await levelled()
-    // It comes to the other site in a workspace, as an import does.
     const made = await there.published('Undone')
-    await there.undo(made.id)
+    await there.undoAtOnce(made.id)
     const stands = await there.published('Stands')
     const lacked = await changesLacked(here.as, there.as)
     expect(named(lacked)).toEqual(['Stands'])
@@ -130,31 +144,32 @@ describe(`a change undone on the other site (${dialectUnderTest}, story 1170)`, 
     )
   })
 
-  test('undone and published again, or its undo undone: what stands is brought, once', async () => {
+  test('one undone there by a published undo is brought with it, in the order they were made', async () => {
     const { here, there } = await levelled()
-    const again = await there.published('Again')
-    const reopened = await there.undo(again.id, { toWorkspace: true, name: 'Again, later' })
-    await there.s.publishing(reopened.workspace as string)
+    const made = await there.published('Made')
+    await there.undo(made.id)
+    expect(named(await changesLacked(here.as, there.as))).toEqual(['Made', 'Undo Made'])
+    await bringsDeleting(here, there)
+    expect(await here.has(made.page)).toBe(false)
+    const after = await changesLacked(here.as, there.as)
+    expect(named(after)).toEqual([])
+    expect(after.undoneThere).toEqual([])
+  })
+
+  test('its undo undone, all three are brought, and what stands there stands here', async () => {
+    const { here, there } = await levelled()
     const twice = await there.published('Undone twice')
-    const undone = await there.undo(twice.id)
-    await there.undo(undone.revertId as string)
+    const { revertId } = await there.undo(twice.id)
+    await there.undo(revertId)
     const lacked = await changesLacked(here.as, there.as)
-    expect(named(lacked)).toEqual(['Again, later', 'Undone twice'])
-    await brings(here, there)
-    expect(await here.has(again.page)).toBe(true)
+    expect(named(lacked).slice(0, 2)).toEqual(['Undone twice', 'Undo Undone twice'])
+    expect(lacked.changes).toHaveLength(3)
+    await bringsDeleting(here, there)
     expect(await here.has(twice.page)).toBe(true)
     expect(named(await changesLacked(here.as, there.as))).toEqual([])
   })
 
-  test('undone there in a workspace, it is brought with the change that undid it, after it', async () => {
-    const { here, there } = await levelled()
-    const made = await there.published('Made')
-    const undoing = await there.undo(made.id, { inWorkspace: true })
-    await there.s.publishing(undoing.undoWorkspace?.key as string)
-    expect(named(await changesLacked(here.as, there.as))).toEqual(['Made', 'Undo Made'])
-  })
-
-  test('undone there and still here, it is named with how to undo it, and left', async () => {
+  test('undone there at once and still here, it is named with how to undo it, and left', async () => {
     const { here, there } = await levelled()
     const [kept, both] = [
       await there.published('Kept here'),
@@ -162,9 +177,9 @@ describe(`a change undone on the other site (${dialectUnderTest}, story 1170)`, 
     ]
     expect(await brings(here, there)).toEqual([kept.key, both.key])
     const mine = await here.newest()
-    await here.undo(mine.id)
-    await there.undo(both.id)
-    await there.undo(kept.id)
+    await here.undoAtOnce(mine.id)
+    await there.undoAtOnce(both.id)
+    await there.undoAtOnce(kept.id)
     const lacked = await changesLacked(here.as, there.as)
     expect(named(lacked)).toEqual([])
     expect(lacked.undoneThere).toHaveLength(1)
@@ -190,7 +205,7 @@ describe(`a change undone on the other site (${dialectUnderTest}, story 1170)`, 
       .where('id', '=', run.id)
       .execute()
     await new ChangeRepository(here.s.db).heldWith([made.key], run.id)
-    await there.undo(made.id)
+    await there.undoAtOnce(made.id)
     const lacked = await changesLacked(here.as, there.as)
     expect(lacked.undoneThere).toEqual([{ key: made.key, name: 'In the copy', here: null }])
     expect(lines(lacked)).toContain('undone on staging.example, still here: "In the copy"')
@@ -211,7 +226,9 @@ describe(`a change undone on the other site (${dialectUnderTest}, story 1170)`, 
     expect(further.older).toBe(true)
     expect(lines(further)).toContain(`newest ${LISTED} changes`)
     expect((await changesLacked(here.as, there.as)).older).toBe(false)
-    expect(lines({ changes: [], undoneThere: [], older: true })).not.toContain('holds every')
+    expect(
+      lines({ changes: [], undoneThere: [], undoneHere: [], waiting: new Map(), older: true }),
+    ).not.toContain('holds every')
     await there.published('New')
     await brings(here, there)
     expect((await changesLacked(here.as, listing(LISTED + 1))).older).toBe(false)

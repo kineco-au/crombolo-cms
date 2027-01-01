@@ -67,6 +67,7 @@ import {
   schedulingButtons,
   schedulingLines,
   schedulingState,
+  settledWhere,
   settleFirst,
   stillTicked,
   takesDownAgain,
@@ -442,16 +443,18 @@ export class CromboloSchedulingElement extends UmbLitElement {
           accept,
           ...more,
         }
-        answer = await (this.#sends
-          ? workspacesApi.send(key, this.#sending(this._asksSender ? accept : []), more.ahead)
-          : at
-            ? this.#api.publish(key, asked)
-            : changeJobs.wait({
-                kind: 'publish',
-                place: key,
-                send: (headers) => this.#api.publish(key, asked, headers),
-                tell: this.#tells(key),
-              }))
+        const sending = this.#sending(this._asksSender ? accept : [])
+        answer = await (at && !this.#sends
+          ? this.#api.publish(key, asked)
+          : changeJobs.wait({
+              kind: 'publish',
+              place: key,
+              // Sent past every approval, it is published at once.
+              send: this.#sends
+                ? (headers) => workspacesApi.send(key, sending, more.ahead, headers)
+                : (headers) => this.#api.publish(key, asked, headers),
+              tell: this.#tells(key),
+            }))
       } catch (error) {
         const { conflicts, operationStatus, scheduled } = error.body ?? {}
         if (Array.isArray(conflicts) && conflicts[0]?.with) {
@@ -490,7 +493,9 @@ export class CromboloSchedulingElement extends UmbLitElement {
     if (ending)
       void this.#does(async () => {
         const answer = await ending
-        if (this.#one?.key === key) await this.#finished('published', answer)
+        // One sent past its approvals may have come back instead.
+        const did = answer?.state && answer.state !== 'published' ? 'sent' : 'published'
+        if (this.#one?.key === key) await this.#finished(did, answer)
       })
   }
 
@@ -775,9 +780,8 @@ export class CromboloSchedulingElement extends UmbLitElement {
   /** What it and Main, or it and its copy on another site, both changed. */
   #conflicts() {
     const { conflicts = [], linked = [] } = this._read.plan
-    // A change from another site is answered by whoever may apply it.
-    const { staged, mayPublish, covered } = this.workspace ?? {}
-    const mayKeep = staged !== true || mayPublish === true || covered === true
+    const where = settledWhere(this.workspace)
+    const mayKeep = where === 'here'
     const settled = (site) => this._settled.filter((one) => Boolean(one.site) === site)
     const block = (title, open, done, other) =>
       open.length + done.length === 0
@@ -785,6 +789,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
         : html`<div class="block">
             ${title ? html`<h3>${title}</h3>` : nothing}
             ${open.map((one) => this.#conflict(one, other(one), mayKeep))}
+            ${where === 'workspace' && open.length > 0 ? html`<p class="quiet">${WORDS.settleThere}</p>` : nothing}
             ${done.map(
               (one) => html`<div class="card settled">
                 <span><strong>${one.name ?? one.key}</strong>${one.kind === 'file' ? nothing : html` · ${fieldOf(one)}`}</span>
@@ -1076,7 +1081,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
   }
 
   #wrong() {
-    return html`${this._waits ? html`<p class="quiet" role="status">${this._waits}</p>` : nothing}
+    return html`${this._waits ? html`<p class="waits quiet" role="status">${this._waits}</p>` : nothing}
       ${this._says ? html`<p class="wrong" role="alert">${this.#said(this._says)}</p>` : nothing}`
   }
 

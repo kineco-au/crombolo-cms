@@ -16,9 +16,10 @@ import { mergeRefusals } from '../packages/server/src/workspaces.ts'
 import { someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { ORIGIN } from './support/harness.ts'
-import { CHANGES, changesOf } from './support/operation-site.ts'
+import { changesOf } from './support/operation-site.ts'
 import { untar } from './support/tar.ts'
 import { type TwoCopies, twoCopies } from './support/two-copies.ts'
+import { undone } from './support/undone.ts'
 import type { OperationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -80,8 +81,7 @@ describe(`a Library folder binned, taken by another site (${dialectUnderTest}, s
     expect(change.foldersBinned?.map(({ name }) => name).sort()).toEqual(['Below', 'Item'])
 
     const [id] = await changesOf(second)
-    const undone = await second.send('POST', `${CHANGES}/${id}/revert`, {})
-    expect([undone.status, undone.ok ? '' : await undone.text()]).toEqual([200, ''])
+    await undone(second.h, id as string)
     expect(await places(second)).toEqual(before)
   })
 
@@ -113,7 +113,7 @@ describe(`a Library folder binned, taken by another site (${dialectUnderTest}, s
     const { first, bin, restore, both } = await begun()
     const undo = async () => {
       const [id] = await changesOf(first)
-      return first.send('POST', `${CHANGES}/${id}/revert`, {})
+      return undone(first.h, id as string)
     }
     await both(() => bin('Item'))
     expect((await both(undo)).there).toMatchObject({ Item: 'out: Above', Deep: 'out: Below' })

@@ -2431,14 +2431,16 @@ export class ContentTypeRepository {
 
   /** Each live type's search and sharing values, by alias, for the types that set any (story 317). */
   async seoMappings(): Promise<Record<string, SeoMapping>> {
-    const rows = await this.#db.q
-      .selectFrom('content_type as ct')
-      .innerJoin('node as n', 'n.id', 'ct.node_id')
-      .select(['ct.alias', 'ct.seo'])
-      .where('ct.retired_at', 'is', null)
-      .where('ct.seo', 'is not', null)
-      .where('n.node_object_type', '=', this.#objectType)
-      .execute()
+    const rows = this.#workspace
+      ? await this.#listed()
+      : await this.#db.q
+          .selectFrom('content_type as ct')
+          .innerJoin('node as n', 'n.id', 'ct.node_id')
+          .select(['ct.alias', 'ct.seo'])
+          .where('ct.retired_at', 'is', null)
+          .where('ct.seo', 'is not', null)
+          .where('n.node_object_type', '=', this.#objectType)
+          .execute()
     const out: Record<string, SeoMapping> = {}
     for (const row of rows) {
       const mapping = seoFromColumn(row.seo)
@@ -2633,17 +2635,6 @@ export class ContentTypeRepository {
       out.push({ type: candidate, isCompatible: !clash })
     }
     return out
-  }
-
-  /** Sets a type's search and sharing values alone (story 317); null clears them. */
-  async setSeo(typeKey: string, mapping: SeoMapping | null): Promise<void> {
-    const node = await this.#nodes.byKey(typeKey)
-    if (!node || node.objectType !== this.#objectType) return
-    await this.#db.q
-      .updateTable('content_type')
-      .set({ seo: seoColumn(mapping) })
-      .where('node_id', '=', node.id)
-      .execute()
   }
 
   /** Why nothing new is made of a type: it is deleted, in Main or in this workspace (story 903). */

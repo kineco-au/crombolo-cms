@@ -660,7 +660,7 @@ export function asUndone(labels: Labels, should: State, is: State, said: UndoSai
     if (now && (named(was) || named(now))) lenient.set(key, now)
     if (!now && named(was)) lenient.delete(key)
   }
-  found.push(...differs(labels, lenient, is))
+  found.push(...differs(labels, renamedBeside(lenient, is), is))
   return breaks('undone', found)
 }
 

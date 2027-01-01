@@ -12,7 +12,8 @@ import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { make, releaseCall } from './support/releases.ts'
-import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
+import { undone } from './support/undone.ts'
+import { closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(60_000)
 afterEach(closeSites)
@@ -255,7 +256,7 @@ for (const kind of ['document', 'element'] as const)
     test('undoing it puts each language back', async () => {
       const s = await landing(kind)
       const { changeId } = await s.go(await s.beforeDutch())
-      await s.ok(await s.call(s.admin, 'POST', `${API}/changes/${changeId}/revert`, {}))
+      await undone(s.admin, changeId)
       expect(await s.states()).toEqual(LIVE)
       const served = (
         await new DocumentRepository(s.db, { nodeState: s.admin.server.schema.nodeState })
@@ -278,7 +279,7 @@ for (const kind of ['document', 'element'] as const)
         expect(await s.planOf(workspace)).toMatchObject({ findings: [], conflicts: [] })
         const { changeId } = await s.go(workspace)
         expect(await s.states()).toEqual({ ...LIVE, [NL]: [name, 'Published'] })
-        await s.ok(await s.call(s.admin, 'POST', `${API}/changes/${changeId}/revert`, {}))
+        await undone(s.admin, changeId)
         expect((await s.states())[NL]?.[0]).toBe('Thuis')
       }
     })

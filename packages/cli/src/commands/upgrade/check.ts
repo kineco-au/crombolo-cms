@@ -37,6 +37,7 @@ import {
   formNamesLines,
   formNamesReport,
 } from '../../support/upgrade-form-names.ts'
+import { siteFiles } from '../../support/upgrade-forms/code.ts'
 import { applyForms, type FormsPlan, formsReport } from '../../support/upgrade-forms/plan.ts'
 import { middlewareLines, middlewareProblems } from '../../support/upgrade-middleware.ts'
 import {
@@ -45,6 +46,7 @@ import {
   renamedNamesLines,
   renamedNamesReport,
 } from '../../support/upgrade-names.ts'
+import { refusedPublishing, refusedPublishingLine } from '../../support/upgrade-publishing.ts'
 import {
   applyRoutes,
   planRoutes,
@@ -69,7 +71,8 @@ export default class UpgradeCheck extends BaseCommand {
     'CROMBOLO_WORKSPACES=false is named first: a site with it does not start until it is removed, as Main is changed through workspaces.',
     'A setting under its name of before 0.111 is named with what it is called now: a site with one does not start.',
     'What is in components/middleware/ and is no middleware is named with where to move it: every module there is run as one now, and a site with any other does not start.',
-    'How many items are in the recycle bin is said, with the day from which they go by themselves.',
+    "Back-office code of the site's that publishes or schedules a page by itself is named with what to call in its place: a page goes live with its workspace.",
+    'How many items are in the recycle bin is said, with how many were changed there and the day from which they go by themselves.',
     'Drafts in Main are counted, with how many workspaces the upgrade moves them into, one for each person.',
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
   ].join('\n\n')
@@ -381,8 +384,27 @@ export default class UpgradeCheck extends BaseCommand {
           'what the recycle bin holds, which goes by itself from that day; null where nothing does, or once the site has started on this release (story 1152)',
         fields: [
           { name: 'items', type: 'integer' },
+          {
+            name: 'changed',
+            type: 'integer',
+            description:
+              'those of them changed, or with something changed, since they were deleted (story 1155)',
+          },
           { name: 'from', type: 'string' },
         ],
+      },
+      {
+        name: 'refusedPublishing',
+        type: 'array',
+        description:
+          "each of the site's files that publishes or schedules a page by itself, refused now (story 1119)",
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'file', type: 'string' },
+            { name: 'calls', type: 'array', items: { type: 'string' } },
+          ],
+        },
       },
       {
         name: 'unstatedSkip',
@@ -538,6 +560,8 @@ export default class UpgradeCheck extends BaseCommand {
       // Story 687: workflows off, nothing of them is listed.
       const unstatedSkip = report.workflowsOn ? unstatedSkips(config, loadTypes(config)) : []
       for (const held of unstatedSkip) this.say(unstatedSkipLine(held))
+      const publishing = refusedPublishing(siteFiles(config).code)
+      for (const held of publishing) this.say(refusedPublishingLine(held))
       const retired = retiredSettings(config)
       for (const name of retired)
         this.say(`  setting  ${name} is no longer read: ${retiredSettingAdvice(name)}`)
@@ -590,6 +614,7 @@ export default class UpgradeCheck extends BaseCommand {
         filesLeft: report.filesLeft,
         unopened: report.unopened,
         recycleBin: report.recycleBin,
+        refusedPublishing: publishing,
         unstatedSkip,
         retiredSettings: retired,
         mergeChoices,

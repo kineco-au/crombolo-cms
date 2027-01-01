@@ -2,9 +2,8 @@
  * Story 395: what is live, for an editor where a site is made. A host reports each
  * change it applied to the served copy; once it has, schema is built in a named
  * workspace, and what the served copy does not have is not offered for making
- * content outside one. A publish names the changes it needs, and who made it; a
- * schedule is passed on as a publish is; and a host leaves a person a notice. Story 397:
- * a named workspace's merge is not.
+ * content outside one. A publish names the changes it needs, and who made it; and a
+ * host leaves a person a notice.
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
@@ -20,6 +19,7 @@ import {
   externalLoginProvider,
   SiteFileRepository,
   UserGroupRepository,
+  WORKSPACE_MERGED_KIND,
 } from '@crombolo/data'
 import {
   type CromboloConfig,
@@ -37,7 +37,6 @@ import {
   withoutUnserved,
 } from '../packages/server/src/served-schema.ts'
 import { webhookPayload } from '../packages/server/src/webhooks.ts'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -47,6 +46,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { inMain } from './support/in-main.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
@@ -179,26 +179,30 @@ async function site(config: Partial<CromboloConfig> = {}, files: Record<string, 
     variants: [{ culture: null, segment: null, name: 'Home' }],
   })
   expect(created.status, await created.clone().text()).toBe(201)
-  const publish = async (body: unknown = { publishSchedules: [{ culture: null }] }, as = h) => {
-    const response = await send('PUT', `${V1}/document/${HOME}/publish`, body, {}, as)
+  /** The page changed in a workspace of its own, which is published. */
+  const publish = async () => {
+    const variants = [{ culture: null, segment: null, name: `Home ${randomUUID()}` }]
+    const values = [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }]
+    const response = await send('PUT', `${V1}/document/${HOME}`, { values, variants })
     expect(response.status, await response.clone().text()).toBe(200)
   }
   await publish()
   /** The newest change, by when it began. */
   const newest = async () => (await new ChangeRepository(db).list(0, 1)).items[0]
-  /** What each `Crombolo.ChangePublished` said, in no order: events keep none. */
+  /** What each `Crombolo.WorkspacePublished` said of its change, in no order: events keep none. */
   const announced = async () =>
     (
       await db.q
         .selectFrom('content_event')
         .select('facts')
-        .where('kind', '=', 'change-published')
+        .where('kind', '=', WORKSPACE_MERGED_KIND)
         .execute()
-    ).map(
-      (e) =>
-        (JSON.parse(String(e.facts)) as { webhook: { change: Record<string, unknown> } }).webhook
-          .change,
-    )
+    ).map((e) => {
+      const { webhook } = JSON.parse(String(e.facts)) as {
+        webhook: { change: Record<string, unknown>; by: unknown; tool?: unknown }
+      }
+      return { ...webhook.change, key: webhook.change.key, by: webhook.by, tool: webhook.tool }
+    })
   /** What the one event `act` raised said. */
   const announcedBy = async (act: () => Promise<unknown>) => {
     const before = new Set((await announced()).map((c) => c.key))
@@ -235,31 +239,30 @@ async function site(config: Partial<CromboloConfig> = {}, files: Record<string, 
   }
 }
 
-/** A new type and its template made straight in Main, and Page changed with them. */
+/** A new type and its template made, and Page changed with them, in one change. */
 async function madeEvent(s: Awaited<ReturnType<typeof site>>) {
-  const type = await s.send('POST', `${V1}/document-type`, newType('event'))
-  expect(type.status, await type.clone().text()).toBe(201)
-  const made = await s.send('POST', `${V1}/template`, {
-    name: 'event',
-    alias: 'event',
-    content: 'export default () => <article />\n',
+  const made = await inMain(s.h, async (main) => {
+    const type = await main.post(`${V1}/document-type`, newType('event'))
+    expect(type.status, await type.clone().text()).toBe(201)
+    const view = await main.post(`${V1}/template`, {
+      name: 'event',
+      alias: 'event',
+      content: 'export default () => <article />\n',
+    })
+    expect(view.status, await view.clone().text()).toBe(201)
+    const template = view.headers.get('umb-generated-resource') as string
+    const page = (await (await main.call(`${V1}/document-type/${s.typeKey}`)).json()) as Record<
+      string,
+      unknown
+    >
+    const saved = await main.put(`${V1}/document-type/${s.typeKey}`, {
+      ...page,
+      description: 'Changed with the event',
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    return { template, type: type.headers.get('umb-generated-resource') as string }
   })
-  expect(made.status, await made.clone().text()).toBe(201)
-  const template = made.headers.get('umb-generated-resource') as string
-  const page = (await (await s.send('GET', `${V1}/document-type/${s.typeKey}`)).json()) as Record<
-    string,
-    unknown
-  >
-  const saved = await s.send('PUT', `${V1}/document-type/${s.typeKey}`, {
-    ...page,
-    description: 'Changed with the event',
-  })
-  expect(saved.status, await saved.clone().text()).toBe(200)
-  return {
-    template,
-    type: type.headers.get('umb-generated-resource') as string,
-    change: (await s.newest())?.key as string,
-  }
+  return { ...made, change: (await s.newest())?.key as string }
 }
 
 describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
@@ -295,35 +298,19 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     expect(event.allowedTemplates.map((t) => t.id)).toEqual([made.template])
   }, 30_000)
 
-  test('once reported, schema outside a named workspace is refused; in one it is made', async () => {
-    aboutMain('1119')
+  test('once reported, schema is made in a workspace, and pages are still published', async () => {
     const s = await site()
     expect((await s.report((await s.newest())?.key as string)).status).toBe(200)
-    const refused = await s.send('POST', `${V1}/document-type`, newType('news'))
-    expect(refused.status).toBe(409)
-    expect(((await refused.json()) as { title: string }).title).toBe('Build this in a workspace')
-    expect(
-      (
-        await s.send('POST', `${V1}/partial-view`, {
-          name: 'news.tsx',
-          parent: null,
-          content: 'export default () => <p />\n',
-        })
-      ).status,
-    ).toBe(409)
-
     const workspace = await s.send('POST', `${PLUGIN}/workspaces`, { name: 'Autumn release' })
     const { key } = (await workspace.json()) as { key: string }
     expect(
       (await s.send('POST', `${V1}/document-type`, newType('news'), { 'crombolo-workspace': key }))
         .status,
     ).toBe(201)
-    // Pages are still written in Main.
     await s.publish()
   }, 30_000)
 
   test('schema past the mark stays in Settings, and is offered for content once reported', async () => {
-    aboutMain('1119')
     const s = await site()
     const before = (await s.newest())?.key as string
     const made = await madeEvent(s)
@@ -360,7 +347,6 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
   }, 30_000)
 
   test('a publish using something past the mark goes ahead, and its event names what it needs', async () => {
-    aboutMain('1119')
     const s = await site()
     const before = (await s.newest())?.key as string
     const made = await madeEvent(s)
@@ -374,7 +360,7 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     expect(await s.announcedBy(() => s.publish())).toMatchObject({ needs: [] })
   }, 30_000)
 
-  test('a named workspace’s merge is not passed on', async () => {
+  test('a named workspace’s publish raises its own event alone, naming what it needs', async () => {
     const s = await site()
     expect((await s.report((await s.newest())?.key as string)).status).toBe(200)
     const edit = async (title: string, workspace: string) => {
@@ -394,14 +380,20 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     const workspace = await s.send('POST', `${PLUGIN}/workspaces`, { name: 'Autumn release' })
     const { key } = (await workspace.json()) as { key: string }
     await edit('Autumn', key)
-    const before = (await s.announced()).length
-    const merged = await s.send('POST', `${PLUGIN}/workspaces/${key}/publish`, {})
-    expect(merged.status, await merged.clone().text()).toBe(200)
-    expect(await s.announced()).toHaveLength(before)
+    const said = await s.announcedBy(async () => {
+      const merged = await s.send('POST', `${PLUGIN}/workspaces/${key}/publish`, {})
+      expect(merged.status, await merged.clone().text()).toBe(200)
+    })
+    expect(said).toMatchObject({ key, name: 'Autumn release', needs: [] })
+    const alone = await s.h.server.db.q
+      .selectFrom('content_event')
+      .select('id')
+      .where('kind', '=', 'change-published')
+      .execute()
+    expect(alone).toEqual([])
   }, 30_000)
 
   test('a publish by a tool acting for a person says so', async () => {
-    aboutMain('1119')
     const s = await site({
       backofficeIdentityProviders: [
         oidc({
@@ -455,10 +447,27 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     )
     expect(exchanged.status, await exchanged.clone().text()).toBe(200)
     const token = ((await exchanged.json()) as { access_token: string }).access_token
+    const opened = await s.bearer(token, `${PLUGIN}/workspaces`, {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Agent' }),
+    })
+    const { key } = (await opened.json()) as { key: string }
+    const held = await s.bearer(token, `${V1}/document/${HOME}`, {
+      headers: { 'crombolo-workspace': key },
+    })
+    const saved = await s.bearer(token, `${V1}/document/${HOME}`, {
+      method: 'PUT',
+      headers: { 'crombolo-workspace': key, 'if-match': held.headers.get('etag') as string },
+      body: JSON.stringify({
+        values: [],
+        variants: [{ culture: null, segment: null, name: 'By an agent' }],
+      }),
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
     const said = await s.announcedBy(async () => {
-      const published = await s.bearer(token, `${V1}/document/${HOME}/publish`, {
-        method: 'PUT',
-        body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
+      const published = await s.bearer(token, `${PLUGIN}/workspaces/${key}/publish`, {
+        method: 'POST',
+        body: '{}',
       })
       expect(published.status, await published.clone().text()).toBe(200)
     })
@@ -611,7 +620,6 @@ async function convertedSite() {
 
 describe(`a type converted from TOML is still served (story 551, ${dialectUnderTest})`, () => {
   test('a served type and its template go through the conversion; one made since stays held back by the change that made it', async () => {
-    aboutMain('1119')
     const s = await convertedSite()
     const start = Date.now() - 3_600_000
     const page = await s.recorded(start, [
@@ -654,7 +662,6 @@ describe(`a type converted from TOML is still served (story 551, ${dialectUnderT
   }, 30_000)
 
   test('a conversion that left the TOML unrecorded is read from the lists the site kept', async () => {
-    aboutMain('1119')
     const s = await convertedSite()
     const files = new SiteFileRepository(s.db)
     await files.set([['schema/content-types/contentPage.toml', toml(s.typeKey, 'contentPage')]])

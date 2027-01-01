@@ -21,6 +21,8 @@ const hosted = async (...given: Parameters<typeof hostedContent>) => {
   return site
 }
 
+/** A workspace of whoever asks, opened by the first change made in it. */
+const WORK = { workspace: 'Work', new: true }
 const KEY = '7b0c2a52-6a3c-4f0e-9d53-0f5b8a4f3c11'
 const PAGE = { path: '/Home', type: 'contentPage' }
 
@@ -121,7 +123,7 @@ async function filled(site: HostedContent) {
     theirs: await folder(ObjectTypes.ElementContainer, ObjectTypes.Element, 'Theirs'),
   }
   const make = async (path: string, type = 'contentPage', sets: string[][] = []) =>
-    (await site.done<{ key: string }>('content-changes/new', { path, type, sets })).key
+    (await site.live<{ key: string }>('content-changes/new', { path, type, sets })).key
   const home = await make('/Home')
   const news = await make('/Home/News')
   const story = await make('/Home/News/Story')
@@ -187,11 +189,7 @@ describe(`who may change content on a hosted site (${dialectUnderTest})`, () => 
     const site = await hosted()
     const { news } = await filled(site)
     const made = async (path: string) =>
-      (
-        (await (await site.ask('POST', 'content-changes/new', { ...PAGE, path })).json()) as {
-          key: string
-        }
-      ).key
+      (await site.live<{ key: string }>('content-changes/new', { ...PAGE, path })).key
     const key = await made('/Straight')
     const before = (await site.audit()).length
     const job = await site.ci('main')
@@ -239,9 +237,7 @@ describe(`who may change content on a hosted site (${dialectUnderTest})`, () => 
   test('what is outside someone’s start folders is not found, and never named', async () => {
     const site = await hosted()
     const { news, story, plans, library } = await filled(site)
-    const { key: ours } = (await (
-      await site.ask('POST', 'media-items/folders', { path: '/Ours' })
-    ).json()) as { key: string }
+    const { key: ours } = await site.live<{ key: string }>('media-items/folders', { path: '/Ours' })
     const them = await site.person('newsroom', {
       start: { document: news, media: ours, element: library.ours },
     })
@@ -289,7 +285,9 @@ describe(`who may change content on a hosted site (${dialectUnderTest})`, () => 
     const none = await said(await site.ask('POST', 'menus/nope/add', { label: 'x' }, them))
     expect(menu.status).toBe(none.status)
     expect(menu.title).toBe(none.title?.replaceAll('nope', 'main'))
-    expect((await site.ask('POST', 'menus/foot/add', { label: 'x' }, them)).status).toBe(200)
+    expect((await site.ask('POST', 'menus/foot/add', { label: 'x', ...WORK }, them)).status).toBe(
+      200,
+    )
     expect((await site.ask('GET', 'menus/main', undefined, them)).status).toBe(404)
     expect(
       await said(await site.ask('POST', 'recycle-bin/plan-empty', { kinds: ['content'] }, them)),
@@ -299,8 +297,7 @@ describe(`who may change content on a hosted site (${dialectUnderTest})`, () => 
   test('media outside their folder is not found either', async () => {
     const site = await hosted()
     const make = async (path: string) =>
-      ((await (await site.ask('POST', 'media-items/folders', { path })).json()) as { key: string })
-        .key
+      (await site.live<{ key: string }>('media-items/folders', { path })).key
     const ours = await make('/Ours')
     await make('/Ours/Old')
     await make('/Theirs')
@@ -314,7 +311,12 @@ describe(`who may change content on a hosted site (${dialectUnderTest})`, () => 
       expect(answer, path).toMatchObject({ status: 404 })
       expect(answer.title).toContain('nothing named "Theirs" — there is "Ours"')
     }
-    const gone = await site.ask('POST', 'media-changes/delete', { refs: ['/Ours/Old'] }, them)
+    const gone = await site.ask(
+      'POST',
+      'media-changes/delete',
+      { refs: ['/Ours/Old'], ...WORK },
+      them,
+    )
     expect(gone.status).toBe(200)
   })
 
@@ -328,20 +330,20 @@ describe(`who may change content on a hosted site (${dialectUnderTest})`, () => 
       fallbackIsoCode: null,
     })
     for (const culture of ['en-US', 'fr-FR'])
-      await site.done(
+      await site.live(
         culture === 'en-US' ? 'content-changes/new' : 'content-changes/update',
         culture === 'en-US'
           ? { path: '/News', type: 'news', sets: [['title', 'News']], culture }
           : { ref: '/News', name: 'Nouvelles', sets: [['title', 'N']], culture },
       )
     const french = { page: '/Bulletin', property: 'blocks', culture: 'fr-FR' }
-    await site.done('content-changes/new', {
+    await site.live('content-changes/new', {
       path: '/Bulletin',
       type: 'bulletin',
       culture: 'en-US',
     })
-    await site.done('content-changes/update', { ref: '/Bulletin', name: 'B', culture: 'fr-FR' })
-    await site.done('content-blocks/add', { ...french, type: 'highlight', alias: 'one' })
+    await site.live('content-changes/update', { ref: '/Bulletin', name: 'B', culture: 'fr-FR' })
+    await site.live('content-blocks/add', { ...french, type: 'highlight', alias: 'one' })
     const them = await site.person('english', {
       hasAccessToAllLanguages: false,
       languages: ['en-US'],
@@ -369,9 +371,8 @@ describe(`who may change content on a hosted site (${dialectUnderTest})`, () => 
       ['content-changes/new', { path: '/Mine', type: 'bulletin', culture: 'en-US' }],
       ['content-changes/update', { ref: '/Mine', culture: 'en-US', name: 'Ours' }],
       ['content-blocks/add', { ...french, page: '/Ours', culture: 'en-US', type: 'highlight' }],
-      ['content-changes/publish', { ref: '/News', cultures: ['en-US'] }],
     ] as const) {
-      const answer = await site.ask('POST', path, body, them)
+      const answer = await site.ask('POST', path, { ...body, ...WORK }, them)
       expect(answer.status, `${path}: ${await answer.text()}`).toBe(200)
     }
   })
@@ -427,7 +428,7 @@ describe(`what a hosted site is sent (${dialectUnderTest})`, () => {
       expect(await said(await site.ask('POST', path, { text })), path).toMatchObject({
         status: 413,
       })
-    const small = await site.ask('POST', 'content-changes/new', PAGE)
+    const small = await site.ask('POST', 'content-changes/new', { ...PAGE, ...WORK })
     expect(small.status, await small.clone().text()).toBe(200)
   })
 
@@ -435,7 +436,7 @@ describe(`what a hosted site is sent (${dialectUnderTest})`, () => {
     const site = await hosted()
     const { home, story } = await filled(site)
     const them = await site.person('editors')
-    const update = { ref: '/Home', sets: [['title', 'Hello']] }
+    const update = { ref: '/Home', sets: [['title', 'Hello']], ...WORK }
     const plan = await site.ask('POST', 'content-changes/plan-update', update, them)
     expect(await plan.json()).toMatchObject({ key: home, path: '/Home' })
     const dry = await site.ask('POST', 'content-changes/update', { ...update, dryRun: true }, them)
@@ -453,13 +454,13 @@ describe(`what a hosted site is sent (${dialectUnderTest})`, () => {
       expect(
         await (await site.ask('POST', 'dictionary-items/set', word, them)).json(),
       ).toMatchObject({ changed })
-    const made = await site.done<{ key: string }>('content-blueprints', {
+    const made = await site.live<{ key: string }>('content-blueprints', {
       name: 'Landing',
       from: '/Home',
     })
     const removed = await site.ask('DELETE', `content-blueprints/${made.key}`, undefined, them)
-    expect(await removed.json()).toEqual({ key: made.key, workspace: null })
-    await site.done('content-changes/delete', { refs: [story] })
+    expect(removed.status).toBe(409)
+    await site.live('content-changes/delete', { refs: [story] })
     const { items } = await site.done<{ items: unknown[] }>('recycle-bin/plan-empty', {
       kinds: ['content'],
     })
@@ -470,7 +471,6 @@ describe(`what a hosted site is sent (${dialectUnderTest})`, () => {
     expect(recorded).toEqual(
       expect.arrayContaining([
         'Save DictionaryItem editors@example.com',
-        'Delete DocumentBlueprint editors@example.com',
         expect.stringMatching(/^EmptyRecycleBin Document /),
       ]),
     )

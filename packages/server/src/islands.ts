@@ -4,11 +4,21 @@
  * match. Or, with `islands.manifest`, the files a site's own Vite build wrote.
  * docs/rendering.md, "Islands".
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
 import { isPathPart } from '@crombolo/core'
 import { ISLANDS_DIR, ISLANDS_PATH, type IslandManifest, isClientModule } from '@crombolo/render'
+import { writeFileAtomic } from './atomic-write.ts'
 import type { IslandsConfig } from './config.ts'
 
 /** What a client module may not import: code that only runs on the server. */
@@ -136,21 +146,50 @@ const moduleId = (key: string, client: Set<string>) =>
  * mount, into `<generation>/.islands/out/` with `manifest.json`. Throws with
  * every problem, each naming its file, when the build fails.
  */
-export async function buildIslands(generation: {
+export async function buildIslands(
+  generation: Generation & {
+    /** Built though they are there: an earlier process's hold packages as they were then (story 1339). */
+    again?: boolean
+  },
+): Promise<IslandManifest | undefined> {
+  const { dir, transformed, again } = generation
+  if (!hasIslands(dir, transformed)) return undefined
+  const islands = join(dir, ISLANDS_DIR)
+  const out = join(islands, 'out')
+  const manifest = join(out, 'manifest.json')
+  if (!again && existsSync(manifest))
+    return JSON.parse(readFileSync(manifest, 'utf8')) as IslandManifest
+  mkdirSync(islands, { recursive: true })
+  const building = mkdtempSync(join(islands, 'building-'))
+  try {
+    const built = await buildInto(building, generation)
+    // Each file whole, as another server may be answering from them, and the one that names them last.
+    for (const file of readdirSync(building, { recursive: true, withFileTypes: true })) {
+      if (!file.isFile()) continue
+      const from = join(file.parentPath, file.name)
+      const to = join(out, relative(building, from))
+      mkdirSync(dirname(to), { recursive: true })
+      renameSync(from, to)
+    }
+    writeFileAtomic(manifest, JSON.stringify(built))
+    return built
+  } finally {
+    rmSync(building, { recursive: true, force: true })
+  }
+}
+
+interface Generation {
   dir: string
   hash: string
   transformed: string[]
   development: boolean
-}): Promise<IslandManifest | undefined> {
+}
+
+async function buildInto(out: string, generation: Generation): Promise<IslandManifest> {
   const { dir, hash } = generation
+  const islands = join(dir, ISLANDS_DIR)
   const client = new Set(generation.transformed)
   const mounts = mountModules(dir)
-  if (client.size === 0 && mounts.length === 0) return undefined
-  const islands = join(dir, ISLANDS_DIR)
-  const out = join(islands, 'out')
-  if (existsSync(join(out, 'manifest.json')))
-    return JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')) as IslandManifest
-  mkdirSync(islands, { recursive: true })
   const reactEntry = join(islands, 'react-mount.ts')
   if (client.size > 0) writeFileSync(reactEntry, `export { mount } from '${BROWSER_ENTRY}'\n`)
 
@@ -237,7 +276,6 @@ export async function buildIslands(generation: {
     const source = entries.map(keyOf).find((key) => key.replace(/\.[jt]sx?$/, '') === built)
     if (source) manifest.modules[moduleId(source, client)] = urlOf(output.path)
   }
-  writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest))
   return manifest
 }
 

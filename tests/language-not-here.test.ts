@@ -5,7 +5,6 @@
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
@@ -156,12 +155,11 @@ describe(`a language the site lacks (${dialectUnderTest})`, () => {
   })
 
   for (const kind of ['document', 'element'] as const)
-    for (const [what, iso, inWorkspace, words] of PLACES)
+    for (const [what, iso, , words] of PLACES.filter(([, , inWorkspace]) => inWorkspace))
       test(`${kind}: a publish or unpublish naming ${what} is refused`, async () => {
-        aboutMain('1119')
         const s = await site()
         const id = await idOf(await s.make(kind, { [EN]: 'Home' }, { [EN]: 'Hello' }))
-        const at = inWorkspace ? s.there : {}
+        const at = s.there
         const act = (does: string, body: object) => s.send('PUT', `${kind}/${id}/${does}`, body, at)
         const live = async () =>
           (
@@ -174,8 +172,7 @@ describe(`a language the site lacks (${dialectUnderTest})`, () => {
         const answer = await act('publish', {
           publishSchedules: [{ culture: EN }, { culture: iso }],
         })
-        if (inWorkspace) expect(answer.status).toBe(409)
-        else await refused(answer, words)
+        expect(answer.status).toBe(409)
         expect(await live()).toEqual(before)
 
         const published = await s.send('PUT', `${kind}/${id}/publish`, {
@@ -184,14 +181,6 @@ describe(`a language the site lacks (${dialectUnderTest})`, () => {
         expect(published.status, await published.clone().text()).toBe(200)
         const shown = await live()
         await refused(await act('unpublish', { cultures: [iso] }), words)
-        if (kind === 'document' && !inWorkspace)
-          await refused(
-            await act('publish-with-descendants', {
-              cultures: [iso],
-              includeUnpublishedDescendants: true,
-            }),
-            words,
-          )
         expect(await live()).toEqual(shown)
       })
 

@@ -146,10 +146,10 @@ export async function answerOf(job: ChangeJobShown, nameOf: JobSends['nameOf']):
   if (job.answer)
     return body === null ? new Response(null, { status }) : Response.json(body, { status })
   const { change, workspace } = job
-  if (job.kind === 'undo')
-    return Response.json(
-      workspace ? { undoWorkspace: { key: workspace, name: await nameOf(workspace) } } : {},
-    )
+  if (job.kind === 'undo') {
+    const made = workspace && { key: workspace, name: await nameOf(workspace) }
+    return Response.json(made ? { change: made, undoWorkspace: made } : {})
+  }
   return Response.json({
     ...(workspace ? { workspace } : {}),
     ...(change ? { changeId: change, request: { changeKey: change } } : {}),

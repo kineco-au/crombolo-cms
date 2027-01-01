@@ -5,6 +5,8 @@
  */
 import { expect, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 const TEMPLATE = `${API}/partial-view/${encodeURIComponent('/content-types/homePage.tsx')}`
 

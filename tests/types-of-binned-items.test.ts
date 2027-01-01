@@ -1,4 +1,5 @@
 /** Story 1026: a type goes though items of it are in the recycle bin, and they wait there for it. */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
 import { expectUndamaged } from './support/undamaged.ts'
+import { undone } from './support/undone.ts'
 import { makeType, PAGE, property, type TypeKind } from './support/workspace-definition-tries.ts'
 import {
   ACCEPT,
@@ -151,8 +153,7 @@ describe(`a type goes with its items in the recycle bin (${dialectUnderTest}, st
       expect(await s.status(`/${kind}/${made}`)).toBe(404)
       await expectUndamaged(s.h)
 
-      const back = await reverted(s, await lastChange(s))
-      expect(back.status, await back.clone().text()).toBe(200)
+      await undone(s.h, await lastChange(s))
       expect(await typeIsThere(s, of, type)).toBe(true)
       expect(await s.binned(kind)).toEqual([before])
       expect(await words(s, of, binned)).toEqual(['Binned'])
@@ -348,8 +349,8 @@ describe(`a type goes with its items in the recycle bin (${dialectUnderTest}, st
     const refused = await reverted(s, change)
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain('its type \\"Going\\" has been deleted')
-    expect((await reverted(s, deletion)).status).toBe(200)
-    expect((await reverted(s, change)).status).toBe(200)
+    await undone(s.h, deletion)
+    await undone(s.h, change)
     expect(await words(s, page, key)).toEqual(['Binned'])
     await expectUndamaged(s.h)
   })

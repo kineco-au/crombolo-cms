@@ -11,6 +11,7 @@ import {
   parseCookies,
   REMOTE_CLIENT_ID,
 } from '@crombolo/auth'
+import { MAIN_MERGE_ONLY_WORDS } from '@crombolo/content'
 import { MANAGEMENT_API_PATH, managementApiPath, RemotePermissions } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
 import {
@@ -21,12 +22,14 @@ import {
   type ServerHandle,
   type ServerOptions,
 } from '@crombolo/server'
-import { isAboutMain } from './about-main.ts'
+import { writeMainDirectly } from '../../packages/server/src/main-written.ts'
+import { isAboutMain, mainWritten } from './about-main.ts'
 import { watchChange, watchServer } from './answers.ts'
 import { answeredBy } from './as-jobs.ts'
 import { migratedSqlite, resetPostgresSchema } from './db.ts'
-import { publishedAlone } from './in-main.ts'
+import { publishedAlone, undoPublished } from './in-main.ts'
 import { writeToMain } from './main-writes.ts'
+import { countSecondAsk } from './second-asks.ts'
 
 /**
  * The views cache, per test process *and* per site.
@@ -112,15 +115,32 @@ export interface HarnessOptions {
    * puts what it needs there with `in-main.ts`, and is stopped where it writes to Main itself.
    */
   writesMain?: string
+  /** Whether Main is written directly now, in place of what `writesMain` says. */
+  mainWritten?: () => boolean
   /**
    * Each change asked of Main is made in a workspace of its own and published, whoever asks. For
    * a test that makes what it needs one request at a time; `inMain` publishes once for them all.
    */
   eachPublished?: boolean
+  /**
+   * Beside `eachPublished`: the change an undo makes is published too, for whoever undid it. Not in
+   * a file about undoing, which publishes it in the open with `undone.ts`.
+   */
+  undoesPublished?: boolean
+  /** For a test about what Main refuses: each change is asked of Main as it is, and answered by it. */
+  asksMain?: boolean
 }
 
+/** On one request: asked of Main as it is, whatever its site does with the others. */
+export const ASKS_MAIN = 'x-test-asks-main'
+
 /** How a change asked of Main is taken, for the sites that say. */
-const askedOfMain = new WeakMap<ServerHandle, 'written' | 'published'>()
+const askedOfMain = new WeakMap<ServerHandle, 'written' | 'published' | 'asked'>()
+
+/** For `earlier-release.ts` alone: what is asked of Main is written there. */
+export const writesDirectly = (server: ServerHandle): void => {
+  askedOfMain.set(server, 'written')
+}
 
 /**
  * A site's own `components/`, beside its `schemaDir`, where a test gives the one and not the
@@ -176,6 +196,7 @@ export async function bootServer(options: HarnessOptions = {}): Promise<ServerHa
     ...siteComponents(options.config),
     ...options.config,
   })
+  writeMainDirectly(config, options.mainWritten ?? mainWritten(options.writesMain))
   const inMemory = config.dialect === 'sqlite' && config.sqliteFile === ':memory:'
   const server = await createServer(config, {
     ...(inMemory ? { openDatabase: migratedSqlite } : {}),
@@ -183,6 +204,8 @@ export async function bootServer(options: HarnessOptions = {}): Promise<ServerHa
   })
   if (options.writesMain) askedOfMain.set(server, 'written')
   else if (options.eachPublished) askedOfMain.set(server, 'published')
+  else if (options.asksMain) askedOfMain.set(server, 'asked')
+  if (options.undoesPublished) publishesUndoes.add(server)
   // Closing a test's database closes its server first, so its jobs stop with it.
   // Left running, they held locks the next file's schema reset deadlocked on (Postgres).
   const closeDb = server.db.close.bind(server.db)
@@ -248,6 +271,21 @@ export async function signInAsGroup(
 const DOCUMENT_SAVE =
   /\/management\/api\/v1\/document\/([0-9a-f-]{36})(?:\/update-and-publish|\/patch)?$/i
 
+/** Whether a change was refused because it was asked of Main, where nothing was changed. */
+const refusedByMain = async (answer: Response): Promise<boolean> =>
+  answer.status === 409 && (await answer.clone().text()).includes(MAIN_MERGE_ONLY_WORDS)
+
+const publishesUndoes = new WeakSet<ServerHandle>()
+const undoes = new WeakMap<ServerHandle, string[]>()
+/** The undos whose change was published for the test, on a site made with `undoesPublished`. */
+export const undoesPublished = ({ server }: Pick<Harness, 'server'>): readonly string[] =>
+  undoes.get(server) ?? []
+
+const secondAsks = new WeakMap<ServerHandle, string[]>()
+/** What a site made with `eachPublished` was asked of Main, refused, and asked again in a workspace. */
+export const askedAgain = ({ server }: Pick<Harness, 'server'>): readonly string[] =>
+  secondAsks.get(server) ?? []
+
 /** A client of `server` signed in as `credentials`, through the same flow the backoffice uses. */
 export async function signIn(
   server: ServerHandle,
@@ -308,9 +346,16 @@ function clientOf(server: ServerHandle, jar: Jar): Harness {
   /** A change refused fails the test unless it looks at the answer (story 948). */
   const call = async (path: string, init: RequestInit = {}): Promise<Response> => {
     const method = (init.method ?? 'GET').toUpperCase()
+    const said = new Headers(init.headers)
+    if (said.has(ASKS_MAIN)) {
+      said.delete(ASKS_MAIN)
+      return watchChange(method, path, () => changing(path, { ...init, headers: said }, method))
+    }
     const taken = isAboutMain() ? 'written' : askedOfMain.get(server)
     const change =
-      taken === 'written' ? undefined : writeToMain(method, path, new Headers(init.headers))
+      taken === 'written' || taken === 'asked'
+        ? undefined
+        : writeToMain(method, path, new Headers(init.headers))
     if (change && taken === 'published')
       return publishedAlone(client, path, init, () =>
         watchChange(method, path, () => changing(path, init, method)),
@@ -319,9 +364,26 @@ function clientOf(server: ServerHandle, jar: Jar): Harness {
       throw new Error(
         `${method} ${path} (${change}) writes to Main. Put what a test needs there with tests/support/in-main.ts (docs/testing.md, "What a test needs in Main").`,
       )
-    return method === 'GET' || method === 'HEAD'
-      ? send(path, init)
-      : watchChange(method, path, () => changing(path, init, method))
+    if (method === 'GET' || method === 'HEAD') return send(path, init)
+    if (taken === 'published' && !new Headers(init.headers).has('crombolo-workspace')) {
+      // A route of Crombolo's own that Main refused, asked again in a workspace that is published.
+      const asked = await changing(path, init, method)
+      if (!(await refusedByMain(asked)))
+        return watchChange(method, path, async () => {
+          if (
+            publishesUndoes.has(server) &&
+            (await undoPublished(client, path, init, asked)) === 'published'
+          ) {
+            undoes.set(server, [...undoesPublished(client), path])
+            countSecondAsk(`undo published: ${path}`)
+          }
+          return asked
+        })
+      secondAsks.set(server, [...askedAgain(client), `${method} ${path}`])
+      countSecondAsk(`asked again: ${method} ${path}`)
+      return watchChange(method, path, () => publishedAlone(client, path, init, async () => asked))
+    }
+    return watchChange(method, path, () => changing(path, init, method))
   }
 
   const withBody = (method: string) => async (path: string, body: unknown) =>

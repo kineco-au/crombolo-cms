@@ -168,7 +168,7 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
     expect(broken.status).toBe(400)
     expect(((await broken.json()) as { code: string }).code).toBe('problems')
     const outside = await edit(h, { edits: { 'migrations/001.ts': 'export {}' } })
-    expect(outside.status).toBe(400)
+    expect(outside.status).toBe(409)
     const malformed = await edit(h, { edits: { [DIAGRAM]: 42 } })
     expect(malformed.status).toBe(400)
     const keep = await edit(h, { edits: { 'schema.ts': null } })
@@ -181,7 +181,7 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
       "import { mediaType } from '@crombolo/crombolo/schema'\n\nexport const poster = mediaType({ name: 'Poster' })\n"
     for (const path of ['media-types/poster.type.ts', 'components/media-types/poster.type.ts']) {
       const refused = await edit(h, { edits: { [path]: mediaType } })
-      expect(refused.status, path).toBe(400)
+      expect(refused.status, path).toBe(409)
       expect(existsSync(join(schemaDir, path)), path).toBe(false)
     }
     expect(await new ContentTypeRepository(h.server.db, { kind: 'media' }).byAlias('poster')).toBe(
@@ -342,7 +342,7 @@ describe(`member types and workflows set by an administrator (${dialectUnderTest
     expect(await refused.json()).toMatchObject({
       code: 'not-writable',
       title:
-        'This site takes its workflows and member types from its own code. Change them there and release it.',
+        "Member types can't be changed here, as this site's code sets them. Change them in schema/member-types/ then restart the server.",
     })
     expect(existsSync(join(schemaDir, DIAGRAM))).toBe(false)
   }, 30_000)

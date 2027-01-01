@@ -15,6 +15,7 @@ import { SEO_SETTINGS_KEY, seoFileWith, withSeoFile } from '@crombolo/server'
 import { databaseFileText } from '../packages/server/src/database-files.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { inMain } from './support/in-main.ts'
 
 const open: Harness[] = []
 afterEach(async () => {
@@ -77,9 +78,11 @@ describe('the settings file', () => {
 })
 
 describe(`search and sharing settings travel in a change (${dialectUnderTest})`, () => {
-  test('a site name saved in Main is the person’s edit, held in the file', async () => {
-    const { h, send, edits } = await site()
-    expect((await send('PUT', SETTINGS, { siteName: 'Acme Spring' })).status).toBe(200)
+  test('a site name published is the person’s edit, held in the file', async () => {
+    const { h, edits } = await site()
+    await inMain(h, async (main) => {
+      expect((await main.put(SETTINGS, { siteName: 'Acme Spring' })).status).toBe(200)
+    })
     expect(await databaseFileText(h.server.db, SETTINGS_SEO_FILE)).toContain('Acme Spring')
     const me = await h.json<{ id: string }>(`${V1}/user/current`)
     const found = await edits()
@@ -87,9 +90,12 @@ describe(`search and sharing settings travel in a change (${dialectUnderTest})`,
     expect(found[0]?.madeBy).toBe(me.id)
   })
 
-  test('the sitemap is saved in Main and is not in the file', async () => {
+  test('the sitemap is saved at once and is not in the file', async () => {
     const { h, send, saved, edits } = await site()
-    expect((await send('PUT', SETTINGS, { sitemap: false })).status).toBe(200)
+    const { key } = (await (await send('POST', WORKSPACES, { name: 'Spring' })).json()) as {
+      key: string
+    }
+    expect((await send('PUT', SETTINGS, { sitemap: false }, key)).status).toBe(200)
     expect((await saved()).sitemap).toBe(false)
     expect(await databaseFileText(h.server.db, SETTINGS_SEO_FILE)).toBeNull()
     expect(await edits()).toEqual([])

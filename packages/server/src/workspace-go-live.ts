@@ -278,6 +278,8 @@ export interface GoLiveOptions {
     those: ReadonlyArray<{ workspace: Workspace; answers: readonly ScheduledAnswer[] }>,
     principal: Principal,
     accepted: readonly string[],
+    /** Who is told what it meets, that person by default; null where it is kept. */
+    told?: Principal | null,
   ): Promise<string[]>
   /** Story 789: ends an approval, its time with it, as settling the workspace changes what it does. */
   reopen(principal: Principal, workspace: Workspace): Promise<unknown>
@@ -535,6 +537,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     before: readonly Workspace[],
     setter: Principal,
     accepted: readonly string[],
+    told?: Principal | null,
   ): Promise<string | undefined> => {
     const ready = before.filter((b) => b.goLive?.reason === null)
     if (ready.length === 0) return undefined
@@ -542,7 +545,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     for (const one of [...ready, ...those.map((t) => t.workspace)])
       if ((await files.changes(one.id)).length > 0) return undefined
     const all = [...new Set([...ready.flatMap((b) => b.goLive?.accepted ?? []), ...accepted])]
-    return (await options.rehearseAfter(ready, those, setter, all))[0]
+    return (await options.rehearseAfter(ready, those, setter, all, told))[0]
   }
 
   /** Why it can't be published as this person now, or null; `whole` tries all of it out too. */
@@ -590,7 +593,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       const met = await options.rehearse(workspace, setter, accepted, approval, null)
       if (met.refusals[0]) return { reason: saidOf(name, met.refusals[0]) }
       if (met.blockers[0]) return { reason: asReason(met.blockers[0]) }
-      const after = await triedAfter([{ workspace, answers }], before, setter, accepted)
+      const after = await triedAfter([{ workspace, answers }], before, setter, accepted, null)
       if (after) return { reason: asReason(after) }
     }
     return { reason: null, setter, ...(approval ? { approval } : {}) }

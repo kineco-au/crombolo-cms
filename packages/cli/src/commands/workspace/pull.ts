@@ -1,6 +1,12 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { bringChanges, changesLacked, sayLacked } from '../../support/bring-changes.ts'
+import {
+  bringChanges,
+  changesLacked,
+  sayBehind,
+  sayLacked,
+  sayWaiting,
+} from '../../support/bring-changes.ts'
 import { sendPublicFiles } from '../../support/change-public-files.ts'
 import {
   type Chosen,
@@ -25,9 +31,9 @@ export default class WorkspacePull extends BaseCommand {
   static override summary =
     'bring changes from another site: those published there that this site lacks, or one of its workspaces to work on here'
   static override description =
-    'Named a workspace, the first pull opens it here to work in and links the two. Every one after it brings what changed there since the two last agreed into the workspace here, and needs no --from. What both changed differently is left here to settle: `crombolo workspace conflicts` lists it. With no workspace named, it brings the changes published there that this site lacks.'
+    'Named a workspace, the first pull opens it here to work in and links the two. Every one after it brings what changed there since the two last agreed into the workspace here, and needs no --from. What both changed differently is left here to settle: `crombolo workspace conflicts` lists it. With no workspace named, it takes the changes published there that this site lacks. They wait here to be published, or are published as they are taken with --publish.'
   static override examples = [
-    '<%= config.bin %> workspace pull --from riverside --from-env production --yes',
+    '<%= config.bin %> workspace pull --from riverside --from-env production --publish --yes',
     '<%= config.bin %> workspace pull "Spring sale" --from riverside --from-env production --yes',
     '<%= config.bin %> workspace pull "Spring sale" --yes',
   ]
@@ -44,6 +50,10 @@ export default class WorkspacePull extends BaseCommand {
     }),
     'from-env': Flags.string({ summary: 'its environment', helpValue: '<id>' }),
     yes: Flags.boolean({ summary: 'bring it, rather than only saying what would come' }),
+    publish: Flags.boolean({
+      summary:
+        'with no workspace named: publish each change here too, rather than leaving it to wait',
+    }),
   }
   static override otherSite = 'from'
   static override access = 'site' as const
@@ -56,6 +66,18 @@ export default class WorkspacePull extends BaseCommand {
       whereField,
       { name: 'from', type: 'string' },
       { name: 'applied', type: 'array', items: { type: 'string' } },
+      {
+        name: 'waiting',
+        type: 'array',
+        items: { type: 'object' },
+        description: 'the changes taken that are not published here yet',
+      },
+      {
+        name: 'behind',
+        type: 'array',
+        items: { type: 'object' },
+        description: 'those not taken, as they follow what waits',
+      },
       { name: 'workspace', type: 'string', nullable: true },
       { name: 'conflicts', type: 'array', items: { type: 'object' } },
       // Story 730: whether the two are linked, and what each lacks of the other's after it.
@@ -80,6 +102,12 @@ export default class WorkspacePull extends BaseCommand {
     const given = { profile: flags.from, env: flags['from-env'] }
     return onSite(this, flags, undefined, async (here) => {
       // Story 730: a workspace here that is linked is brought up to date from its link.
+      if (args.workspace && flags.publish)
+        this.fail(
+          'usage',
+          '--publish is for the changes published there. A workspace is published by itself.',
+          `Once it is here: crombolo workspace publish "${args.workspace}"`,
+        )
       if (args.workspace) {
         const mine =
           (await workspaceNamed(here, args.workspace).catch(() => undefined)) ??
@@ -141,19 +169,20 @@ export default class WorkspacePull extends BaseCommand {
         if (!flags.yes) {
           if (lacked.changes.length > 0) this.say('  Nothing was brought: --yes brings them.')
           this.changedNothing = true
-          return { from: there.where(), applied: [], workspace: null, conflicts: [], ...UNLINKED }
+          return {
+            ...{ from: there.where(), applied: [], waiting: [], behind: [], conflicts: [] },
+            workspace: null,
+            ...UNLINKED,
+          }
         }
-        const { applied, workspace, conflicts, stopped, error } = await bringChanges(
-          this,
-          here,
-          there,
-          lacked.changes,
-        )
-        if (!stopped || (error && applied.length > 0))
-          this.say(`  brought ${applied.length} change(s)`)
+        const brought = await bringChanges(this, here, there, lacked, { publish: flags.publish })
+        const { applied, waiting, behind, workspace, conflicts, stopped, error } = brought
+        if (applied.length > 0) this.say(`  brought ${applied.length} change(s)`)
+        sayWaiting(this, waiting, flags)
+        sayBehind(this, behind)
         if (error) throw error
         if (stopped) this.outcome = 'conflicts_found'
-        return { from: there.where(), applied, workspace, conflicts, ...UNLINKED }
+        return { from: there.where(), applied, waiting, behind, workspace, conflicts, ...UNLINKED }
       } finally {
         await there.close()
       }

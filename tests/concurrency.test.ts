@@ -21,15 +21,21 @@ import {
   type TreeSnapshot,
 } from '@crombolo/data'
 import { busyResponse } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { createPage, type TreeSite, treeOps, treeSite } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { V1 } from './support/harness.ts'
+import { BACKOFFICE, V1 } from './support/harness.ts'
+import { inWorkspace } from './support/in-main.ts'
 
 const sites: TreeSite[] = []
 afterEach(async () => {
   while (sites.length > 0) await sites.pop()?.close()
 })
+
+/** Its administrator, working in a workspace opened for them. */
+async function workspaceOf({ h }: TreeSite) {
+  const opened = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Saves' })
+  return inWorkspace(h, ((await opened.json()) as { key: string }).key)
+}
 
 const noSleep = { attempts: 2, backoffMs: 1, sleep: async () => {} }
 
@@ -373,31 +379,31 @@ describe('contention through the server', () => {
   }
 
   test('a save that cannot get the content lock in time answers 503, not 500', async () => {
-    aboutMain('1119')
     const site = await withLockTimeout('0.2', () => treeSite())
     sites.push(site)
     const key = await createPage(site, 'Home')
+    const inside = await workspaceOf(site)
     let release!: () => void
     const holding = site.h.server.db.locks.withLock(
       Locks.ContentTree,
       () => new Promise<void>((resolve) => (release = resolve)),
     )
-    const response = await treeOps(site)
+    const response = await treeOps(site, inside)
       .save(key, 'Home', 'blocked')
       .finally(() => release())
     await holding
     expect(response.status).toBe(503)
     expect(response.headers.get('retry-after')).toBe('2')
     expect(((await response.json()) as { detail: string }).detail).toContain('Try again')
-    expect((await treeOps(site).save(key, 'Home', 'after')).status).toBe(200)
+    expect((await treeOps(site, inside).save(key, 'Home', 'after')).status).toBe(200)
   })
 
   test('concurrent saves of one page leave one current version and the winning save on top', async () => {
-    aboutMain('1119')
     const site = await treeSite()
     sites.push(site)
     const key = await createPage(site, 'Home')
-    const ops = treeOps(site)
+    const inside = await workspaceOf(site)
+    const ops = treeOps(site, inside)
     const titles = Array.from({ length: 8 }, (_, i) => `title ${i}`)
     const responses = await Promise.all(titles.map((t) => ops.save(key, t, t)))
     // Each save names the revision it read (story 172): one based on a copy
@@ -406,7 +412,7 @@ describe('contention through the server', () => {
     expect(statuses.every((status) => status === 200 || status === 412)).toBe(true)
     expect(statuses).toContain(200)
     expect(checkTreeInvariants(await loadTreeSnapshot(site.h.server.db))).toEqual([])
-    const doc = await site.h.json<{
+    const doc = await inside.json<{
       values: Array<{ alias: string; value: string }>
       variants: Array<{ name: string }>
     }>(`${V1}/document/${key}`)
@@ -417,10 +423,10 @@ describe('contention through the server', () => {
   test.skipIf(dialectUnderTest !== 'postgres')(
     'another node holding the lock times the wait out through Postgres itself',
     async () => {
-      aboutMain('1119')
       const site = await withLockTimeout('0.3', () => treeSite())
       sites.push(site)
       const key = await createPage(site, 'Home')
+      const inside = await workspaceOf(site)
       const other = await connect()
       let release!: () => void
       let held!: () => void
@@ -431,7 +437,7 @@ describe('contention through the server', () => {
       })
       await locked
       try {
-        const response = await treeOps(site).save(key, 'Home', 'blocked')
+        const response = await treeOps(site, inside).save(key, 'Home', 'blocked')
         expect(response.status).toBe(503)
       } finally {
         release()

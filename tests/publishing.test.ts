@@ -1,13 +1,13 @@
 /**
  * Story 785: one request for each publishing action, at `<plugin>/api/publishing/{action}`.
- * The route is the site's: Main directly, Main by a merge through a workspace named after the
- * page, or the caller's own workspace. It opens, writes, merges and undoes what it opened; a dry
- * run writes nothing; what a workflow covers is sent for approval; and nothing gets round a rule
- * the back office's own buttons keep.
+ * A page is written in the caller's workspace or one opened for it, and goes live as that is
+ * published; Main takes none of it (story 1119). A dry run writes nothing; what a workflow covers
+ * is sent for approval; and nothing gets round a rule the back office's own buttons keep.
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { MAIN_MERGE_ONLY_WORDS } from '@crombolo/content'
 import {
   ApprovalNoticeRepository,
   ContentTypeRepository,
@@ -15,7 +15,6 @@ import {
   UserGroupRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { COVERED } from '../packages/server/src/workspaces.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -55,7 +54,7 @@ export const signOff = workflow({
 `
 
 type Answer = {
-  outcome: 'done' | 'sent' | 'needs-approval' | 'refused'
+  outcome: 'done' | 'scheduled' | 'sent' | 'needs-approval' | 'refused'
   route?: string
   name?: string
   pages?: Array<{ key: string; name: string; changed: boolean }>
@@ -66,8 +65,6 @@ type Answer = {
   kind?: string
   workflow?: { name: string }
   takes?: Array<{ key: string; name: string }>
-  blocked?: Array<{ name: string; reasons: string[] }>
-  covered?: { workflow: string; page: string }
   changeId?: string | null
   dryRun?: true
 }
@@ -85,7 +82,7 @@ afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true })
 })
 
-async function site(options: { workspaceOnly: boolean; withoutApproval?: boolean }) {
+async function site(options: { withoutApproval?: boolean } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'publishing-'))
   made.push(root)
@@ -100,7 +97,7 @@ async function site(options: { workspaceOnly: boolean; withoutApproval?: boolean
     'components/workflows/signOff.ts': WORKFLOW,
   })
   const admin = await signedInServer({
-    writesMain: '1119',
+    asksMain: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -110,7 +107,6 @@ async function site(options: { workspaceOnly: boolean; withoutApproval?: boolean
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
-      mainWorkspaceOnly: options.workspaceOnly,
       publishWithoutApproval: options.withoutApproval !== false,
     },
   })
@@ -156,14 +152,26 @@ async function site(options: { workspaceOnly: boolean; withoutApproval?: boolean
     documentType: { id: type },
     parent: parent ? { id: parent } : null,
   })
-  /** A page made and published in Main, through a merged workspace where Main takes merges only. */
+  /** Saved into a workspace opened for it, by the one request. */
+  const drafted = async (who: Harness, name: string, body: Record<string, unknown>) => {
+    const done = await ask(who, 'save-draft', { ...body, into: { name } })
+    expect(done, JSON.stringify(done)).toMatchObject({ outcome: 'done', route: 'workspace' })
+    return {
+      page: done.pages?.[0]?.key as string,
+      workspace: done.workspace as { key: string; name: string },
+    }
+  }
+  /** A page made in a workspace of its own, which is published. */
   const page = async (name: string, type = noteType, parent: string | null = null) => {
-    const done = await ask(admin, 'publish', {
+    const { page: key, workspace: w } = await drafted(admin, name, {
       values: newPage(name, type, parent),
+    })
+    const done = await ask(admin, 'workspace', {
+      workspace: w.key,
       ...(type === policyType ? { withoutApproval: 'Set up' } : {}),
     })
     expect(done.outcome, JSON.stringify(done)).toBe('done')
-    return done.pages?.[0]?.key as string
+    return key
   }
   const docs = () => new DocumentRepository(db)
   const doc = async (key: string) => docs().byKey(key)
@@ -221,6 +229,7 @@ async function site(options: { workspaceOnly: boolean; withoutApproval?: boolean
     ask,
     values,
     newPage,
+    drafted,
     page,
     doc,
     body,
@@ -232,28 +241,36 @@ async function site(options: { workspaceOnly: boolean; withoutApproval?: boolean
   }
 }
 
-describe('each action does the whole job, wherever Main takes it (story 785)', () => {
-  test('where Main can be changed directly: in Main, opening nothing', async () => {
-    const s = await site({ workspaceOnly: false })
+describe('each action does the whole job (story 785)', () => {
+  test('Main takes none of a page’s, tried out or done, and says where to make it (story 1119)', async () => {
+    const s = await site()
     const key = await s.page('Hours')
-    expect((await s.doc(key))?.published).toBe(true)
-    const saved = await s.ask(s.editor, 'save-draft', {
-      page: key,
-      values: s.values('Nine to six', 'Hours'),
-    })
-    expect(saved).toMatchObject({ outcome: 'done', route: 'main', workspace: null })
-    expect((await s.doc(key))?.edited).toBe(true)
-    const published = await s.ask(s.editor, 'publish', { page: key })
-    expect(published).toMatchObject({ outcome: 'done', route: 'main', name: 'Hours' })
-    expect((await s.doc(key))?.edited).toBe(false)
-    const down = await s.ask(s.editor, 'unpublish', { page: key })
-    expect(down).toMatchObject({ outcome: 'done', route: 'main' })
-    expect((await s.doc(key))?.published).toBe(false)
-    expect(await s.openWorkspaces()).toEqual([])
+    const before = await s.counts()
+    const values = s.values('Nine to six', 'Hours')
+    for (const [action, body] of [
+      ['save-draft', { page: key, values }],
+      ['save-draft', { values: s.newPage('Visit us') }],
+      ['publish', { page: key }],
+      ['publish', { page: key, values, below: true }],
+      ['publish', { values: s.newPage('Visit us') }],
+      ['unpublish', { page: key }],
+      ['bring-back', { page: key }],
+    ] as const)
+      for (const who of [s.admin, s.editor])
+        for (const dryRun of [true, false])
+          expect(await s.ask(who, action, { ...body, dryRun }), action).toMatchObject({
+            outcome: 'refused',
+            stage: 'check',
+            kind: 'conflict',
+            keptIn: null,
+            reasons: [MAIN_MERGE_ONLY_WORDS],
+          })
+    expect(await s.counts()).toEqual(before)
+    expect(await s.body(key)).toBe('Hours text')
   }, 60_000)
 
   test('a page has no time of its own, whichever way one is asked for (story 1122)', async () => {
-    const s = await site({ workspaceOnly: false })
+    const s = await site()
     const key = await s.page('Hours')
     const at = new Date(Date.now() + 3_600_000).toISOString()
     const before = await s.doc(key)
@@ -282,44 +299,35 @@ describe('each action does the whole job, wherever Main takes it (story 785)', (
     expect(await s.openWorkspaces()).toEqual([])
   }, 60_000)
 
-  test('where Main takes changes only from a workspace: through a workspace named after the page, merged', async () => {
-    const s = await site({ workspaceOnly: true })
+  test('saved into a workspace opened for it, which is then published', async () => {
+    const s = await site()
     const key = await s.page('Hours')
-    const done = await s.ask(s.editor, 'publish', {
+    const { workspace } = await s.drafted(s.editor, 'Later hours', {
       page: key,
       values: s.values('Eight to eight', 'Hours'),
     })
-    expect(done).toMatchObject({ outcome: 'done', route: 'to-main', name: 'Hours' })
-    expect(done.workspace?.name).toBe('Hours')
+    expect(workspace.name).toBe('Later hours')
+    expect(await s.body(key)).toBe('Hours text')
+    const done = await s.ask(s.editor, 'workspace', { workspace: workspace.key })
+    expect(done).toMatchObject({ outcome: 'done', route: 'to-main', name: 'Later hours' })
     expect(done.changeId).toEqual(expect.any(String))
     expect(await s.body(key)).toBe('Eight to eight')
     expect((await s.doc(key))?.edited).toBe(false)
-    const draft = await s.ask(s.editor, 'save-draft', {
-      page: key,
-      values: s.values('Draft hours', 'Hours'),
+
+    const down = await s.workspace('Down', s.editor)
+    const inside = { 'crombolo-workspace': down.key }
+    expect(await s.ask(s.editor, 'unpublish', { page: key }, inside)).toMatchObject({
+      outcome: 'done',
+      route: 'workspace',
     })
-    expect(draft).toMatchObject({ outcome: 'done', route: 'to-main' })
-    expect((await s.doc(key))?.edited).toBe(true)
-    const down = await s.ask(s.editor, 'unpublish', { page: key })
-    expect(down).toMatchObject({ outcome: 'done', route: 'to-main' })
+    expect((await s.doc(key))?.published).toBe(true)
+    await s.ask(s.editor, 'workspace', { workspace: down.key })
     expect((await s.doc(key))?.published).toBe(false)
     expect(await s.openWorkspaces()).toEqual([])
-    // As the buttons' own: the workspace opened, the page written there, and the merge.
-    const audit = await s.db.q
-      .selectFrom('audit_entry')
-      .select(['action', 'entity_name', 'detail'])
-      .where('entity_name', '=', 'Hours')
-      .execute()
-    const actions = audit.map((a) => String(a.action))
-    expect(actions).toContain('Open')
-    expect(actions).toContain('Publish')
-    expect(audit.some((a) => String(a.detail ?? '').startsWith('In the workspace "Hours"'))).toBe(
-      true,
-    )
   }, 60_000)
 
   test('in a workspace: held there, Main as it was', async () => {
-    const s = await site({ workspaceOnly: true })
+    const s = await site()
     const key = await s.page('Hours')
     const spring = await s.workspace('Spring', s.editor)
     const inside = { 'crombolo-workspace': spring.key }
@@ -348,152 +356,146 @@ describe('each action does the whole job, wherever Main takes it (story 785)', (
     expect((await s.openWorkspaces()).map((w) => w.name).sort()).toEqual(['Later', 'Spring'])
   }, 60_000)
 
-  test('a new page, made and published in one request', async () => {
-    const s = await site({ workspaceOnly: true })
-    const done = await s.ask(s.editor, 'publish', { values: s.newPage('Visit us') })
-    expect(done).toMatchObject({ outcome: 'done', route: 'to-main', name: 'Visit us' })
-    const key = done.pages?.[0]?.key as string
+  test('a new page, made in one request and published in the next', async () => {
+    const s = await site()
+    const { page: key, workspace } = await s.drafted(s.editor, 'Visits', {
+      values: s.newPage('Visit us'),
+    })
+    expect(await s.doc(key)).toBeUndefined()
+    await s.ask(s.editor, 'workspace', { workspace: workspace.key })
     expect((await s.doc(key))?.published).toBe(true)
     expect(await s.openWorkspaces()).toEqual([])
   }, 60_000)
 })
 
 describe('a dry run writes nothing (story 785)', () => {
-  test('no workspace, no version, no audit entry and no event; what it would do and take', async () => {
-    const s = await site({ workspaceOnly: true })
-    const parent = await s.page('Hours')
-    const child = await s.page('Holidays', s.noteType, parent)
-    await s.ask(s.admin, 'save-draft', { page: child, values: s.values('Draft', 'Holidays') })
+  test('no workspace, no version, no audit entry and no event', async () => {
+    const s = await site()
+    const key = await s.page('Hours')
+    const { workspace } = await s.drafted(s.editor, 'Spring', {
+      page: key,
+      values: s.values('Spring', 'Hours'),
+    })
     const before = await s.counts()
-    const answer = await s.ask(s.editor, 'publish', {
-      page: parent,
-      values: s.values('Typed', 'Hours'),
-      below: true,
+    const into = { page: key, values: s.values('Typed', 'Hours'), into: { name: 'New' } }
+    expect(await s.ask(s.editor, 'save-draft', { ...into, dryRun: true })).toMatchObject({
+      outcome: 'done',
+      route: 'workspace',
+      workspace: null,
       dryRun: true,
     })
-    expect(answer).toMatchObject({ outcome: 'done', route: 'to-main', dryRun: true })
-    expect(answer.takes).toEqual([{ key: child, name: 'Holidays' }])
-    const refused = await s.ask(s.writer, 'publish', { page: parent, dryRun: true })
-    expect(refused).toMatchObject({ outcome: 'refused', dryRun: true, kind: 'forbidden' })
+    expect(
+      await s.ask(s.editor, 'workspace', { workspace: workspace.key, dryRun: true }),
+    ).toMatchObject({ outcome: 'done', route: 'to-main', dryRun: true })
     expect(await s.counts()).toEqual(before)
-    expect(await s.body(parent)).toBe('Hours text')
+    expect(await s.body(key)).toBe('Hours text')
   }, 60_000)
 })
 
 describe('a refusal says where the work is (story 785)', () => {
   test('one before anything is saved leaves no workspace', async () => {
-    const s = await site({ workspaceOnly: true })
-    const key = await s.page('Hours')
-    const refused = await s.ask(s.editor, 'publish', { page: key, values: s.values('', 'Hours') })
+    const s = await site()
+    const policy = await s.page('Recall', s.policyType)
+    const refused = await s.ask(s.editor, 'save-draft', {
+      values: s.newPage('Not allowed there', s.noteType, policy),
+      into: { name: 'Nothing in it' },
+    })
     expect(refused).toMatchObject({ outcome: 'refused', stage: 'work', keptIn: null })
     expect(await s.openWorkspaces()).toEqual([])
+  }, 60_000)
+
+  test('one as it is published keeps the workspace and names it', async () => {
+    const s = await site()
+    const key = await s.page('Hours')
+    const { workspace } = await s.drafted(s.editor, 'Emptied', {
+      page: key,
+      values: s.values('', 'Hours'),
+    })
+    const refused = await s.ask(s.editor, 'workspace', { workspace: workspace.key })
+    expect(refused).toMatchObject({ outcome: 'refused', stage: 'publish', keptIn: workspace })
     expect(await s.body(key)).toBe('Hours text')
+    expect((await s.openWorkspaces()).map((w) => w.key)).toEqual([workspace.key])
   }, 60_000)
 
-  test('one at the merge keeps the workspace and names it: a draft in Main the publish would take', async () => {
-    const s = await site({ workspaceOnly: true })
+  test('a request cut off halfway leaves the finished work', async () => {
+    const s = await site()
     const key = await s.page('Hours')
-    await s.ask(s.admin, 'save-draft', { page: key, values: s.values('Draft', 'Hours') })
-    const refused = await s.ask(s.editor, 'publish', { page: key })
-    expect(refused).toMatchObject({ outcome: 'refused', stage: 'publish' })
-    expect(refused.keptIn?.name).toBe('Hours')
-    expect(refused.reasons?.join(' ')).toContain('also publishes changes made to it in Main')
-    expect((await s.openWorkspaces()).map((w) => w.key)).toEqual([refused.keptIn?.key as string])
-    expect((await s.doc(key))?.edited).toBe(true)
-  }, 60_000)
-
-  test('a request cut off halfway leaves the finished work, never an empty workspace', async () => {
-    const s = await site({ workspaceOnly: true })
-    const key = await s.page('Hours')
-    const mergedBefore = (await new WorkspaceRepository(s.db).all()).filter(
-      (w) => w.state === 'merged',
-    ).length
     const cut = new AbortController()
     const sent = s.editor
-      .call(`${PUBLISHING}/publish`, {
+      .call(`${PUBLISHING}/save-draft`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ page: key, values: s.values('Cut off', 'Hours') }),
+        body: JSON.stringify({
+          page: key,
+          values: s.values('Cut off', 'Hours'),
+          into: { name: 'Cut' },
+        }),
         signal: cut.signal,
       })
       .catch(() => undefined)
     cut.abort()
     await sent
-    const settled = async () => {
-      const open = await s.openWorkspaces()
-      const merged = (await new WorkspaceRepository(s.db).all()).filter((w) => w.state === 'merged')
-      return { open: open.length, merged: merged.length - mergedBefore, body: await s.body(key) }
+    const held = async () => {
+      const [workspace] = await s.openWorkspaces()
+      const docs = workspace && new DocumentRepository(s.db).inWorkspace(workspace.id)
+      const page = await docs?.byKey(key)
+      return page?.values.find((v) => v.alias === 'body')?.value
     }
-    for (let i = 0; i < 100 && (await settled()).merged === 0; i++) await Bun.sleep(100)
-    expect(await settled()).toEqual({ open: 0, merged: 1, body: 'Cut off' })
+    for (let i = 0; i < 100 && (await held()) !== 'Cut off'; i++) await Bun.sleep(100)
+    expect(await held()).toBe('Cut off')
+    expect(await s.body(key)).toBe('Hours text')
   }, 60_000)
 })
 
 describe('what a workflow covers waits for approval (story 785)', () => {
   test('sent for approval, with its note, unless send is false', async () => {
-    const s = await site({ workspaceOnly: false })
+    const s = await site()
     const key = await s.page('Recall', s.policyType)
-    const sent = await s.ask(s.editor, 'publish', {
+    const { workspace } = await s.drafted(s.editor, 'Recalled', {
       page: key,
       values: s.values('Recalled', 'Recall'),
-      note: 'Please look today',
     })
+    const stands = async () => (await new WorkspaceRepository(s.db).byKey(workspace.key)) as never
+    const kept = await s.ask(s.editor, 'workspace', { workspace: workspace.key, send: false })
+    expect(kept).toMatchObject({ outcome: 'needs-approval', workflow: { name: 'Sign-off' } })
+    expect(((await stands()) as { sent?: unknown }).sent ?? false).toBe(false)
+    const note = 'Please look today'
+    const sent = await s.ask(s.editor, 'workspace', { workspace: workspace.key, note })
     expect(sent).toMatchObject({ outcome: 'sent', workflow: { name: 'Sign-off' } })
     expect(await s.body(key)).toBe('Recall text')
-    const held = await new WorkspaceRepository(s.db).byKey(sent.workspace?.key as string)
-    expect(held?.sent).toBe(true)
+    const held = (await stands()) as { id: number; sent?: unknown }
+    expect(held.sent).toBe(true)
     const request = await s.db.q
       .selectFrom('workspace_request')
       .select('note')
-      .where('workspace_id', '=', held?.id as number)
+      .where('workspace_id', '=', held.id)
       .executeTakeFirst()
-    expect(request?.note).toBe('Please look today')
-    const kept = await s.ask(s.editor, 'publish', { page: key, send: false })
-    expect(kept).toMatchObject({ outcome: 'needs-approval', workflow: { name: 'Sign-off' } })
-    expect(
-      (await new WorkspaceRepository(s.db).byKey(kept.workspace?.key as string))?.sent ?? false,
-    ).toBe(false)
+    expect(request?.note).toBe(note)
   }, 60_000)
 })
 
 describe('no new way round anything (story 785)', () => {
   test('a person without the permission', async () => {
-    const s = await site({ workspaceOnly: true })
+    const s = await site()
     const key = await s.page('Hours')
-    const refused = await s.ask(s.writer, 'publish', { page: key })
+    const own = await s.workspace('Own', s.writer)
+    const inside = { 'crombolo-workspace': own.key }
+    const refused = await s.ask(s.writer, 'unpublish', { page: key }, inside)
     expect(refused).toMatchObject({ outcome: 'refused', kind: 'forbidden', keptIn: null })
-    expect(refused.reasons).toEqual(['You may not do that to this page.'])
-    expect(await s.openWorkspaces()).toEqual([])
-  }, 60_000)
-
-  test('a page a workflow covers', async () => {
-    const s = await site({ workspaceOnly: true })
-    const key = await s.page('Recall', s.policyType)
-    const answer = await s.ask(s.editor, 'publish', {
-      page: key,
-      values: s.values('Changed', 'Recall'),
-      send: false,
-    })
-    expect(answer.outcome).toBe('needs-approval')
-    expect(await s.body(key)).toBe('Recall text')
-  }, 60_000)
-
-  test('a page below that one covers', async () => {
-    const s = await site({ workspaceOnly: true })
-    const parent = await s.page('Hours')
-    await s.page('Warning', s.policyType, parent)
-    const answer = await s.ask(s.editor, 'publish', { page: parent, below: true })
-    expect(answer).toMatchObject({ outcome: 'sent', workflow: { name: 'Sign-off' } })
-    const refused = await s.ask(s.editor, 'publish', {
-      page: parent,
-      below: true,
-      ifCovered: 'refuse',
-    })
-    expect(refused.reasons).toEqual(['Sign-off covers "Warning".'])
+    await s.ask(
+      s.writer,
+      'save-draft',
+      { page: key, values: s.values('Not theirs', 'Hours') },
+      inside,
+    )
+    const published = await s.ask(s.writer, 'workspace', { workspace: own.key })
+    expect(published).toMatchObject({ outcome: 'refused', keptIn: own })
+    expect(await s.body(key)).toBe('Hours text')
+    expect((await s.doc(key))?.published).toBe(true)
   }, 60_000)
 
   test('a conflict: saved into a workspace that already changes the page', async () => {
-    const s = await site({ workspaceOnly: true })
+    const s = await site()
     const key = await s.page('Hours')
     const spring = await s.workspace('Spring', s.editor)
     await s.ask(
@@ -511,67 +513,57 @@ describe('no new way round anything (story 785)', () => {
     expect(refused.reasons).toEqual(['Spring already changes this page.'])
   }, 60_000)
 
-  test('a draft in Main the publish would take, unless it is a page below', async () => {
-    const s = await site({ workspaceOnly: true })
-    const parent = await s.page('Hours')
-    const child = await s.page('Holidays', s.noteType, parent)
-    await s.ask(s.admin, 'save-draft', { page: child, values: s.values('Draft', 'Holidays') })
-    const below = await s.ask(s.editor, 'publish', { page: parent, below: true })
-    expect(below).toMatchObject({ outcome: 'done', takes: [{ key: child, name: 'Holidays' }] })
-    expect(await s.body(child)).toBe('Draft')
-    expect((await s.doc(child))?.edited).toBe(false)
-  }, 60_000)
-
   test('content locked', async () => {
-    const s = await site({ workspaceOnly: false })
+    const s = await site()
     const key = await s.page('Hours')
-    s.admin.server.config.contentEditing = 'locked'
-    const answer = await s.editor.call(`${PUBLISHING}/publish`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ page: key }),
+    const { workspace } = await s.drafted(s.editor, 'Spring', {
+      page: key,
+      values: s.values('Spring', 'Hours'),
     })
-    expect(answer.status).toBe(409)
-    expect((await s.doc(key))?.edited).toBe(false)
+    s.admin.server.config.contentEditing = 'locked'
+    const refused = await s.ask(s.editor, 'workspace', { workspace: workspace.key })
+    expect(refused).toMatchObject({
+      outcome: 'refused',
+      reasons: ['This site takes its content by change'],
+      keptIn: workspace,
+    })
+    expect(await s.body(key)).toBe('Hours text')
   }, 60_000)
 
   test("an administrator's right to publish without approval, recorded and told", async () => {
-    const s = await site({ workspaceOnly: false })
+    const s = await site()
     const key = await s.page('Recall', s.policyType)
-    const done = await s.ask(s.admin, 'publish', {
+    const { workspace } = await s.drafted(s.admin, 'Recalled', {
       page: key,
       values: s.values('Recalled now', 'Recall'),
-      withoutApproval: 'Product recall',
     })
-    expect(done).toMatchObject({ outcome: 'done', route: 'main' })
+    const asked = { workspace: workspace.key }
+    const noReason = await s.ask(s.admin, 'workspace', { ...asked, withoutApproval: ' ' })
+    expect(noReason.reasons).toEqual(['Give a reason to publish without approval.'])
+    const done = await s.ask(s.admin, 'workspace', { ...asked, withoutApproval: 'Product recall' })
+    expect(done).toMatchObject({ outcome: 'done', route: 'to-main' })
     expect(await s.body(key)).toBe('Recalled now')
     const legal = await s.legal.json<{ id: string }>(`${V1}/user/current`)
     const told = await new ApprovalNoticeRepository(s.db).toldTo(legal.id, 'unread')
     expect(told.some((t) => t.reason === 'Product recall')).toBe(true)
-    const noReason = await s.ask(s.admin, 'publish', { page: key, withoutApproval: ' ' })
-    expect(noReason.reasons).toEqual(['Give a reason to publish without approval.'])
   }, 60_000)
 
   test("an editor's rights: no publishing without approval, and none where the site has it off", async () => {
-    const s = await site({ workspaceOnly: true, withoutApproval: false })
-    const key = await s.page('Hours')
-    const recall = await s.ask(s.admin, 'publish', {
-      values: s.newPage('Recall', s.policyType),
-      send: false,
-    })
-    expect(recall.outcome).toBe('needs-approval')
-    const editor = await s.ask(s.editor, 'publish', {
+    const s = await site({ withoutApproval: false })
+    const { workspace } = await s.drafted(s.editor, 'Notice', {
       values: s.newPage('Notice', s.policyType),
+    })
+    const editor = await s.ask(s.editor, 'workspace', {
+      workspace: workspace.key,
       withoutApproval: 'Because',
     })
     expect(editor.reasons).toEqual(['Publishing without approval is turned off on this site.'])
-    expect((await s.doc(key))?.published).toBe(true)
   }, 60_000)
 })
 
 describe('taking down is not part of publishing a workspace (stories 785, 788)', () => {
   test('a time to unpublish at is refused, saying why, and nothing is published', async () => {
-    const s = await site({ workspaceOnly: true })
+    const s = await site()
     const key = await s.page('Hours')
     const spring = await s.workspace('Spring', s.editor)
     await s.ask(
@@ -597,85 +589,11 @@ describe('taking down is not part of publishing a workspace (stories 785, 788)',
   }, 60_000)
 })
 
-describe("what the buttons' requests leave where a workflow covers (story 785)", () => {
-  test('a covered page below: the change kept, unsent, the drafts below with it, as the merge refused it', async () => {
-    const s = await site({ workspaceOnly: true })
-    const parent = await s.page('Hours')
-    const warning = await s.page('Warning', s.policyType, parent)
-    const child = await s.page('Holidays', s.noteType, parent)
-    await s.ask(s.admin, 'save-draft', { page: child, values: s.values('Draft', 'Holidays') })
-    const kept = await s.ask(s.editor, 'publish', {
-      page: parent,
-      values: s.values('Typed', 'Hours'),
-      below: true,
-      includeUnpublished: true,
-      send: false,
-    })
-    expect(kept).toMatchObject({ outcome: 'needs-approval', workflow: { name: 'Sign-off' } })
-    expect(kept.workspace?.name).toBe('Hours')
-    const key = kept.workspace?.key as string
-    const held = await new WorkspaceRepository(s.db).byKey(key)
-    expect(held?.state).toBe('open')
-    expect(held?.sent ?? false).toBe(false)
-    expect(await s.body(parent)).toBe('Hours text')
-    const docs = new DocumentRepository(s.db).inWorkspace(held?.id as number)
-    expect((await docs.byKey(parent))?.edited).toBe(false)
-    expect((await docs.byKey(child))?.edited).toBe(false)
-    expect((await s.doc(child))?.edited).toBe(true)
-    expect(kept.pages?.filter((p) => p.changed).map((p) => p.key)).toContain(child)
-    expect(kept.pages?.map((p) => p.key)).toContain(warning)
-    const merge = await s.editor.call(`${WORKSPACES}/${key}/publish`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ accept: ['publishes-shared-draft'] }),
-    })
-    expect(merge.status).toBe(409)
-    expect(((await merge.json()) as { message: string }).message).toBe(COVERED)
-  }, 60_000)
-
-  test('a covered draft below that is left out holds nothing back', async () => {
-    const s = await site({ workspaceOnly: true })
-    const parent = await s.page('Hours')
-    const warning = await s.page('Warning', s.policyType, parent)
-    expect((await s.ask(s.editor, 'unpublish', { page: warning })).outcome).toBe('done')
-    const done = await s.ask(s.editor, 'publish', {
-      page: parent,
-      values: s.values('Typed', 'Hours'),
-      below: true,
-      includeUnpublished: false,
-      send: false,
-    })
-    expect(done, JSON.stringify(done)).toMatchObject({ outcome: 'done', route: 'to-main' })
-    expect(await s.body(parent)).toBe('Typed')
-    expect((await s.doc(warning))?.published).toBe(false)
-  }, 60_000)
-
-  test('a page covered since it was opened is kept too; its take-down is judged as one', async () => {
-    const s = await site({ workspaceOnly: true })
-    const key = await s.page('Recall', s.policyType)
-    const kept = await s.ask(s.editor, 'publish', {
-      page: key,
-      values: s.values('Changed', 'Recall'),
-      send: false,
-    })
-    expect(kept).toMatchObject({ outcome: 'needs-approval', workspace: { name: 'Recall' } })
-    expect((await s.openWorkspaces()).map((w) => Boolean(w.sent))).toEqual([false])
-    const down = await s.ask(s.editor, 'unpublish', { page: key, send: false })
-    expect(down).toMatchObject({ outcome: 'done', route: 'to-main' })
-    expect((await s.doc(key))?.published).toBe(false)
-  }, 60_000)
-})
-
 describe("the buttons' writes, as the built-in ones wrote them (story 785)", () => {
   test('the audit log, the change, its history and the events of each are as before', async () => {
-    const s = await site({ workspaceOnly: true })
+    const s = await site()
     const who = s.editor
-    const page = { parent: await s.page('Asked'), name: 'Asked', child: 'Asked below' }
-    const made = await s.ask(s.admin, 'save-draft', {
-      values: s.newPage(page.child, s.noteType, page.parent),
-    })
-    expect(made.outcome, JSON.stringify(made)).toBe('done')
-    const _at = new Date(Date.now() + 86_400_000).toISOString()
+    const page = { key: await s.page('Asked'), name: 'Asked' }
     const typed = (key: string, name: string, text: string) => ({
       ...s.values(text, name),
       id: key,
@@ -683,41 +601,31 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
       template: null,
       parent: null,
     })
-    /** The one request each button makes now (`publish-to-main-model.js`). */
+    const published = async (workspace: string) => {
+      const done = await s.ask(who, 'workspace', { workspace, send: false })
+      expect(done.outcome, JSON.stringify(done)).toBe('done')
+    }
     const now: Record<string, (key: string, name: string, text: string) => Promise<void>> = {
       aside: async (key, name, text) => {
-        const done = await s.ask(who, 'save-draft', {
+        const { workspace } = await s.drafted(who, `${name} aside`, {
           page: key,
           values: typed(key, name, text),
-          into: { name: `${name} aside` },
         })
-        expect(done.outcome, JSON.stringify(done)).toBe('done')
-        const discarded = await who.call(`${WORKSPACES}/${done.workspace?.key}`, {
-          method: 'DELETE',
-        })
-        expect(discarded.status).toBeLessThan(300)
+        expect((await who.del(`${WORKSPACES}/${workspace.key}`)).status).toBeLessThan(300)
       },
       publish: async (key, name, text) => {
-        const done = await s.ask(who, 'publish', {
+        const { workspace } = await s.drafted(who, name, {
           page: key,
-          send: false,
           values: typed(key, name, text),
         })
-        expect(done.outcome, JSON.stringify(done)).toBe('done')
+        await published(workspace.key)
       },
-      descendants: async (key, name, text) => {
-        const done = await s.ask(who, 'publish', {
-          page: key,
-          send: false,
-          values: typed(key, name, text),
-          below: true,
-          includeUnpublished: true,
-        })
+      unpublish: async (key, name) => {
+        const { key: workspace } = await s.workspace(name, who)
+        const inside = { 'crombolo-workspace': workspace }
+        const done = await s.ask(who, 'unpublish', { page: key }, inside)
         expect(done.outcome, JSON.stringify(done)).toBe('done')
-      },
-      unpublish: async (key) => {
-        const done = await s.ask(who, 'unpublish', { page: key, send: false })
-        expect(done.outcome, JSON.stringify(done)).toBe('done')
+        await published(workspace)
       },
     }
     const ids = async (table: 'audit_entry' | 'content_version_record') =>
@@ -741,8 +649,6 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
     const since = async (m: Awaited<ReturnType<typeof mark>>, p: typeof page) => {
       const plain = (text: unknown) =>
         String(text ?? '')
-          .split(p.child)
-          .join('<below>')
           .split(p.name)
           .join('<page>')
       const audit = (
@@ -812,7 +718,7 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
       '<page>',
       `Published "<page>": ${pages} page(s), 0 move(s) or delete(s)`,
     ]
-    /** What each wrote when the browser sent its steps one at a time, as recorded in 0.110.0. */
+    /** What each writes, in order. */
     const before: Record<string, { audit: Wrote[]; events: string[]; nodes: number }> = {
       aside: {
         audit: [
@@ -826,26 +732,13 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
       publish: {
         audit: [
           OPENED,
-          ['SaveAndPublish', 'Document', '<page>', THERE],
+          ['Save', 'Document', '<page>', THERE],
           ['Save', 'Document', '<page>', MERGED],
           ['Publish', 'Document', '<page>', MERGED],
           merge(1),
         ],
         events: ['Document published', 'Document saved'],
         nodes: 1,
-      },
-      descendants: {
-        audit: [
-          OPENED,
-          ['Save', 'Document', '<page>', THERE],
-          ['PublishWithDescendants', 'Document', '<page>', THERE],
-          ['Save', 'Document', '<page>', MERGED],
-          ['Publish', 'Document', '<page>', MERGED],
-          ['Publish', 'Document', '<below>', MERGED],
-          merge(2),
-        ],
-        events: ['Document published', 'Document published', 'Document saved'],
-        nodes: 2,
       },
       unpublish: {
         audit: [
@@ -861,12 +754,11 @@ describe("the buttons' writes, as the built-in ones wrote them (story 785)", () 
     for (const [does, text] of [
       ['aside', 'Set aside'],
       ['publish', 'Typed'],
-      ['descendants', 'All below'],
       ['unpublish', ''],
     ] as const) {
       const then = await mark()
       await (now[does] as (k: string, n: string, t: string) => Promise<void>)(
-        page.parent,
+        page.key,
         page.name,
         text,
       )
@@ -903,7 +795,7 @@ const CLOSED = 'A page you may not open'
 
 /** Team with Secret below it, and somebody who has all but *Read* at Secret. */
 async function closedBelow(type: 'noteType' | 'policyType' = 'noteType') {
-  const s = await site({ workspaceOnly: true })
+  const s = await site()
   const team = await s.page('Team')
   const secret = await s.page('Secret', s[type], team)
   const groups = new UserGroupRepository(s.db)
@@ -932,28 +824,29 @@ async function closedBelow(type: 'noteType' | 'policyType' = 'noteType') {
     expect(JSON.stringify(answer)).not.toContain('Secret')
     return answer
   }
-  return { ...s, team, secret, narrow, asked }
+  /** The closed-out person made a member of a workspace. */
+  const joins = async (workspace: string) => {
+    const answer = await s.admin.post(`${WORKSPACES}/${workspace}/members`, {
+      email: 'narrow@example.com',
+    })
+    expect(answer.status, await answer.clone().text()).toBeLessThan(300)
+  }
+  /** A page moved to Main's recycle bin, by a workspace of its own. */
+  const gone = async (page: string) => {
+    const bin = await s.workspace('Bin')
+    const answer = await s.admin.call(`${V1}/document/${page}/move-to-recycle-bin`, {
+      method: 'PUT',
+      headers: { 'crombolo-workspace': bin.key },
+    })
+    expect(answer.status, await answer.clone().text()).toBeLessThan(300)
+    const done = await s.ask(s.admin, 'workspace', { workspace: bin.key, accept: ['page-deleted'] })
+    expect(done.outcome, JSON.stringify(done)).toBe('done')
+  }
+  return { ...s, team, secret, narrow, asked, joins, gone }
 }
 
 describe('with the pages below, one of them closed to the person (story 1272)', () => {
-  for (const action of ['publish', 'unpublish'] as const)
-    test(`${action}: done as before, and the page isn’t named`, async () => {
-      const s = await closedBelow()
-      const tried = await s.asked(action, { dryRun: true })
-      expect(tried).toMatchObject({ outcome: 'done', dryRun: true })
-      expect(tried.pages?.map(({ name }) => name)).toEqual(['Team', CLOSED])
-      const done = await s.asked(action, {})
-      expect(done).toMatchObject({ outcome: 'done', route: 'to-main' })
-      expect(done.pages?.map(({ name, changed }) => [name, changed])).toEqual([
-        ['Team', true],
-        [CLOSED, true],
-      ])
-      expect((await s.doc(s.secret))?.published).toBe(action === 'publish')
-      const told = await s.ask(s.admin, action, { page: s.team, below: true, dryRun: true })
-      expect(told.pages?.map(({ name }) => name)).toEqual(['Team', 'Secret'])
-    }, 60_000)
-
-  test('unpublish in a workspace', async () => {
+  test('unpublish in a workspace: done as before, and the page isn’t named', async () => {
     const s = await closedBelow()
     const spring = await s.workspace('Spring', s.narrow)
     const inside = { 'crombolo-workspace': spring.key }
@@ -962,36 +855,170 @@ describe('with the pages below, one of them closed to the person (story 1272)', 
       expect(answer).toMatchObject({ outcome: 'done', route: 'workspace' })
       expect(answer.pages?.map(({ name }) => name)).toEqual(['Team', CLOSED])
     }
+    const own = await s.workspace('Summer')
+    const told = await s.ask(
+      s.admin,
+      'unpublish',
+      { page: s.team, below: true, dryRun: true },
+      { 'crombolo-workspace': own.key },
+    )
+    expect(told.pages?.map(({ name }) => name)).toEqual(['Team', 'Secret'])
   }, 60_000)
 
-  test('publish, with a draft of it in Main taken too', async () => {
+  for (const type of ['noteType', 'policyType'] as const)
+    test(`in Main nothing is done with them, and no page is named: ${type} (story 1119)`, async () => {
+      const s = await closedBelow(type)
+      const before = await s.counts()
+      for (const action of ['publish', 'unpublish'] as const)
+        for (const dryRun of [true, false])
+          for (const more of [{}, { ifCovered: 'refuse' }, { includeUnpublished: true }])
+            expect(await s.asked(action, { dryRun, ...more }), action).toMatchObject({
+              outcome: 'refused',
+              reasons: [MAIN_MERGE_ONLY_WORDS],
+            })
+      const at = `${V1}/document/${s.team}`
+      for (const [path, body] of [
+        ['publish-with-descendants', { includeUnpublishedDescendants: true, cultures: [] }],
+        ['unpublish', { cultures: null }],
+      ] as const) {
+        const answer = await s.narrow.put(`${at}/${path}`, body)
+        expect(answer.status, path).toBe(409)
+        const said = await answer.text()
+        expect(said).toContain('Main takes changes only from a workspace')
+        expect(said).not.toContain('Secret')
+      }
+      const timed = await s.narrow.post(`${PUBLISHING}/schedule`, {
+        page: s.team,
+        below: true,
+        publishAt: new Date(Date.now() + 3_600_000).toISOString(),
+      })
+      expect(timed.status).toBe(409)
+      expect(await timed.json()).toEqual({
+        message: 'A page has no time of its own. Schedule the workspace.',
+      })
+      expect(await s.counts()).toEqual(before)
+    }, 60_000)
+
+  test('taken down from Main as a change of its own: done, and the page isn’t named', async () => {
     const s = await closedBelow()
-    await s.ask(s.admin, 'save-draft', { page: s.secret, values: s.values('Draft', 'Secret') })
-    for (const dryRun of [true, false])
-      expect((await s.asked('publish', { dryRun })).takes).toEqual([
-        { key: s.secret, name: CLOSED },
-      ])
-    expect(await s.body(s.secret)).toBe('Draft')
+    const made = await s.asked('unpublish', { asChange: true })
+    expect(made).toMatchObject({ outcome: 'done', workspace: null })
+    expect(made.pages?.map(({ name }) => name)).toEqual(['Team', CLOSED])
   }, 60_000)
 
-  test('publish, with what it can’t be published for', async () => {
+  test('its workspace can’t be published for an empty field: the page is named, and not the field', async () => {
     const s = await closedBelow()
-    await s.ask(s.admin, 'save-draft', { page: s.secret, values: s.values('', 'Secret') })
-    const answer = await s.asked('publish', {})
-    expect(answer).toMatchObject({ outcome: 'refused', blocked: [{ name: CLOSED }] })
-  }, 60_000)
-
-  test('publish, with a workflow covering it', async () => {
-    const s = await closedBelow('policyType')
-    const refused = await s.asked('publish', { ifCovered: 'refuse' })
-    expect(refused).toMatchObject({
-      reasons: [`Sign-off covers "${CLOSED}".`],
-      covered: { workflow: 'Sign-off', page: CLOSED },
+    const { workspace } = await s.drafted(s.admin, 'Spring', {
+      page: s.secret,
+      values: s.values('', 'Secret'),
     })
-    for (const dryRun of [true, false]) {
-      const sent = await s.asked('publish', { dryRun })
-      expect(sent.outcome).toBe('sent')
-      expect(sent.pages?.map(({ name }) => name)).toEqual(['Team', CLOSED])
+    await s.joins(workspace.key)
+    const untold = '“Secret” isn’t ready to be published. Someone who may open it can see why.'
+    const whole = `"Secret": Required: 'Body' must have a value before publishing.`
+    const publishAt = new Date(Date.now() + 3_600_000).toISOString()
+    for (const [who, says] of [
+      [s.narrow, untold],
+      [s.admin, whole],
+    ] as const) {
+      for (const body of [{ dryRun: true }, { publishAt, dryRun: true }, { publishAt }, {}]) {
+        const answer = await s.ask(who, 'workspace', { workspace: workspace.key, ...body })
+        expect(answer, JSON.stringify(body)).toMatchObject({ outcome: 'refused', reasons: [says] })
+        if (who === s.narrow) expect(JSON.stringify(answer)).not.toContain('Body')
+      }
+      for (const body of [
+        { rehearse: true },
+        { rehearse: false },
+        { rehearse: true, at: publishAt },
+      ]) {
+        const answer = await who.post(`${WORKSPACES}/${workspace.key}/publish`, body)
+        expect(answer.status, JSON.stringify(body)).toBe(409)
+        const { blockers } = (await answer.json()) as { blockers: string[] }
+        expect(blockers, JSON.stringify(body)).toEqual([says])
+      }
     }
+  }, 60_000)
+
+  test('who may see it names a page that is gone: the page is named, and not why', async () => {
+    const s = await closedBelow()
+    const login = await s.page('Login')
+    const group = await s.admin.post(`${V1}/member-group`, { name: 'Friends' })
+    expect(group.status).toBeLessThan(300)
+    const work = await s.workspace('Spring')
+    const limited = await s.admin.call(`${V1}/document/${s.secret}/public-access`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': work.key },
+      body: JSON.stringify({
+        loginDocument: { id: login },
+        errorDocument: { id: login },
+        memberUserNames: [],
+        memberGroupNames: ['Friends'],
+      }),
+    })
+    expect(limited.status, await limited.clone().text()).toBeLessThan(300)
+    await s.gone(login)
+    await s.joins(work.key)
+    const says = {
+      narrow: '“Secret” isn’t ready to be published. Someone who may open it can see why.',
+      admin: '"Secret": who may see it names its error page, which is in the recycle bin in Main.',
+    }
+    for (const who of ['narrow', 'admin'] as const) {
+      const shown = await s[who].json<{ findings: Array<{ says: string }> }>(
+        `${WORKSPACES}/${work.key}/publish`,
+      )
+      expect(shown.findings.map((f) => f.says)).toEqual([says[who]])
+      expect(JSON.stringify(shown)).not.toContain('untold')
+      const stopped = await s[who].post(`${WORKSPACES}/${work.key}/publish`, {})
+      const answer = (await stopped.json()) as { blockers?: string[] }
+      // Who may not open the page may not change who sees it, and is refused before it is tried.
+      if (who === 'narrow') {
+        expect(stopped.status).toBe(403)
+        expect(JSON.stringify(answer)).not.toMatch(/sign-in|error page|Login/)
+      } else {
+        expect(stopped.status).toBe(409)
+        expect(answer.blockers).toEqual([says.admin])
+      }
+    }
+  }, 60_000)
+
+  test('a page made under one Main has binned since: the page it is under isn’t named', async () => {
+    const s = await closedBelow()
+    const { workspace } = await s.drafted(s.admin, 'Spring', {
+      values: s.newPage('Note', s.noteType, s.secret),
+    })
+    await s.gone(s.secret)
+    await s.joins(workspace.key)
+    const says =
+      'Its parent is in the recycle bin in Main: move "Note" somewhere in the workspace first. Move it to the top level to keep it there.'
+    for (const who of [s.narrow, s.admin]) {
+      const answer = await who.post(`${WORKSPACES}/${workspace.key}/publish`, { rehearse: true })
+      expect(answer.status).toBe(409)
+      const { blockers } = (await answer.json()) as { blockers: string[] }
+      expect(blockers).toEqual([says])
+    }
+  }, 60_000)
+
+  test('two published as one: what stops the page is said in its workspace’s name', async () => {
+    const s = await closedBelow()
+    const { workspace: first } = await s.drafted(s.admin, 'First', {
+      page: s.team,
+      values: s.values('Us', 'Team'),
+    })
+    const { workspace: then } = await s.drafted(s.admin, 'Then', {
+      page: s.secret,
+      values: s.values('', 'Secret'),
+    })
+    for (const { key } of [first, then]) await s.joins(key)
+    const answer = await s.narrow.post(`${WORKSPACES}/publish`, {
+      workspaces: [first.key, then.key],
+      rehearse: true,
+    })
+    expect(answer.status).toBe(409)
+    const { blockers } = (await answer.json()) as { blockers: string[] }
+    expect(blockers).toHaveLength(1)
+    expect(blockers[0]).toStartWith('In "Then": ')
+    expect(blockers[0]).toEndWith(
+      '“Secret” isn’t ready to be published. Someone who may open it can see why.',
+    )
+    expect(blockers[0]).not.toContain('Body')
   }, 60_000)
 })

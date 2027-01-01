@@ -7,10 +7,10 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ChangeRepository, DictionaryRepository, fileHash } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { undone } from './support/undone.ts'
 
 setDefaultTimeout(120_000)
 
@@ -160,16 +160,15 @@ describe(`undoing keeps the work of others (${dialectUnderTest})`, () => {
     await word(bob, 'Bye', 'Bye')
     const after = await newest(DICTIONARY)
     expect(after.id).not.toBe(brought.id)
-    await done(await undo(after.id))
-    await done(await undo(brought.id))
+    await undone(ada, after.id)
+    await undone(ada, brought.id)
     expect(await words()).toEqual({ Greeting: 'Hello' })
-    await done(await undo(first.id))
+    await undone(ada, first.id)
     expect(await words()).toEqual({})
     ids.clear()
   })
 
   test('two people changing the dictionary by turns keep a change each time', async () => {
-    aboutMain('1119')
     await rest()
     await word(ada, 'One', 'first')
     const one = await newest(DICTIONARY)
@@ -178,19 +177,20 @@ describe(`undoing keeps the work of others (${dialectUnderTest})`, () => {
     await word(ada, 'Three', 'again')
     const three = await newest(DICTIONARY)
     expect(new Set([one.id, two.id, three.id]).size).toBe(3)
-    // One person going on by themselves stays in one change.
     await word(ada, 'Three', 'once more')
-    expect((await newest(DICTIONARY)).id).toBe(three.id)
+    const more = await newest(DICTIONARY)
+    expect(more.id).not.toBe(three.id)
 
     const all = { One: 'first', Two: 'theirs', Three: 'once more' }
     expect(await inTheWay(two.id)).toMatchObject([{ key: DICTIONARY }])
     expect(await inTheWay(one.id)).not.toEqual([])
     expect(await words()).toEqual(all)
-    await done(await undo(three.id))
+    await undone(ada, more.id)
+    await undone(ada, three.id)
     expect(await words()).toEqual({ One: 'first', Two: 'theirs' })
-    await done(await undo(two.id))
+    await undone(ada, two.id)
     expect(await words()).toEqual({ One: 'first' })
-    await done(await undo(one.id))
+    await undone(ada, one.id)
     ids.clear()
   })
 
@@ -206,12 +206,11 @@ describe(`undoing keeps the work of others (${dialectUnderTest})`, () => {
     await style(ada, green)
     expect(await inTheWay(two.id)).toMatchObject([{ key: CSS }])
     expect(css()).toBe(green)
-    for (const id of [(await newest(CSS)).id, two.id, one.id]) await done(await undo(id))
+    for (const id of [(await newest(CSS)).id, two.id, one.id]) await undone(ada, id)
     expect(css()).toBe(black)
   })
 
   test('a workspace published while someone has a change open is kept apart from it', async () => {
-    aboutMain('1119')
     await rest()
     await word(ada, 'Mine', 'first')
     const { key } = (await (
@@ -223,7 +222,7 @@ describe(`undoing keeps the work of others (${dialectUnderTest})`, () => {
     await word(ada, 'Mine', 'second')
     expect(await inTheWay(published.id)).toMatchObject([{ key: DICTIONARY }])
     expect(await words()).toEqual({ Mine: 'second', Sale: 'Sale' })
-    for (const { id } of (await holding(DICTIONARY)).slice(0, 3)) await done(await undo(id))
+    for (const { id } of (await holding(DICTIONARY)).slice(0, 3)) await undone(ada, id)
     expect(await words()).toEqual({})
     ids.clear()
   })
@@ -260,7 +259,6 @@ describe(`undoing keeps the work of others (${dialectUnderTest})`, () => {
   })
 
   test('a file changed since by nothing recorded is in the way, and says so', async () => {
-    aboutMain('1119')
     await rest()
     await word(ada, 'Greeting', 'Hello')
     const { id } = await newest(DICTIONARY)
@@ -279,7 +277,7 @@ describe(`undoing keeps the work of others (${dialectUnderTest})`, () => {
     const language = { name: 'Danish', isDefault: false, isMandatory: false, fallbackIsoCode: null }
     await done(await ada.post(`${V1}/language`, { ...language, isoCode: 'da-DK' }))
     const made = await newest('schema/languages.ts')
-    expect(await undo(made.id).then((answer) => answer.status)).toBe(200)
+    await undone(ada, made.id)
     await rest()
     await done(
       await ada.post(`${V1}/data-type`, {
@@ -295,8 +293,7 @@ describe(`undoing keeps the work of others (${dialectUnderTest})`, () => {
     const typed = items[0] as Listed
     const [file] = await changes.itemsOf(typed.id)
     expect(file?.path).toMatch(/data-types/)
-    const undone = await undo(typed.id)
-    expect(undone.status, await undone.clone().text()).toBe(200)
+    await undone(ada, typed.id)
   })
 
   test('two people saving at the same moment are each kept with their own', async () => {

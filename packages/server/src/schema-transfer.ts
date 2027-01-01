@@ -209,11 +209,25 @@ export function workflowsChanged(
 export const FILES_BEHIND =
   "The files here are older than the site's definitions, so nothing was changed. Bring what was changed since into them first."
 
-const NOT_WRITABLE = {
-  schema: "This site's schema changes only with a deploy, so it can't be changed here.",
-  administrator:
-    'This site takes its workflows and member types from its own code. Change them there and release it.',
-} as const
+const SET_BY_CODE = [
+  { what: 'Workflows', folder: 'components/workflows/', is: isWorkflowPath },
+  { what: 'Member types', folder: 'schema/member-types/', is: isMemberTypePath },
+  {
+    what: 'User groups',
+    folder: 'schema/user-groups/',
+    is: (path: string) => /^(schema\/)?user-groups\//.test(path),
+  },
+]
+
+/** What an edit of these files is told where the site's code alone sets them. Pure. */
+export function setByCode(paths: readonly string[]): string {
+  const kinds = SET_BY_CODE.filter(({ is }) => paths.some(is))
+  if (kinds.length === 0 || !paths.every((path) => kinds.some(({ is }) => is(path))))
+    return "This site's schema changes only with a deploy, so it can't be changed here."
+  const named = kinds.map(({ what }, at) => (at === 0 ? what : what.toLowerCase())).join(' and ')
+  const folders = kinds.map(({ folder }) => folder).join(' and ')
+  return `${named} can't be changed here, as this site's code sets them. Change them in ${folders} then restart the server.`
+}
 
 /** How the audit log says where a change came from. */
 const FROM: Record<SchemaEditBy, string> = {
@@ -900,7 +914,7 @@ export function createSchemaTransfer(
       by: SchemaEditBy = 'schema',
     ): Promise<SchemaOutcome<SchemaEditResult>> {
       if (!config.schemaWritable && by !== 'host')
-        return refused(409, NOT_WRITABLE[by], undefined, 'not-writable')
+        return refused(409, setByCode(Object.keys(asked.edits)), undefined, 'not-writable')
       const asksWrongly = editProblem(asked, by)
       if (asksWrongly) return asksWrongly
       const early = await notReady()

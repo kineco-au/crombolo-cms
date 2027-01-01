@@ -9,7 +9,6 @@ import {
   ContentTypeRepository,
   WebhookDeliveryRepository,
 } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -57,6 +56,7 @@ async function site() {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    asksMain: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -146,7 +146,6 @@ const NOBODY = { kept: [], webhooks: [], people: [], code: [] }
 
 describe(`a blueprint published (${dialectUnderTest})`, () => {
   test('nobody is told of it as of a page: made, renamed and deleted', async () => {
-    aboutMain('1119')
     const { h, send, ok, body, inWorkspace, told, keyOf } = await site()
     let page = ''
     let blueprint = ''
@@ -182,13 +181,12 @@ describe(`a blueprint published (${dialectUnderTest})`, () => {
     )
     const gone = await told(blueprint)
     const main = await send('POST', `${V1}/document-blueprint`, body('Straight in'))
-    const straight = main.ok ? await told(keyOf(main)) : main.status
-    expect({ made, asked, renamed, gone, straight }).toEqual({
+    expect({ made, asked, renamed, gone, straight: main.status }).toEqual({
       made: NOBODY,
       asked: 404,
       renamed: NOBODY,
       gone: NOBODY,
-      straight: main.ok ? NOBODY : 409,
+      straight: 409,
     })
     const entries = await new AuditLog(h.server.db).page({}, { limit: 100 })
     const its = entries.items.filter((entry) => entry.entityKey === blueprint)
@@ -196,7 +194,6 @@ describe(`a blueprint published (${dialectUnderTest})`, () => {
   })
 
   test('an open back office is told of it as a blueprint, and of a page as a page', async () => {
-    aboutMain('1119')
     const { ok, body, inWorkspace, keyOf } = await site()
     let page = ''
     let blueprint = ''

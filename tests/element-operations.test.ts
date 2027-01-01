@@ -24,7 +24,6 @@ import {
 } from '@crombolo/core'
 import { AuditLog, NodeRepository } from '@crombolo/data'
 import { createElementEventSink, createElementPort } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
@@ -134,7 +133,6 @@ describe('the audit entries', () => {
   })
 
   test('the back office writes them once too, from the operations and not the router', async () => {
-    aboutMain('1119')
     const { h, audit } = await site()
     const response = await h.post(`${V1}/element`, {
       documentType: { id: SYSTEM_CONTENT_TYPE_KEYS.Menu },
@@ -156,7 +154,11 @@ describe('the audit entries', () => {
     )
 
     const entries = await audit(key)
-    expect(entries.map((e) => e.action)).toEqual(['Create', 'Publish', 'Move'])
+    // Each is made in a workspace, and is live as that is published.
+    const there = entries.filter((e) => e.detail?.startsWith('In the workspace "'))
+    expect(there.map((e) => e.action)).toEqual(['Create', 'Move'])
+    const live = entries.filter((e) => !there.includes(e))
+    expect(live.map((e) => e.action)).toEqual(['Create', 'Publish', 'Move'])
     for (const entry of entries)
       expect(entry).toMatchObject({ category: 'content', source: 'request', entityKey: key })
     expect(entries[0]?.userName).toBeTruthy()

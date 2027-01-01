@@ -1,6 +1,6 @@
 # 1088 — A workspace reads an item’s place from one module
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.119.0
 **Depends on:** 1087, 1141
 
 ## Story
