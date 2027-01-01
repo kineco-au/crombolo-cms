@@ -7,7 +7,14 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { BLOCK_ONLY_ELEMENT_TYPE, expect, inMain, settle } from './fixtures.ts'
+import {
+  BLOCK_ONLY_ELEMENT_TYPE,
+  expect,
+  inMain,
+  settle,
+  workInMain,
+  workInWorkspace,
+} from './fixtures.ts'
 
 export const API = '/umbraco/management/api/v1'
 
@@ -910,10 +917,12 @@ export const SCREENS: Screen[] = [
     name: "A form's field",
     covers: ['Crombolo.Modal.FormField'],
     open: async (page) => {
+      await workInWorkspace(page)
       await page.goto(NEW_FORM_TYPE)
       await page.getByRole('button', { name: 'Add a field' }).click()
       return 'crombolo-form-field-modal'
     },
+    close: workInMain,
   },
   {
     name: 'A picture',
@@ -1041,11 +1050,15 @@ export const SCREENS: Screen[] = [
           json: { takes: true, answering: true, locked: false, languages: ['en-US'], items: [] },
         }),
       )
+      await workInWorkspace(page)
       await page.goto(`${SETTINGS}/search/synonyms`)
       await page.locator('crombolo-synonyms').getByRole('button', { name: 'Add synonyms' }).click()
       return 'crombolo-synonyms-modal'
     },
-    close: (page) => page.unroute('**/crombolo/api/synonyms**'),
+    close: async (page) => {
+      await page.unroute('**/crombolo/api/synonyms**')
+      await workInMain(page)
+    },
   },
   {
     name: 'View as a group',
@@ -1088,6 +1101,7 @@ export const SCREENS: Screen[] = [
     name: 'A personalised part',
     covers: ['Crombolo.Modal.PersonalisedPart'],
     open: async (page) => {
+      await workInWorkspace(page)
       await page.goto(
         '/crombolo/section/content/code/workspace/partial-view/create/parent/partial-view-root/null',
       )
@@ -1096,6 +1110,7 @@ export const SCREENS: Screen[] = [
       await page.getByText('A personalised part', { exact: true }).filter({ visible: true }).click()
       return 'crombolo-personalised-part-modal'
     },
+    close: workInMain,
   },
   {
     name: "Page tools, on a block's own fields",
