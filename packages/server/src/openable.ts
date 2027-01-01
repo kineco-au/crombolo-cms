@@ -42,8 +42,7 @@ const SECTIONS: Partial<Record<ItemKind, Parameters<typeof hasSection>[1]>> = {
 }
 
 /** What stands for something in a list the person may not open, where one is named at a time. */
-export const HIDDEN_PAGE = 'A page you may not open'
-export const HIDDEN_ITEM = 'An item you may not open'
+export { HIDDEN_ITEM, HIDDEN_PAGE } from '@crombolo/api-management/domain'
 
 /** Of these workspaces, those a person may not use. */
 export async function closedTo(

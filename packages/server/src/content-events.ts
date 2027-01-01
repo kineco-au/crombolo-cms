@@ -710,6 +710,8 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
         : element && (await elementAnnounced(options, tx, element, actor, pages))
       return { entry: named, ...(outbox ? { outbox } : {}) }
     }
+    // Story 1311: a blueprint is no page, and has no events of its own.
+    if (kind === 'blueprint') return { entry: named }
     const hook = webhookFor(event)
     const change = notificationFor(event)
     const webhook =
@@ -776,8 +778,9 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
         said.flatMap(({ outbox, at }) => (outbox ? [{ ...outbox, at }] : [])),
       )
     },
-    afterCommit(event) {
-      for (const live of liveEventsFor(event)) options.live?.(live)
+    afterCommit(event, _actor, kind) {
+      for (const live of liveEventsFor(event, kind)) options.live?.(live)
+      if (kind === 'blueprint') return
       if (changesWhatIsLive(event) && options.published && !publishedSoon) {
         // The events of one commit are told one after another: they make one announcement.
         publishedSoon = true
@@ -1045,7 +1048,7 @@ export function workspaceElementEventSink({
         ...entry,
         entityType: subject.entityType,
         entityKey: subject.entityKey,
-        entityName: subject.entityName,
+        entityName: subject.entityName ?? (event.type === 'deleted' ? (event.name ?? null) : null),
         detail: entry.detail ? `${where}. ${entry.detail}` : where,
       })
     },

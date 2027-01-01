@@ -14,6 +14,7 @@ import {
   problemResponse,
   ROOT_ACCESS,
 } from '@crombolo/core'
+import { HIDDEN_ITEM, namedOf } from '../named-items.ts'
 import type { MediaPort, PortFailure } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created, paging } from './content-type.ts'
@@ -94,6 +95,18 @@ function toMediaItem(item: DocumentTreeItem) {
     flags: [],
   }
 }
+
+/** What stands for a media item the person may not open. */
+const withheldMediaItem = (id: string) => ({
+  id,
+  isTrashed: false,
+  parent: null,
+  hasChildren: false,
+  extension: null,
+  mediaType: mediaTypeRef(id, 'icon-lock'),
+  variants: [{ culture: null, name: HIDDEN_ITEM }],
+  flags: [],
+})
 
 function toMediaRecycleBinItem(item: DocumentTreeItem) {
   return {
@@ -334,7 +347,8 @@ export function registerMediaHandlers(
     if (mode) params.set('rmode', mode.toLowerCase())
     if (format) params.set('format', format)
     const query = params.toString()
-    const found = await port.urls(ctx.url.searchParams.getAll('id'))
+    const { named } = await namedOf(ctx, 'media', ctx.url.searchParams.getAll('id'))
+    const found = await port.urls(named)
     return Response.json(
       found.map((m) => ({
         id: m.key,
@@ -346,7 +360,8 @@ export function registerMediaHandlers(
   })
 
   router.handle('GetMediaUrls', async (ctx) => {
-    const found = await port.urls(ctx.url.searchParams.getAll('id'))
+    const { named } = await namedOf(ctx, 'media', ctx.url.searchParams.getAll('id'))
+    const found = await port.urls(named)
     return Response.json(
       found.map((m) => ({
         id: m.key,
@@ -380,6 +395,8 @@ export function registerMediaHandlers(
   router.handle('GetTreeMediaAncestors', async (ctx) => {
     const descendantId = ctx.url.searchParams.get('descendantId')
     if (!descendantId) return Response.json([])
+    const { named } = await namedOf(ctx, 'media', [descendantId])
+    if (named.length === 0) return Response.json([])
     return Response.json((await port.treeAncestors(descendantId)).map((i) => toMediaTreeItem(i)))
   })
   router.handle('GetTreeMediaSiblings', async (ctx) => {
@@ -399,14 +416,19 @@ export function registerMediaHandlers(
       items: window.items.map((v) => toMediaTreeItem(v.item, v.noAccess)),
     })
   })
-  router.handle('GetItemMedia', async (ctx) =>
-    Response.json((await port.items(ctx.url.searchParams.getAll('id'))).map(toMediaItem)),
-  )
+  router.handle('GetItemMedia', async (ctx) => {
+    const { named, closed } = await namedOf(ctx, 'media', ctx.url.searchParams.getAll('id'))
+    return Response.json([
+      ...(await port.items(named)).map(toMediaItem),
+      ...closed.map(withheldMediaItem),
+    ])
+  })
   router.handle('GetItemMediaAncestors', async (ctx) => {
-    const result = []
-    for (const id of ctx.url.searchParams.getAll('id'))
+    const { named, closed } = await namedOf(ctx, 'media', ctx.url.searchParams.getAll('id'))
+    const result: Array<{ id: string; ancestors: unknown[] }> = []
+    for (const id of named)
       result.push({ id, ancestors: (await port.treeAncestors(id)).map(toMediaItem) })
-    return Response.json(result)
+    return Response.json([...result, ...closed.map((id) => ({ id, ancestors: [] }))])
   })
   router.handle('GetItemMediaSearch', async (ctx) => {
     const page = paging(ctx)

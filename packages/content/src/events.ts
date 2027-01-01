@@ -100,7 +100,7 @@ export interface EventSink {
     actor: Actor,
     merging: readonly number[],
   ): Promise<void>
-  afterCommit?(event: DocumentEvent, actor: Actor): void
+  afterCommit?(event: DocumentEvent, actor: Actor, kind?: ContentKind): void
 }
 
 /** A sink that hears nothing: for tests and tools that announce nothing. */
@@ -111,8 +111,8 @@ export const both = (...sinks: EventSink[]): EventSink => ({
   async record(tx, event, actor) {
     for (const sink of sinks) await sink.record(tx, event, actor)
   },
-  afterCommit(event, actor) {
-    for (const sink of sinks) sink.afterCommit?.(event, actor)
+  afterCommit(event, actor, kind) {
+    for (const sink of sinks) sink.afterCommit?.(event, actor, kind)
   },
 })
 
@@ -277,14 +277,17 @@ export function notificationFor(event: DocumentEvent):
 
 /**
  * The live events an open backoffice drops its cached copy on, by Umbraco's
- * names: one per page the change touched. Pure.
+ * names: one per page the change touched, or of a blueprint's own. Pure.
  */
-export function liveEventsFor(event: DocumentEvent): Array<{
+export function liveEventsFor(
+  event: DocumentEvent,
+  kind?: ContentKind,
+): Array<{
   eventSource: string
   eventType: 'Created' | 'Updated' | 'Deleted' | 'Trashed'
   key: string
 }> {
-  const source = 'Umbraco:CMS:Document'
+  const source = kind === 'blueprint' ? 'Umbraco:CMS:DocumentBlueprint' : 'Umbraco:CMS:Document'
   const one = (eventType: 'Created' | 'Updated' | 'Deleted' | 'Trashed', key: string) => [
     { eventSource: source, eventType, key },
   ]

@@ -5,12 +5,12 @@
 import type { Db } from '../database.ts'
 import type { Migration } from '../migrations.ts'
 import { schemaOps } from '../schema-ops.ts'
-import { STATE_PUBLIC_BLOBS } from './public-blobs.ts'
+import { STATE_CHANGE_JOBS } from './change-jobs.ts'
 
 export const STATE_KEPT_PLACES = '{9e27c4b3-0190-4f6d-8b15-a3d07e5c0190}'
 
 export const keptPlacesMigration: Migration = {
-  from: STATE_PUBLIC_BLOBS,
+  from: STATE_CHANGE_JOBS,
   to: STATE_KEPT_PLACES,
   name: 'AddKeptPlaces',
   kind: 'expand',

@@ -846,7 +846,7 @@ for (const beside of [false, true])
       const given = await s.h.call(`${BACKOFFICE}/crombolo/api/seo/type`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json', 'crombolo-workspace': workspace },
-        body: JSON.stringify({ contentType: 'contentPage', seo: { description: 'title' } }),
+        body: JSON.stringify({ contentType: 'contentPage', seo: { description: '{title}' } }),
       })
       expect(given.status, await given.clone().text()).toBe(200)
       const found = async () => ({
@@ -860,14 +860,18 @@ for (const beside of [false, true])
             ).meta.description.value ?? null,
           noted: (await new UnfinishedWorkRepository(h.server.db).all()).length,
         }))),
-        file: /seo: \{[^}]*description: 'title'/.test(readFileSync(join(s.root, TYPE), 'utf8')),
+        file: /seo: \{[^\n]*description: '\{title\}'/.test(
+          readFileSync(join(s.root, TYPE), 'utf8'),
+        ),
         prepared: s.prepared(s.root),
       })
       const none = { type: null, told: null, file: false, ...left }
-      const all = { type: { description: 'title' }, told: 'Words', file: true, ...left }
+      const all = { type: { description: '{title}' }, told: 'Words', file: true, ...left }
       expect(await s.publish(workspace, 'publish:all-written'), s.answered()).toBe(true)
       expect(await found()).toEqual(none)
       expect(await s.publish(workspace, 'publish:to-place'), s.answered()).toBe(true)
+      // The server beside it reads the types' search fields again after ten seconds.
+      if (beside) await Bun.sleep(10_000)
       expect(await found()).toEqual(all)
     })
   })

@@ -134,7 +134,12 @@ function stopOnSignal(
     void (async () => {
       listening.stop(false)
       const until = Date.now() + within
-      while (listening.pendingRequests > 0 && Date.now() < until && !stopping) await Bun.sleep(50)
+      const changes = () => {
+        const server = current()
+        return server && 'changesInHand' in server ? server.changesInHand() : 0
+      }
+      const inHand = () => listening.pendingRequests + changes()
+      while (inHand() > 0 && Date.now() < until && !stopping) await Bun.sleep(50)
       if (!stopping) stop(why, code)
     })()
   }
