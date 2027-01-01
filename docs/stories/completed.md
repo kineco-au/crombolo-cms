@@ -1059,6 +1059,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1340` | Publish alone publishes what others wrote in a workspace (0.118.0) | must | S | done | 1119 |
 | `1354` | What is in the recycle bin doesn't keep a Library folder from being deleted (0.118.0) | must | S | done | 1273 |
 | `1355` | Save waits for a file that is on its way (0.118.0) | must | S | done | 581 |
+| `1349` | Edit in workspace is one click, and a workspace is renamed from the bar (0.118.0) | must | M | done | 1119 |
+| `1357` | The code editor knows the workspace's types (0.118.0) | must | S | done | 392, 747, 1114 |
 
 ### Epic T — Types and templates
 

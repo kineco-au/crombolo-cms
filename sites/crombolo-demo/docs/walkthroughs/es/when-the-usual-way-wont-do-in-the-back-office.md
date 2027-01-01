@@ -9,11 +9,11 @@ Las aprobaciones valen para todos. Estas son las formas de saltárselas, y cada 
 
 ### Sáltate un flujo de trabajo
 
-Un flujo de trabajo puede permitir que quienes publican se lo salten: ábrelo en **Settings**, **Workflows**, luego **Settings**, y activa **Publishers may skip it**. Verán **Publish without approval** en lugar de **Save and publish**.
+Un flujo de trabajo puede permitir que quienes publican se lo salten: ábrelo en **Settings**, **Workflows**, luego **Settings**, y activa **Publishers may skip it**. Al enviar un espacio de trabajo a aprobación, podrán marcar **Skip this approval** junto a ese flujo de trabajo. El botón pasa a decir **Publish**.
 
 ### Publica sin aprobación
 
-Un administrador siempre puede publicar sin aprobación, dando un motivo en **Reason**. Se avisa a quienes aprueban.
+Un administrador puede publicar un espacio de trabajo que espera aprobación. Ábrelo en **Workspaces**, elige **View request** y después **Publish without approval**, e indica un motivo en **Reason**. Se avisa a quienes aprueban.
 
 ### Pasa el trabajo a otra persona
 

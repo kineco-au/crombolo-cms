@@ -4,6 +4,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { fileAudit } from '../packages/cli/src/support/file-audit.ts'
+import { dataTypeKeyFor, typeKeyFor } from '../packages/schema/src/keys.ts'
 import { ADMIN, signInAsGroup } from './support/harness.ts'
 import {
   cli,
@@ -57,6 +58,30 @@ test.each([
   ['scripts/a/b.js', 'a', null, 'Delete', 'Script', '/a/b.js'],
 ] as const)('%s in the audit log', (key, was, next, action, entityType, entityKey) => {
   expect(fileAudit(key, was, next, 'Shop')).toMatchObject({ action, entityType, entityKey })
+})
+
+const KEY = 'b1f5f8b0-6a0c-4a53-9a0b-0d2f4b8f1252'
+const named = (name: string, key = '') =>
+  `export const a = pageType({\n  name: '${name}',\n${key}})\n`
+
+test.each([
+  ['content-types/shop/page', null, named('Page'), 'DocumentType', typeKeyFor('document', 'page')],
+  ['content-types/page', named('Page'), null, 'DocumentType', typeKeyFor('document', 'page')],
+  ['content-types/page', null, named('Page', `  key: '${KEY}',\n`), 'DocumentType', KEY],
+  ['media-types/film', null, named('Page'), 'MediaType', typeKeyFor('media', 'film')],
+  ['member-types/fan', null, named('Page'), 'MemberType', typeKeyFor('member', 'fan')],
+  ['data-types/shade', null, named('Page'), 'DataType', dataTypeKeyFor('shade')],
+] as const)(
+  'a type is in the audit log by its name: %s',
+  (path, was, next, entityType, entityKey) => {
+    const entry = fileAudit(`components/${path}.type.ts`, was, next, 'Shop')
+    expect(entry).toMatchObject({ entityType, entityKey, entityName: 'Page' })
+  },
+)
+
+test('a type whose file gives no name is named by its alias', () => {
+  const entry = fileAudit('components/content-types/page.type.ts', null, 'broken', 'Shop')
+  expect(entry).toMatchObject({ entityType: 'DocumentType', entityName: 'page' })
 })
 
 describe('a file made in a workspace from the command line (story 1227)', () => {

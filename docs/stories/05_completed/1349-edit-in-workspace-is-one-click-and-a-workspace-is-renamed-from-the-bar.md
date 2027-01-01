@@ -39,4 +39,4 @@ Design board, approved by the maintainer 2027-01-01 (version `1798792646-5e70`):
 - [x] Somebody who may make no workspace sees what they see today. No button where there is none to work in: `buttonOf`'s table, and each bar's condition in `tests/main-read-only-model.test.ts`.
 - [x] A browser test of the button, of its menu with and without workspaces that change the item, and of renaming. `edit-in-workspace.browser.ts` and the other specs that choose *New workspace* go the new way. The two new tests, and `editInNewWorkspace` in `tests/browser/fixtures.ts`, which the others use.
 - [x] No operation is added, so nothing joins the pairs and sequences of `938`. `POST workspaces` and `PATCH workspaces/{key}` were there.
-- [ ] `docs/workspaces.md`, the release notes' opening and the walkthroughs (`1125`) say the new steps. `docs/workspaces.md` does; the other two are `1125`'s to finish.
+- [x] `docs/workspaces.md`, the release notes' opening and the walkthroughs (`1125`) say the new steps. The sixteen guides of the back office were followed by hand with the new button, 2027-01-01.

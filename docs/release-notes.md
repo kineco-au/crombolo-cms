@@ -6,6 +6,32 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Main is read only
+
+**Main is what visitors see, and nobody changes it directly any more.** Pages, media, the Library, types, templates and other code are changed in a workspace, by everyone, administrators included. Main changes when the workspace is published.
+
+- **A change** is what alters Main. It has one id from when it is begun until it is reverted. **A workspace** is where people work on a change.
+- **To change a page:** open it and choose *Edit in workspace*. It opens in a new workspace. Change it and choose *Save*. Choose *Publish* beside the workspace's name, then *Publish* on the page that opens.
+- **To take a page down or put it back up:** *Unpublish…* or *Publish…* on the page, now or at a time. It needs no workspace.
+
+**Where things went**
+
+- **Your drafts** are in a workspace with your name, such as *Priya Nair's drafts, 5 Jan 2027*. You are told at your next sign-in, with *Open* beside it. Nothing was published (1121).
+- **Times on a page.** Each time a page had to publish or unpublish is now a scheduled change, for the same time. Look under *Changes* (1122).
+- **Changes with no workspace,** such as a page taken down, a page restored, or a change from another site waiting to be applied, are under *Changes*, beside *Workspaces* (1148, 1149). One from another site is no longer among the workspaces.
+- **Taking back what was published** is called *Revert*, no longer *Undo*. A revert is a change too: nothing is different on the site until it is published (1119, 1325).
+
+**Upgrading: do these first**
+
+1. **Remove `CROMBOLO_WORKSPACES=false`,** or `workspaces: false` in `crombolo.config.ts`. A site with either doesn't start, and nothing is migrated, until it is gone (1114).
+2. **Run `crombolo upgrade check`.** It lists that first, then how many drafts and times will move, the files that use publishing calls that are gone, and what is in the recycle bin.
+3. **Scripts that call `crombolo`:** `--publish`, `--to-main` and `--skip-workflows` are refused before anything is changed, with exit code 2 and what to write instead. Name a workspace with `--workspace <name> --new`, then run `crombolo workspace publish <name> --yes`. The table under 1120 has each old form and its new one.
+4. **API clients:** a write with no workspace is refused with 409. Open one with `POST workspaces`, send its key as `Crombolo-Workspace` with each write, and publish it. A publish with a time is refused: schedule the workspace.
+5. **Give the *Content* section** to whoever changes media, types or settings and hasn't it. Without it they can only read them.
+6. **Replace every server soon.** Until a server of 0.117 is replaced it still takes a direct change to Main, and makes it live.
+
+Users, groups, members, member types, languages, the dictionary, hostnames, webhooks, workflows and folders are changed in Main as before. `docs/workspaces.md` opens with the whole list.
+
 ### Security
 
 - **A command-line token that was revoked is revoked (1263).** On SQLite, what one person did could be undone without a word when it met another person's trial of a publish, or a publish that was refused. The first had been told it was done. Three of these matter most:
@@ -649,6 +675,7 @@ point at `docs/stories/`.
 - **A banner doesn’t hide the row with *Save* (1346).** While the site was short of memory, or editing was paused, the banner across the top pushed the last row of the back office below the window. An administrator of a site short of memory couldn’t press *Save* with the mouse. The same is mended while viewing the back office as somebody else. 0.117.1 has the same fault: there, reach *Save* with Tab and press Enter. No migration.
 - **Save waits for a file that is still uploading (1355).** In a media item that varies by language, *Save* pressed too early saved the item without the file, and the file was gone from the screen. No migration.
 - **A language you add is shown as saved (1358).** After *Save*, the page stayed on *Add language*, and leaving it asked about unsaved changes, though the language had been added. 0.117.1 has the same fault. No migration.
+- **The code editor knows the types and components of your workspace (1357).** In a workspace, a template or a form that used a type, a field or a component made there was underlined in red, though it was right. 0.117.1 has the same fault. No migration.
 
 ### Hosting and upgrades
 

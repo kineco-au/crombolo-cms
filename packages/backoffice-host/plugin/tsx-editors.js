@@ -110,7 +110,7 @@ const refused = {
   otherwise: (status) => `the server answered ${status}`,
   strict: true,
 }
-const readTypes = callerOf('editor-types', refused)
+const readTypes = callerOf('editor-types', { ...refused, workspace: true })
 const readClasses = callerOf('tailwind-classes', refused)
 
 /** What the server checks a view against, and in which JSX mode; no libs if it will not say. */

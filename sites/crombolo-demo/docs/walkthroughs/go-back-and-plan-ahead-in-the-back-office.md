@@ -11,25 +11,27 @@ way: back-office
 
 ### Make a change
 
-Open **Home**, change its title to *Hello*, and choose **Save and publish**.
+Open **Home** and choose **Edit in workspace**. It opens in a new workspace. Change the title to *Hello* and choose **Save**. Choose **Publish** beside the workspace's name, then **Publish** on the page that opens.
+
+> The workspace has the page's name. To rename it, choose the pencil beside its name.
 
 > You'll see the new title on the site.
 
 ### Compare versions
 
-Open the page's **History** tab and choose the version from before your change. Under **Compared with**, choose **The draft**.
+Choose **Content**, open **Home** and choose **Edit in workspace**. Open the page's **History** tab and choose the version from before your change. Under **Compared with**, choose **Current**.
 
 > You'll see what differs, the old words struck through and the new ones underlined.
 
 ### Bring one back
 
-Choose **Restore as draft**. To take only some of it, tick those properties and choose **Restore selected properties as draft**.
+Choose **Restore**. To take only some of it, tick those properties and choose **Restore selected properties**.
 
-> You'll see the page as it was, as a draft. Visitors still see *Hello*.
+> You'll see the page as it was, in your workspace. Visitors still see *Hello*.
 
 ### Publish it
 
-Choose **Save and publish**.
+Choose **Publish** beside the workspace's name, then **Publish** on the page that opens.
 
 > You'll see the old title on the site. *Hello* stays in the history.
 
@@ -37,7 +39,7 @@ Choose **Save and publish**.
 
 ### Find it
 
-Delete a page in a workspace and publish the workspace. Then choose **Recycle bin** at the foot of the tree.
+Delete a page in a workspace and publish the workspace. On the page that opens, tick the deletion under **To accept**, then choose **Publish**. Then choose **Recycle bin** at the foot of the tree.
 
 > You'll see the page at the top of the list, with where it was, who deleted it and how many days are left.
 
@@ -51,12 +53,18 @@ Open the page and choose **Restore**. Keep the place it was in, or choose **Anot
 
 ### Choose a time
 
-Change the title. Choose the arrow beside **Save and publish**, then **Schedule publish**. Give a date and time under **Publish at**, and choose **Schedule publish**.
+Change the title in a new workspace and choose **Save**. Choose **Publish** beside the workspace's name, then **At a time** on the page that opens. Give a date and time, and choose **Schedule**.
 
-> You'll see a clock on the page in the tree, and the time under **Info**. **Unpublish at** takes a page down the same way.
+> You'll see *Scheduled* and the time beside the workspace's name. It can't be changed while it waits.
 
 ### Change your mind
 
-Open **Schedule publish** again, clear the date with the cross beside it, and choose **Schedule publish**.
+Choose **Unschedule**.
 
-> You'll see the time gone from **Info**. Your change stays as a draft.
+> You'll see the time gone. Your change stays in the workspace.
+
+### Take a page down
+
+Open a live page in Main and choose **Unpublish…**. Choose **Now** or **At a time**, then **Unpublish** or **Schedule**.
+
+> You'll see it under **Changes**. **Publish…** on the page puts it back up.

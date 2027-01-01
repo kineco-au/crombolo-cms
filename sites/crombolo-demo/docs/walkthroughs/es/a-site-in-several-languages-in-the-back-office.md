@@ -68,7 +68,7 @@ bun start
 
 ### Escribe la página de inicio en francés
 
-Abre **Site**, luego **Content**, luego **Home**. Cambia la página al francés en el menú que hay al final de su nombre, llámala *Accueil*, dale el título *Accueil* y elige **Save and publish…** y después **Save and publish** con el francés elegido.
+Abre **Site**, luego **Content**, luego **Home**. Elige **Edit in workspace**. Cambia la página al francés en el menú que hay al final de su nombre, llámala *Accueil*, dale el título *Accueil* y elige **Save** y después **Save** con el francés elegido. Elige **Publish** junto al nombre del espacio de trabajo y después **Publish** en la página que se abre.
 
 > Verás publicada la página en francés. La página en inglés queda como estaba.
 
@@ -76,7 +76,7 @@ Abre **Site**, luego **Content**, luego **Home**. Cambia la página al francés 
 
 ### Envía la página de inicio
 
-En las acciones junto a **Home**, elige **New translation job**. En **Languages**, marca el alemán y elige **Send**.
+En las acciones junto a la página de inicio, elige **New translation job**. En **Languages**, marca el alemán y elige **Send**.
 
 > Verás el trabajo en **Translations**, a la espera de su traducción.
 
@@ -100,7 +100,7 @@ Abre de nuevo el trabajo, elige **Upload translation** y selecciona el archivo.
 
 ### Repásala y publícala
 
-Elige **In review** para abrir el espacio de trabajo del trabajo y después **Publish**. Mira qué cambia la traducción, elige **Publish** y después **Publish** otra vez para confirmar.
+Elige **In review** para abrir el espacio de trabajo del encargo. Elige **View all changes** para ver qué cambia la traducción, después **Back**, y **Publish** en **Scheduling**.
 
 > Verás el nombre y el título en alemán de la página de inicio publicados.
 

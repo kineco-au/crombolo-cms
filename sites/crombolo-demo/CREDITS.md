@@ -13,7 +13,7 @@ against it, each framed at 1,600 by 1,000 pixels. The names, answers and
 workspace in them are invented for the demo, and the paths in the terminals are
 shortened to `~/sites/`.
 
-The ten below the `shop-` ones, and the page editor, publish options, dictionary, home page,
+The ten below the `shop-` ones, and the page editor, dictionary, home page,
 editors' page, search results and preview, were taken on 16 December 2026 in the same way. Three
 of the ten show the Harbourstone demo or another service made up for the picture.
 
@@ -23,6 +23,9 @@ made up for the pictures.
 
 `insights.jpg` was taken on 27 December 2026 in the same way, from a made-up bakery, with
 figures made up for the picture.
+
+`covered-prompt.jpg` and `publish-options.jpg` were taken on 1 January 2027 in the same way, from
+that bakery.
 
 Those named `shop-` were taken on 16 December 2026 from the Harbourstone demo, selling
 from a Shopify development store. Its bottle photographs are credited in that demo's own
@@ -46,7 +49,7 @@ from a Shopify development store. Its bottle photographs are credited in that de
 | `content/media/site-home.jpg` | This site's home page | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/site-editors.jpg` | This site's page for editors, built from blocks | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/preview-mode.jpg` | A page in preview mode, as visitors will see it before it is published | Apache 2.0, as the rest of this repository | Kineco |
-| `content/media/publish-options.jpg` | The publish options beside Save and publish: schedule, publish with what is below, unpublish | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/publish-options.jpg` | Scheduling a workspace: now or at a time | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/cli-status.jpg` | crombolo status in a terminal | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/cli-profiles.jpg` | crombolo profile list, then a command on one site by its profile | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/cli-help.jpg` | The topics crombolo --help lists | Apache 2.0, as the rest of this repository | Kineco |
@@ -75,7 +78,7 @@ from a Shopify development store. Its bottle photographs are credited in that de
 | `content/media/approvals-inbox.jpg` | A workspace waiting in a reviewer's Inbox, each change to accept or reject | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/workflow-stages.jpg` | A workflow's stages: editors, then legal, then marketing | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/workflow-in-progress.jpg` | Every workspace a workflow has in progress, and where each stands | Apache 2.0, as the rest of this repository | Kineco |
-| `content/media/covered-prompt.jpg` | A change to a page a workflow covers, given a workspace of its own | Apache 2.0, as the rest of this repository | Kineco |
+| `content/media/covered-prompt.jpg` | A page's history in a workspace, with an earlier version to restore | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/approvals-sent-back.jpg` | A workspace sent back, with the reviewer's note on the page to change | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/insights.jpg` | The most viewed pages in the back office, and how each has changed | Apache 2.0, as the rest of this repository | Kineco |
 | `content/media/crombolo-logo.png` | The Crombolo logo (`packages/backoffice-host/plugin/branding/logo-surface-dark.svg`) on the hero's green | Apache 2.0, as the rest of this repository | Kineco |
