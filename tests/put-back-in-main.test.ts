@@ -121,6 +121,7 @@ const acting = (s: SequenceSite, tree: Tree) => {
     async apply(change: { body: Uint8Array<ArrayBuffer>; headers: Record<string, string> }) {
       const answer = await remote('changes?accept=page-deleted', { method: 'PUT', ...change })
       expect(answer.status, await answer.clone().text()).toBe(200)
+      return ((await answer.json()) as { notes?: Array<{ says: string }> }).notes ?? []
     },
   }
 }
@@ -336,6 +337,25 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
           )
         }))
     }
+
+    test('what a change holds and cannot read is named where it is taken', () =>
+      onTwo('media', async (here, there) => {
+        await here.bin('item')
+        await there.bin('item')
+        await there.emptyBin()
+        const change = await here.changeOf(() => here.restore('item', 'above'), RESTORED)
+        await here.s.db.q
+          .updateTable('content_transfer_change')
+          .set({ before_event_id: null, event_id: null })
+          .where('run_id', '=', change.id)
+          .where('node_key', '!=', here.key('item'))
+          .execute()
+        const notes = (await there.apply(await here.take(change.id))).map(({ says }) => says)
+        for (const name of ['Below', 'Deep'])
+          expect(notes).toContain(
+            `"Restore Item": "${name}" couldn’t be read where this change was made, and is not part of it.`,
+          )
+      }))
 
     for (const tree of ['media', 'library'] as const)
       test(`${tree}: something made in it since stops the undo`, () =>
