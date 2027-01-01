@@ -1,0 +1,37 @@
+# 1354 — What is in the recycle bin doesn't keep a Library folder from being deleted
+
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** 0.118.0
+**Depends on:** 1273
+
+## Story
+
+As an editor, I want a Library folder to go where only something in the recycle bin uses what is in it, so that I don't have to delete that for good, or change it, before I can tidy the Library.
+
+## Context
+
+`1273` refuses to delete a Library folder while something outside it uses an item in it, and "in use" is what *Used by* shows. *Used by* shows what is in the recycle bin too. So a page that was deleted still held the folder, and the refusal named a page that is no longer in the tree. Found in the browser test of `1273`.
+
+Decided by the maintainer, 2027-01-01: something in the recycle bin that uses an item doesn't count as a use when a Library folder is deleted.
+
+## Plan
+
+- **What is in Main's recycle bin is left out of "in use",** a page, a media item and a Library item alike, by itself or with what it was in: in the check as the change is made, and in the one its publish asks again.
+- **In a workspace, one that the workspace deletes is left out too.** The publish asks as the change has things, and a change that was made a workspace can delete what used the folder.
+- **What is out of the bin still holds the folder,** live or a draft.
+- ***Used by* shows what it did,** with what is in the bin.
+- **Deleting for good from the recycle bin** asks nothing of what uses a thing, and is left so.
+
+**What follows:** a page restored later, without the folder, lacks what it used, as it does today where a single item was deleted. One restored between the change being made and its publish holds the folder again, in the words `1273` has.
+
+No new words.
+
+## Acceptance criteria
+
+- [ ] A folder is deleted where a page, a media item and a Library item that use what is in it are all in the recycle bin.
+- [ ] One of them out of the bin, live or a draft, holds it.
+- [ ] *Used by* of an item still shows what is in the bin.
+- [ ] One restored between the change being made and its publish refuses the publish in the same words.
+- [ ] One that the change itself deletes doesn't hold the folder.
+- [ ] The folder after each thing done to what uses it, in `tests/library-folder-in-use.test.ts`, held to the rules of the pairs of `938`. No operation is added.
+- [ ] On SQLite and Postgres.
+- [ ] The release note of `1273` says so.

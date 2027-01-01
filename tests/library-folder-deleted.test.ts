@@ -25,6 +25,14 @@ export const promo = blockType({
   properties: { body: { type: textstring, name: 'Body' } },
 })
 `
+const PHOTO = `import { mediaType, textstring } from '@crombolo/crombolo/schema'
+
+export const photo = mediaType({
+  name: 'Photo',
+  allowAtRoot: true,
+  properties: { body: { type: textstring, name: 'Body' } },
+})
+`
 const COVERS_LIBRARY = `import { workflow } from '@crombolo/crombolo/schema'
 
 export const shelfReview = workflow({
@@ -442,6 +450,100 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
       Autumn: 'bin: the top, down',
       Draft: 'bin: the top, down',
     })
+  })
+})
+
+describe(`what is in the recycle bin doesn't hold it (${dialectUnderTest}, story 1354)`, () => {
+  type Kind = 'document' | 'media' | 'element'
+  async function binning(files: Record<string, string> = {}) {
+    const s = await library({ 'components/media-types/photo.type.ts': PHOTO, ...files })
+    const put = async (path: string, workspace?: string) =>
+      s.ok(await s.call(s.admin, 'PUT', `${V1}/${path}`, {}, workspace))
+    const binOne = (kind: Kind, key: string, workspace?: string) =>
+      put(`${kind}/${key}/move-to-recycle-bin`, workspace)
+    const restore = async (kind: Kind, key: string) =>
+      s.ok(
+        await s.call(s.admin, 'PUT', `${V1}/recycle-bin/${kind}/${key}/restore`, { target: null }),
+      )
+    const photo = async (name: string, used: string) => {
+      const type = await new ContentTypeRepository(s.db).byAlias('photo')
+      const made = await s.call(s.admin, 'POST', `${V1}/media`, {
+        mediaType: { id: type?.key },
+        parent: null,
+        values: [{ alias: 'body', culture: null, segment: null, value: used }],
+        variants: [{ culture: null, segment: null, name }],
+      })
+      return (await s.ok(made, 201)).headers.get('umb-generated-resource') as string
+    }
+    const usedBy = async (key: string) =>
+      (
+        await s.read<{ items: Array<{ name: string }> }>(
+          `${V1}/element/${key}/referenced-by?skip=0&take=10`,
+        )
+      ).items.map(({ name }) => name)
+    return { ...s, binOne, restore, photo, usedBy }
+  }
+
+  test('a page, a media item and a Library item, each of which holds it until it is there', async () => {
+    const s = await binning()
+    const { box, winter, all } = await s.stocked()
+    const users: Array<[Kind, string, string]> = [
+      ['document', 'Contact', await s.page('Contact', winter)],
+      ['media', 'Harbour', await s.photo('Harbour', winter)],
+      ['element', 'Footer', await s.item('Footer', null, { uses: winter })],
+    ]
+    for (const [kind, name, key] of users) {
+      expect(await s.refused(await s.bin(box))).toContain(`used by "${name}"`)
+      await s.binOne(kind, key)
+    }
+    expect(await s.usedBy(winter)).toEqual(['Contact', 'Footer', 'Harbour'])
+    await s.ok(await s.bin(box))
+    expect(await all()).toEqual(BINNED)
+  })
+
+  test('one in the bin is not counted beside a draft out of it, which holds it', async () => {
+    const s = await binning()
+    const { box, winter, all } = await s.stocked()
+    await s.binOne('document', await s.page('Contact', winter))
+    const draft = await s.item('Footer', null, { uses: winter, live: false })
+    expect(await s.refused(await s.bin(box))).toBe(
+      'This folder can\'t be deleted, as "Winter" in it is used by "Footer".',
+    )
+    expect(await all()).toEqual(OUT)
+    await s.binOne('element', draft)
+    await s.ok(await s.bin(box))
+  })
+
+  test('one restored before the publish stops it, and one binned or deleted by the change doesn’t', async () => {
+    const s = await binning(COVERED)
+    const { box, winter, autumn, all } = await s.stocked()
+    const contact = await s.page('Contact', winter)
+    await s.binOne('document', contact)
+    await s.ok(await s.bin(box))
+    const [change] = await s.waiting()
+    const publish = () =>
+      s.call(s.admin, 'POST', `${WORKSPACES}/${change?.key}/without-approval`, {
+        reason: 'Tidying',
+        accept: ['page-deleted'],
+      })
+    const stops = async (item: string, user: string) => {
+      const stopped = await publish()
+      expect(stopped.status).toBe(409)
+      expect(await stopped.text()).toContain(
+        `This folder can't be deleted, as \\"${item}\\" in it is used by \\"${user}\\".`,
+      )
+      expect(await all()).toEqual(OUT)
+    }
+    await s.restore('document', contact)
+    await stops('Winter', 'Contact')
+    await s.binOne('document', contact)
+
+    const footer = await s.item('Footer', null, { uses: autumn })
+    await stops('Autumn', 'Footer')
+    await s.ok(await s.call(s.admin, 'POST', `${WORKSPACES}/${change?.key}/editable`, {}))
+    await s.binOne('element', footer, change?.key)
+    await s.ok(await publish())
+    expect(await all()).toEqual(BINNED)
   })
 })
 
