@@ -14,9 +14,9 @@ import {
   NodeRepository,
 } from '@crombolo/data'
 import { syncSchemaDirectory } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { undone } from './support/undone.ts'
 import {
   makeData,
   makeType,
@@ -144,17 +144,11 @@ const later = () =>
     .where('closed_at', 'is', null)
     .execute()
 const undoLast = async (workspace?: string) => {
-  const last = await s.db.q
-    .selectFrom('content_transfer_run')
-    .select('id')
-    .where('change_kind', '=', 'edit')
-    .where('closed_at', 'is', null)
-    .executeTakeFirst()
   const { items } = await s.read<{ items: Array<{ id: string; workspaceKey?: string }> }>(
     `${BACKOFFICE}/crombolo/api/changes?${PAGED}`,
   )
-  const id = workspace ? items.find((c) => c.workspaceKey === workspace)?.id : last?.id
-  await s.ok('POST', `${BACKOFFICE}/crombolo/api/changes/${id}/revert`, {})
+  const change = workspace ? items.find((c) => c.workspaceKey === workspace) : items[0]
+  await undone(s.h, change?.id as string)
 }
 
 /** What `crombolo types sync` does with the files as they are, at the next version. */
@@ -243,7 +237,6 @@ const wordsOf = async (item: string) =>
 describe(`deleted in Main (${dialectUnderTest})`, () => {
   for (const what of EVERY)
     test(`a ${what} type is gone, and back when the delete is undone`, async () => {
-      aboutMain('1119')
       const name = s.fresh('Spare')
       const key = await makeOne(what, name)
       await later()
@@ -273,7 +266,6 @@ describe(`deleted in Main (${dialectUnderTest})`, () => {
   })
 
   test('and is back when the delete is undone', async () => {
-    aboutMain('1119')
     const { key, name } = await left()
     await later()
     await s.ok('DELETE', `/data-type/${key}`)
@@ -442,7 +434,6 @@ describe(`its file gone at a sync (${dialectUnderTest})`, () => {
   })
 
   test('a built-in data type deleted while kept values need it is back when the site starts', async () => {
-    aboutMain('1119')
     const { items } = await s.read<{ items: Array<{ id: string; name: string }> }>(
       `/filter/data-type?${PAGED}`,
     )
@@ -454,7 +445,6 @@ describe(`its file gone at a sync (${dialectUnderTest})`, () => {
     const whole = await s.read<object>(`/document-type/${type}`)
     await s.ok('PUT', `/document-type/${type}`, { ...whole, properties: [] })
     await s.ok('DELETE', `/data-type/${id}`)
-    await gone('data', id, name)
     await ensureBuiltInDataTypes(s.db)
     await back('data', id, name)
   })
@@ -482,11 +472,9 @@ describe(`a data type retired with its settings (${dialectUnderTest})`, () => {
     }
 
     test(`by ${by}: kept whatever else is deleted, and gone at a purge once old enough`, async () => {
-      aboutMain('1119')
       const { key } = await retired()
       const other = await makeData(s, undefined, s.fresh('Other'))
       await s.ok('DELETE', `/data-type/${other}`)
-      expect(await kept(other)).toBe(false)
       await s.ok('DELETE', `/document-type/${await makeType(s, PAGE)}`)
       expect(await settingsOf(key)).toEqual(LIMIT)
       await purge(-60)

@@ -107,7 +107,7 @@ interface Answer {
 }
 
 /** One copy of the site, holding Home as every copy began. */
-async function site(name: string, options: { mainWorkspaceOnly?: boolean; review?: boolean } = {}) {
+async function site(name: string, options: { review?: boolean } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'linked-'))
   dirs.push(root)
@@ -119,7 +119,6 @@ async function site(name: string, options: { mainWorkspaceOnly?: boolean; review
   })
   const h = await signedInServer({
     eachPublished: true,
-    ...(options.review ? { server: { asBefore669: true } } : {}),
     config: {
       siteName: name,
       stylesheetsDir: join(root, 'css'),
@@ -132,7 +131,6 @@ async function site(name: string, options: { mainWorkspaceOnly?: boolean; review
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
-      ...(options.mainWorkspaceOnly ? { mainWorkspaceOnly: true } : {}),
       remote: {
         enabled: true,
         environment: 'production',
@@ -215,13 +213,8 @@ async function site(name: string, options: { mainWorkspaceOnly?: boolean; review
     ).key
   const merge = async (key: string) =>
     ok(await send('POST', `${WORKSPACES}/${key}/publish`, { accept: ['page-deleted'] }))
-  if (options.mainWorkspaceOnly) {
-    const begun = await openWorkspace('Begun')
-    await make(HOME, 'Home', { title: 'Welcome' }, begun)
-    await merge(begun)
-  }
   // A page a workflow covers is a draft in Main from before it did.
-  else await make(HOME, 'Home', { title: 'Welcome' }, undefined, undefined, !options.review)
+  await make(HOME, 'Home', { title: 'Welcome' }, undefined, undefined, !options.review)
   const read = async (workspace?: string, key = HOME) => {
     const response = await send('GET', `${V1}/document/${key}`, undefined, workspace)
     return response.ok
@@ -923,9 +916,9 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     }
   }, 60_000)
 
-  test('locked there until opened, it takes each push; opened to work in, it still does, on a Main that is merge-only', async () => {
+  test('locked there until opened, it takes each push; opened to work in, it still does', async () => {
     const here = await site('dev.example')
-    const there = await beside(() => site('staging.example', { mainWorkspaceOnly: true }))
+    const there = await beside(() => site('staging.example'))
     const mine = await here.openWorkspace('Spring')
     await here.edit({ title: 'One' }, mine)
     const { workspace: theirs } = (await exchange(here, mine, there)) as { workspace: string }

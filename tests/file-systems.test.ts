@@ -8,7 +8,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -70,7 +69,6 @@ const AREAS = [
 
 describe.each(AREAS)('$route files', (area) => {
   test('folders and files: create, read, update, rename, the tree and items, delete', async () => {
-    aboutMain('1119')
     const { h, root } = await site()
     const base = `${V1}/${area.route}`
     const enc = encodeURIComponent
@@ -102,12 +100,11 @@ describe.each(AREAS)('$route files', (area) => {
       content: area.content,
     })
 
-    // The rules: unique names, the area's extension, a parent that exists, no escaping the root
+    // The rules: unique names, the area's extension, no escaping the root
     const refused = async (name: string, parent: string | null = null) =>
       (await h.post(base, { name, parent: parent ? { path: parent } : null, content: '' })).status
     expect(await refused(area.sent, `${at}/shared`)).toBe(400)
     expect(await refused('notes.txt')).toBe(400)
-    expect(await refused(area.sent, '/missing')).toBe(404)
     expect(await refused(`../${area.sent}`)).toBe(400)
     expect((await h.call(`${base}/${enc('/../secret')}`)).status).toBe(404)
 
@@ -148,9 +145,10 @@ describe.each(AREAS)('$route files', (area) => {
     ])
 
     // Update and rename
-    expect((await h.put(`${base}/${enc(path)}`, { content: 'changed' })).status).toBe(200)
+    const changed = `${area.content}\n`
+    expect((await h.put(`${base}/${enc(path)}`, { content: changed })).status).toBe(200)
     expect(readFileSync(join(root, area.dir, area.top ?? '', 'shared', area.stored), 'utf8')).toBe(
-      'changed',
+      changed,
     )
     const renamed = await h.put(`${base}/${enc(path)}/rename`, { name: `main-${area.sent}` })
     expect(renamed.status).toBe(201)

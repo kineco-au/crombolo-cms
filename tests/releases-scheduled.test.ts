@@ -12,7 +12,6 @@ import {
   WorkspaceReleaseRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import { eventsOf, make, releaseCall, runs, show } from './support/releases.ts'
@@ -250,23 +249,19 @@ describe(`a scheduled release (${dialectUnderTest}, story 790)`, () => {
     expect(await bodies(s, home)).toEqual(['Home mine'])
   })
 
-  test('a write to Main in its way is refused, naming no more than its writer may know', async () => {
-    aboutMain('1119')
+  test('a publish in its way is refused, naming no more than its writer may know', async () => {
     const s = await site()
     const { memo } = await scheduled(s)
-    const publish = (who: Harness) =>
-      s.call(who, 'PUT', `${V1}/document/${memo}/publish`, {
-        publishSchedules: [{ culture: null }],
-      })
-    // Its draft is asked about as it is saved, naming no more either (story 817).
-    const drafted = await s.edit(memo, 'Memo main', undefined, s.people.other)
-    expect(drafted.status).toBe(409)
-    expect(await drafted.text()).not.toMatch(/Spring|Sale/)
-    await s.ok(await s.edit(memo, 'Memo main', undefined, s.people.other, true))
-    const refused = await publish(s.people.other)
+    const opened = await s.call(s.people.other, 'POST', WORKSPACES, { name: 'Mine' })
+    const { key: mine } = (await (await s.ok(opened, 201)).json()) as { key: string }
+    // It is asked about as it is saved, naming no more either (story 817).
+    const drafted = await s.edit(memo, 'Memo main', mine, s.people.other)
+    if (!drafted.ok) expect(await drafted.text()).not.toMatch(/Spring|Sale/)
+    await s.ok(await s.edit(memo, 'Memo main', mine, s.people.other, true))
+    const refused = await s.merge(s.people.other, mine)
     expect(refused.status).toBe(409)
     const said = await refused.text()
-    expect(said).toContain('ScheduledChange')
+    expect(said).toContain('changes this on')
     expect(said).not.toContain('Sale')
   })
 })

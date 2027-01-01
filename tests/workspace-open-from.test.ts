@@ -244,11 +244,6 @@ describe('the workspace and its copy there (story 732)', () => {
     expect(await there.workspaces.byKey(opened.partner)).toMatchObject({ stagedAsCame: false })
   }, 60_000)
 
-  test('on a site whose Main takes only merges', async () => {
-    const { here, there } = await pair({ mainWorkspaceOnly: true })
-    await opens(here, there)
-  }, 60_000)
-
   test('on a site locked against editing, which takes changes only from elsewhere', async () => {
     const { here, there } = await pair({ contentEditing: 'locked' })
     await opens(here, there)
@@ -345,7 +340,10 @@ describe('the last step failing (story 732)', () => {
       typeof bringChanges
     >[0]
     const missing = { id: crypto.randomUUID(), key: 'k', kind: 'merge', name: 'Two' }
-    const brought = await bringChanges(io, here.as(), there.as(), [missing])
+    const brought = await bringChanges(io, here.as(), there.as(), {
+      changes: [missing],
+      waiting: new Map(),
+    })
     expect(brought).toMatchObject({ applied: [], stopped: true, workspace: null })
     expect(String(brought.error)).toContain('There is no such change here')
   }, 60_000)

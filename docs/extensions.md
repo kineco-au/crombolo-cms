@@ -122,8 +122,16 @@ An extension runs once per site, beside it, and owns at most one place in it.
   `api` made while answering one carries that request's workspace
   (`BundleCaller.workspace`, `createBundleApi`'s `workspace`), and the API holds it to
   the rules its own calls meet: one the person may use, `mine` opening their own, a
-  published one refused. On a site requiring workspaces, a back-office route's call naming
-  none is sent in the person's own, so it is never refused for naming none.
+  published one refused. A call that names none, as where the tab is in Main, is refused with
+  409, *Main takes changes only from a workspace: make this change in one.* (story 1119).
+- **Writes of its own, from a job, an event or a visitor's request, go to Main,** as none has a
+  workspace to name (story 1119). With `content.write` it makes, publishes, takes down and deletes
+  pages, and moves one that isn't live; to move a live one is refused with 400. It saves no page
+  that is there, live or not: the API asks for the revision it was read at, which a call through
+  `api` can't send (428; story 1280). With
+  `media.write` it adds and deletes media, and changes none that is there. What a workflow covers is
+  refused, naming it. A job acting for whoever granted it (`user.delegate`) writes as that person,
+  and is refused as they are.
 - **Every node runs it.** A `web` node loads the site's extensions too, for their
   components, public routes and writes to their own tables, which every node opens
   (only a node that owns the database migrates them). Through `api` it reads the site
@@ -556,7 +564,11 @@ handle, on the connection that reaches only its tables (Part 4 of
 reads or writes rows (`extension-sql.ts`). That refuses `ATTACH`, `PRAGMA`,
 `RESET ROLE`, `SET ROLE`, `set_config`, `COPY` and a second statement. The
 extension never holds a connection or a credential. Transactions are held open
-in the CMS between `begin` and `commit`.
+in the CMS between `begin` and `commit`, for as long as the extension takes: what
+it waits for inside one, such as another service, its own tables wait for too. On
+Postgres one that runs no statement for 60 seconds is ended, and what it wrote is
+undone. Ask another service before `begin`. Nothing of the site waits for it, as
+these tables have a connection of their own.
 
 On Postgres the connection is the CMS's, confined with `SET LOCAL ROLE` to the
 extension's role, which owns its schema and nothing else. The statement check

@@ -229,7 +229,8 @@ for (const [where, start] of WAYS)
           s.keyOf(await s.ok('POST', '/element/folder', { name, parent: null }))
         const [holding] = [await folder('Holding'), await folder('Empty'), await folder('Old')]
         const item = await s.make('element', 'Kept', holding)
-        way.workspaceOnly()
+        await s.make('element', `Uses ${item}`, null)
+        const free = await s.make('element', 'Free', await folder('Loose'))
         const ok = async (...args: string[]) => {
           const done = await way.run([...args, '--workspace', 'Folders', '--new'])
           expect(done.code, `${args.join(' ')}: ${done.err}${done.out}`).toBe(0)
@@ -252,6 +253,21 @@ for (const [where, start] of WAYS)
           'library:/Older',
         )
         expect(await s.status(`/element/${item}`)).toBe(200)
+        // Story 1273: with no workspace, in one step, unless something outside it uses what is in it.
+        const says = 'as "Kept" in it is used by "Uses '
+        await refused(says, 'content', 'delete', 'library:/Holding')
+        await refused(says, 'content', 'delete', 'library:/Holding', '--dry-run')
+        await refused(
+          ...([NAME_ONE, 'content', 'delete', 'library:/Loose', 'library:/Holding/Kept'] as const),
+        )
+        for (const [flags, trashed] of [
+          [['--dry-run'], false],
+          [[], true],
+        ] as const) {
+          const done = await way.run(['content', 'delete', 'library:/Loose', ...flags])
+          expect(done.code, done.err + done.out).toBe(0)
+          expect(await s.read(`/element/${free}`)).toMatchObject({ isTrashed: trashed })
+        }
       }, 60_000)
 
     last()

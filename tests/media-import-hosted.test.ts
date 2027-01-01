@@ -12,6 +12,7 @@ import { fileSystemMediaStore } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { expectServerError } from './support/answers.ts'
 import type { Ran } from './support/command.ts'
+import { BACKOFFICE } from './support/harness.ts'
 import { DE, EN, FR, picture } from './support/media-languages.ts'
 import { hostedMedia } from './support/media-transfer.ts'
 
@@ -199,7 +200,7 @@ describe('media import on a hosted site', () => {
 
   test.each([
     ['a workflow covers media', { covered: true }],
-    ['Main takes changes only from a workspace', { config: { mainWorkspaceOnly: true } }],
+    ['nothing covers media', {}],
   ] as const)(
     '%s: made in a workspace, and refused in Main',
     async (_, options) => {
@@ -289,6 +290,9 @@ describe('media import on a hosted site', () => {
 
   test('asked straight: types, names and bytes the site does not take', async () => {
     const h = await hostedMedia(cleanup)
+    const opened = await h.s.h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Files' })
+    const { key } = (await opened.json()) as { key: string }
+    const headers = { 'crombolo-workspace': key }
     const item = (more: object = {}) => ({
       name: 'a.txt',
       fileName: 'a.txt',
@@ -297,7 +301,7 @@ describe('media import on a hosted site', () => {
       ...more,
     })
     const post = async (path: string, body: object) => {
-      const answer = await h.route(path, { method: 'POST', body: JSON.stringify(body) })
+      const answer = await h.route(path, { method: 'POST', headers, body: JSON.stringify(body) })
       return { status: answer.status, body: (await answer.json()) as Record<string, unknown> }
     }
     for (const fileName of ['a.aspx', 'a.ASPX ', 'a.as px', 'web.config'])
@@ -322,6 +326,7 @@ describe('media import on a hosted site', () => {
         method: 'PUT',
         body,
         headers: {
+          ...headers,
           'crombolo-media-item': encodeURIComponent(
             typeof sent === 'string' ? sent : JSON.stringify(sent),
           ),
@@ -336,7 +341,10 @@ describe('media import on a hosted site', () => {
     expect((await send('{', 'a')).status).toBe(400)
     expect((await send(item({ size: 1, name: 'big.txt' }), 'x'.repeat(100_001))).status).toBe(413)
     expect((await post('media-items/folders', { path: '/Empty' })).status).toBe(200)
-    expect(json<{ total: number }>(await h.run('media', 'list', '-o', 'json')).total).toBe(1)
+    expect(
+      json<{ total: number }>(await h.run('media', 'list', '--workspace', 'Files', '-o', 'json'))
+        .total,
+    ).toBe(1)
     const taken = await send(item(), 'a')
     expect([taken.status, await taken.json()]).toEqual([
       200,

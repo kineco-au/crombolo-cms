@@ -16,6 +16,7 @@ import {
 import { type RedirectRule, redirect } from '@crombolo/render'
 import type { StatusPagesConfig } from '@crombolo/server'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { inMain } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PAGE_TYPE = `import { contentPicker, pageType, textstring } from '@crombolo/crombolo/schema'
@@ -237,13 +238,12 @@ describe('not found', () => {
     expect(nowhere.body).toEqual({ kind: 'notFound', item: null })
     const missing = await page('Not found', home)
     h.server.cache.invalidate()
-    expect(
-      (
-        await h.put(`${BACKOFFICE}/crombolo/api/seo/settings`, {
-          notFoundPage: [{ document: missing }],
-        })
-      ).status,
-    ).toBe(200)
+    await inMain(h, async (main) => {
+      const saved = await main.put(`${BACKOFFICE}/crombolo/api/seo/settings`, {
+        notFoundPage: [{ document: missing }],
+      })
+      expect(saved.status).toBe(200)
+    })
     const configured = await route('path=/nowhere')
     expect(configured.status).toBe(404)
     expect(configured.body).toMatchObject({

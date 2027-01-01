@@ -99,6 +99,7 @@ describe(`an import with a schema store (${dialectUnderTest})`, () => {
     const result = await installBundleContent(h.server.db, h.server.config, {
       bundle: await brochurePackage(h),
       backupTaken: true,
+      firstContent: true,
     })
     expect(result.problems).toEqual([])
     expect(await storeIn(remote).list()).toContain('user-groups/brochureEditors.ts')
@@ -139,7 +140,11 @@ describe(`an import with a schema store (${dialectUnderTest})`, () => {
     // would read as removed.
     expect(checked.sections?.schema?.classification).toBe('additive')
 
-    const imported = await contentImport(cli(), { bundle, backupTaken: true })
+    const imported = await contentImport(cli(), {
+      bundle,
+      backupTaken: true,
+      firstContent: true,
+    })
     expect(imported.problems).toEqual([])
     expect((await storeIn(remote).list()).sort()).toEqual([
       'schema.ts',

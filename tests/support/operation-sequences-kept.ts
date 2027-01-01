@@ -1130,12 +1130,6 @@ export const KEPT: readonly Kept[] = [
     steps: ['one workspace: rename About', 'one workspace: bin About', 'another: rename About'],
   },
   {
-    name: 'carried: a deletion of one with a newer draft undone (1075)',
-    trees: ['library'],
-    carried: true,
-    steps: ['Main: delete Newer', 'Main: undo step 1'],
-  },
-  {
     name: 'carried: saved, taken down, then undone (1075)',
     trees: ['mixed'],
     carried: true,
@@ -1659,6 +1653,34 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'restored in Main, once a workspace has taken it out of its bin (1151)',
+    trees: ['pages'],
+    steps: [
+      'one workspace: move Members',
+      'Main: bin Members',
+      'one workspace: move Members',
+      'Main: restoreTo Members',
+    ],
+  },
+  {
+    name: 'carried: a restore undone',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: bin Before', 'Main: restore Before', 'Main: undo step 2'],
+  },
+  {
+    name: 'carried: a draft written over one both sites have, its page binned with a branch and that undone (1075)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: change Newer', 'Main: bin Item', 'Main: undo step 2'],
+  },
+  {
+    name: 'carried: the bin of a page with a newer draft undone (1075)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['one workspace: bin Newer', 'one workspace: go live', 'Main: undo step 2'],
+  },
+  {
     name: 'carried: two moved into one, one of them taken down (1079, by 1298)',
     carried: true,
     trees: ['pages'],
@@ -1667,6 +1689,18 @@ export const KEPT: readonly Kept[] = [
       'one workspace: move Deep',
       'one workspace: move Below',
     ],
+  },
+  {
+    name: 'carried: a move undone (1079)',
+    trees: ['pages', 'media'],
+    carried: true,
+    steps: ['one workspace: move Item', 'one workspace: go live', 'Main: undo step 2'],
+  },
+  {
+    name: 'carried: a move undone beside a copy of one name (1079)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: move Below', 'Main: move Below', 'Main: copy Below', 'Main: undo step 2'],
   },
   {
     name: 'moved into what it is in already',
@@ -1699,6 +1733,29 @@ export const KEPT: readonly Kept[] = [
     trees: ['pages'],
     once: true,
     steps: ['one workspace: sort Before', 'one workspace: bin Before', 'one workspace: undo Item'],
+  },
+  {
+    name: 'carried: published, moved, and that undone (1119)',
+    trees: ['library'],
+    carried: true,
+    steps: [
+      'one workspace: publish Never',
+      'one workspace: move Never',
+      'one workspace: go live',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'carried: published, moved, and that undone, taken while open (1119)',
+    trees: ['library'],
+    carried: true,
+    ahead: true,
+    steps: [
+      'one workspace: publish Never',
+      'one workspace: move Never',
+      'one workspace: go live',
+      'Main: undo step 3',
+    ],
   },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

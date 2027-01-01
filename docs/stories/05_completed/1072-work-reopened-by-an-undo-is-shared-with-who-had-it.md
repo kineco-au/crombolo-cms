@@ -44,3 +44,5 @@ A change can hold several workspaces published together. Sharing what is reopene
 - **What is said.** `shared` in the answer has a sentence for each. Whoever reads it is in the reopened workspace, whose members they may see. The audit log has a `Share` entry for each, people by key, and `Reassign` where it was given an owner.
 - **The same everywhere.** The back office, `crombolo revert` here and with `--profile` all go through this one route. `tests/change-undo-cli.test.ts` tries both of the command's ways. The back office's Changes view doesn't offer to reopen the work, so nothing changes on its screen.
 - **938.** No operation is added and none does anything else to content: who has a workspace is in no rule of the pairs and sequences.
+
+**Taken out by `1119`, 2026-12-31,** as the maintainer decided: an undo is a change to publish, and undoing that undo brings the work back, so nothing reopens it.

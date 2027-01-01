@@ -12,7 +12,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management'
-import { operatorActor } from '@crombolo/content'
 import {
   AuditLog,
   ComponentRepository,
@@ -47,6 +46,7 @@ import {
   siteMemberPorts,
 } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { codeAs } from './support/code-actor.ts'
 import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -57,7 +57,9 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { localSite } from './support/local-site.ts'
+import { operationsInMain } from './support/operations-in-main.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 const CLIENT = { id: 'crombolo-back-office-content-site', secret: 'a-content-site-secret-1' }
@@ -362,25 +364,32 @@ describe(`member-admin on members another site holds (${dialectUnderTest})`, () 
     await newGroup(p, 'Subscribers', me)
     await newMember(p, me, { email: 'ana@example.test', login: 'ana', type: MEMBER })
     const { operations } = await siteDocumentOperations(content.server.db, content.server.config)
-    const actor = operatorActor('the command line')
+    const actor = codeAs('the site')
 
     expect(await pageAccess(p, members)).toMatchObject({ rule: 'none' })
     expect(
-      await setPageAccess(p, operations, actor, members, {
-        groups: ['subscribers'],
-        loginPage: signIn,
-        noAccessPage: noAccess,
-      }),
+      await operationsInMain(content, (there) =>
+        setPageAccess(p, there, actor, members, {
+          groups: ['subscribers'],
+          loginPage: signIn,
+          noAccessPage: noAccess,
+        }),
+      ),
     ).toMatchObject({ rule: 'own', groups: ['Subscribers'], members: [] })
     expect(
-      await setPageAccess(p, operations, actor, members, { members: ['ANA@example.test'] }),
+      await operationsInMain(content, (there) =>
+        setPageAccess(p, there, actor, members, { members: ['ANA@example.test'] }),
+      ),
     ).toMatchObject({ groups: [], members: ['ana'] })
     expect(
       (await refusal(setPageAccess(p, operations, actor, members, { groups: ['Nope'] }))).kind,
     ).toBe('not_found')
     await removeMember(p, me, 'ana')
     expect((await pageAccess(p, members)).members).toEqual([])
-    expect((await clearPageAccess(p, operations, actor, members)).changed).toBe(true)
+    const cleared = await operationsInMain(content, (there) =>
+      clearPageAccess(p, there, actor, members),
+    )
+    expect(cleared.changed).toBe(true)
   }, 60_000)
 
   test('show lists the providers they sign in with as that site knows them, and so does the sign-ins panel’s route', async () => {
@@ -560,6 +569,9 @@ describe(`members link on members another site holds (${dialectUnderTest})`, () 
   }, 60_000)
 })
 
+const opened = async (h: Harness) =>
+  ((await (await h.post(`${PLUGIN}/workspaces`, { name: 'Access' })).json()) as { key: string }).key
+
 describe(`the remote protocol on members another site holds (${dialectUnderTest})`, () => {
   test('its member, group, access and reset routes reach that site, as the person signed in', async () => {
     const { holding, content, remote, page, audited, email } = await sites()
@@ -598,11 +610,14 @@ describe(`the remote protocol on members another site holds (${dialectUnderTest}
 
     const members = await page('Members')
     const signIn = await page('Sign in')
+    const spring = await opened(content)
     const access = await remote(`content/${members}/access`, {
       method: 'PUT',
+      headers: { 'crombolo-workspace': spring },
       body: JSON.stringify({ groups: ['Gold'], loginPage: signIn, noAccessPage: signIn }),
     })
     expect(access.status, await access.clone().text()).toBe(200)
+    await publishedAsMade(content, spring)
     expect(await access.json()).toMatchObject({ rule: 'own', groups: ['Gold'] })
 
     // Story 166: renamed at the site that holds it, and this site's rule with it.
@@ -634,11 +649,14 @@ describe(`the remote protocol on members another site holds (${dialectUnderTest}
     await remote('member-groups', { method: 'POST', body: JSON.stringify({ name: 'Gold' }) })
     const members = await page('Members')
     const signIn = await page('Sign in')
+    const spring = await opened(content)
     const access = await remote(`content/${members}/access`, {
       method: 'PUT',
+      headers: { 'crombolo-workspace': spring },
       body: JSON.stringify({ groups: ['Gold'], loginPage: signIn, noAccessPage: signIn }),
     })
     expect(access.status, await access.clone().text()).toBe(200)
+    await publishedAsMade(content, spring)
     const unconfirmed = await remote('member-groups/Gold', {
       method: 'PATCH',
       body: JSON.stringify({ name: 'Platinum' }),

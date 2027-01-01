@@ -14,6 +14,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { make, releaseCall } from './support/releases.ts'
 import { writeFiles } from './support/schema-files.ts'
+import { undone } from './support/undone.ts'
 import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(60_000)
@@ -425,9 +426,7 @@ export const domains = siteDomains([
     const undo = `${API}/changes/${done.changeId}/revert`
     const emptied = [{ name: 'Danish' }]
     expect(await s.admin.json<object>(undo)).toMatchObject({ emptied })
-    expect(await (await s.ok(await s.call(s.admin, 'POST', undo, {}))).json()).toMatchObject({
-      emptied,
-    })
+    expect(await undone(s.admin, done.changeId)).toMatchObject({ emptied })
     expect(await s.listed()).toEqual(['da-DK', 'en-US', 'fr-FR'])
     expect(s.inFile()).toContain('da-DK')
     expect(readFileSync(group, 'utf8')).toContain('daDK')

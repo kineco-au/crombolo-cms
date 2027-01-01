@@ -13,10 +13,12 @@ import {
   Locks,
   UserGroupRepository,
 } from '@crombolo/data'
+import { siteDocumentOperations } from '@crombolo/server'
 import { createMediaEventSink } from '../packages/server/src/content-events.ts'
-import { aboutMain } from './support/about-main.ts'
+import { codeAs } from './support/code-actor.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, V1 } from './support/harness.ts'
+import { undo } from './support/undone.ts'
 import { API, closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 afterEach(closeSites)
@@ -255,7 +257,6 @@ describe(`two scheduled workspaces (${dialectUnderTest}, story 789)`, () => {
   })
 
   test('the first not published at its time, the later one is asked again', async () => {
-    aboutMain('1119')
     const s = await site()
     const page = await home(s)
     const one = await workspace(s, 'One', [[page, { body: 'one', more: 'one' }]])
@@ -319,7 +320,6 @@ describe(`two scheduled workspaces (${dialectUnderTest}, story 789)`, () => {
   })
 
   test('someone who may not open the other learns who and when, not its name or value', async () => {
-    aboutMain('1119')
     const s = await site()
     const page = await home(s)
     const one = await workspace(s, 'Secret sale', [[page, { body: 'hidden words', more: 'first' }]])
@@ -337,12 +337,8 @@ describe(`two scheduled workspaces (${dialectUnderTest}, story 789)`, () => {
     expect(text).not.toContain('hidden')
     const [conflict] = await conflictsOf(refused)
     expect(conflict?.with).toEqual({ at: at.toISOString(), by: 'editor@example.com' })
-    // Story 817: its draft is asked about as it is saved, naming none either.
-    const draft = await save(s, page, { body: 'main', more: 'first' }, undefined, s.people.other)
-    expect(await draft.clone().text()).not.toMatch(/Secret|hidden/)
-    expect((await inTheWay(draft))[0]?.workspace).toBeUndefined()
-    await s.ok(await save(s, page, { body: 'main', more: 'first' }, undefined, s.people.other, GO))
-    const main = await publish(s, page, s.people.other)
+    // Unscheduled, publishing it now names none either.
+    const main = await s.merge(s.people.other, two)
     expect(await main.clone().text()).not.toMatch(/Secret|hidden/)
     const [warned] = await inTheWay(main)
     expect(warned?.workspace).toBeUndefined()
@@ -360,24 +356,20 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     return { page, key, at }
   }
 
-  test('a draft is asked about (story 817); publishing it is refused, then allowed, and the scheduler told at once', async () => {
-    aboutMain('1119')
+  test('publishing one that changes it is refused, then allowed, and the scheduler told at once', async () => {
     const s = await site()
     const { page, key, at } = await sale(s)
-    const [drafted] = await inTheWay(
-      await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin),
-    )
-    expect(drafted).toMatchObject({ workspace: { key }, items: [{ name: 'Home' }] })
-    await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin, GO))
-    await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
-    const [warned] = await inTheWay(await publish(s, page, s.admin))
+    // A change waiting in another workspace is in nobody's way until it is published.
+    const fix = await workspace(s, 'Fix', [[page, { body: 'fix', more: 'first' }]], true)
+    expect((await goLive(s, key))?.state).not.toBe('cannot-publish')
+    const [warned] = await inTheWay(await s.merge(s.admin, fix))
     expect(warned).toMatchObject({
       at: at.toISOString(),
       workspace: { key, name: 'Sale' },
       items: [{ name: 'Home', what: 'Body' }],
     })
-    expect(await values(s, page)).toMatchObject({ state: 'PublishedPendingChanges' })
-    await s.ok(await publish(s, page, s.admin, GO))
+    expect(await values(s, page)).toMatchObject({ body: 'first', state: 'Published' })
+    await s.ok(await s.merge(s.admin, fix, { accept: ['scheduled'] }))
     expect(await values(s, page)).toMatchObject({ body: 'fix', state: 'Published' })
     await until(async () => (await goLive(s, key))?.reason === 'Main has changed Home since')
     expect((await goLive(s, key))?.state).toBe('cannot-publish')
@@ -394,40 +386,25 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     await s.ok(await publish(s, page, s.admin))
   })
 
-  test('an unpublish, a move and a delete are refused, then allowed', async () => {
-    aboutMain('1119')
+  test('an unpublish and a move to the bin are refused, then allowed', async () => {
     const s = await site()
     const { page, key } = await sale(s)
-    const parent = await s.page('note', 'Parent')
-    const types = await s.admin.json<{ items: Array<{ id: string; name: string }> }>(
-      `${V1}/tree/document-type/root?skip=0&take=100`,
-    )
-    expect(types.items.length).toBeGreaterThan(0)
-    await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin, GO))
-    const json = { 'content-type': 'application/json' }
-    const writes: Array<[string, string, unknown]> = [
-      ['PUT', `document/${page}/unpublish`, { cultures: null }],
-      ['PUT', `document/${page}/move-to-recycle-bin`, undefined],
-    ]
-    for (const [method, path, body] of writes) {
-      const go = (headers = {}) =>
-        s.admin.call(`${V1}/${path}`, {
-          method,
-          headers: { ...json, ...headers },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        })
-      const [warned] = await inTheWay(await go())
+    const accept = ['page-deleted']
+    const held: string[] = []
+    for (const [does, body] of [
+      ['unpublish', { cultures: null }],
+      ['move-to-recycle-bin', {}],
+    ] as const) {
+      const made = await s.ok(await s.call(s.admin, 'POST', WORKSPACES, { name: does }), 201)
+      const { key: at } = (await made.json()) as { key: string }
+      await s.ok(await s.call(s.admin, 'PUT', `${V1}/document/${page}/${does}`, body, at))
+      const [warned] = await inTheWay(await s.merge(s.admin, at, { accept }))
       expect(warned?.workspace?.key).toBe(key)
+      held.push(at)
     }
-    expect(await values(s, page)).toMatchObject({ state: 'PublishedPendingChanges' })
-    await s.ok(
-      await s.admin.call(`${V1}/document/${page}/move-to-recycle-bin`, {
-        method: 'PUT',
-        headers: GO,
-      }),
-    )
+    expect(await values(s, page)).toMatchObject({ state: 'Published' })
+    await s.ok(await s.merge(s.admin, held[1] as string, { accept: [...accept, 'scheduled'] }))
     await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
-    expect(parent).toBeTruthy()
   })
 
   test('publishing another workspace is refused the same, tried out too, and allowed when told', async () => {
@@ -442,41 +419,6 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     await s.ok(await s.merge(s.people.editor, other, { accept: ['scheduled'] }))
     expect(await values(s, page)).toMatchObject({ body: 'other' })
     await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
-  })
-
-  test('Publish to Main asks first, keeping nothing until told to go ahead', async () => {
-    const s = await site()
-    const { page } = await sale(s)
-    ;(s.admin.server.config as { mainWorkspaceOnly?: boolean }).mainWorkspaceOnly = true
-    const read = await s.admin.json<{ template: unknown }>(`${V1}/document/${page}`)
-    const body = {
-      page,
-      send: false,
-      values: {
-        ...read,
-        values: [{ alias: 'body', culture: null, segment: null, value: 'fix' }],
-        variants: [{ culture: null, segment: null, name: 'Home' }],
-      },
-    }
-    const ask = (headers = {}) =>
-      s.admin.call(`${API}/publishing/publish`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...headers },
-        body: JSON.stringify(body),
-      })
-    const listed = async () =>
-      JSON.stringify(await s.admin.json(WORKSPACES))
-        .match(/"key":"[^"]+","name":"[^"]+"/g)
-        ?.sort()
-    const before = await listed()
-    const [warned] = await inTheWay(await ask())
-    expect(warned).toMatchObject({ workspace: { name: 'Sale' }, items: [{ what: 'Body' }] })
-    expect(before?.length).toBeGreaterThan(0)
-    expect(await listed()).toEqual(before)
-    expect(await values(s, page)).toMatchObject({ body: 'first' })
-    const done = await (await s.ok(await ask(GO))).json()
-    expect(done).toMatchObject({ outcome: 'done', route: 'to-main' })
-    expect(await values(s, page)).toMatchObject({ body: 'fix', state: 'Published' })
   })
 
   test('the last approval, and publishing one approved, are refused the same', async () => {
@@ -500,7 +442,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     await until(async () => (await goLive(s, first))?.state === 'cannot-publish')
   })
 
-  test('undoing a change, and rolling a page back, are refused the same', async () => {
+  test('undoing a change is refused the same', async () => {
     const s = await site()
     const page = await home(s)
     const first = await workspace(s, 'First', [[page, { body: 'second', more: 'first' }]])
@@ -509,23 +451,11 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     }
     const key = await workspace(s, 'Sale', [[page, { body: 'sale', more: 'first' }]])
     await s.ok(await schedule(s, key, inHours(30)))
-    const undo = (headers = {}) =>
-      s.admin.call(`${API}/changes/${changeId}/revert`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...headers },
-        body: '{}',
-      })
-    await inTheWay(await undo())
+    const { change } = await undo(s.admin, changeId)
+    const back = change?.key as string
+    await inTheWay(await s.merge(s.admin, back))
     expect(await values(s, page)).toMatchObject({ body: 'second' })
-    const history = (await (
-      await s.ok(await s.remote(s.admin, 'GET', `content/${page}/history`))
-    ).json()) as { versions: Array<{ id: string; published?: boolean }> }
-    const oldest = history.versions.at(-1)?.id
-    await inTheWay(
-      await s.remote(s.admin, 'POST', `content/versions/${oldest}/rollback`, { publish: true }),
-    )
-    expect(await values(s, page)).toMatchObject({ body: 'second' })
-    await s.ok(await undo(GO))
+    await s.ok(await s.merge(s.admin, back, { accept: ['scheduled'] }))
     expect(await values(s, page)).toMatchObject({ body: 'first' })
     await until(async () => (await goLive(s, key))?.state === 'cannot-publish')
   })
@@ -554,14 +484,6 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
         }),
       )
     ).json()) as { access_token: string }
-    const revision = async () =>
-      (
-        await s.admin.server.fetch(
-          new Request(`${ORIGIN}${V1}/document/${page}`, {
-            headers: { authorization: `Bearer ${access_token}` },
-          }),
-        )
-      ).headers.get('etag') as string
     const send = (method: string, path: string, body: unknown, headers = {}) =>
       s.admin.server.fetch(
         new Request(`${ORIGIN}${path}`, {
@@ -574,18 +496,21 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
           body: JSON.stringify(body),
         }),
       )
-    const write = async (headers = {}) =>
-      send(
+    const opened = await s.ok(await send('POST', WORKSPACES, { name: 'Import' }), 201)
+    const { key: own } = (await opened.json()) as { key: string }
+    await s.ok(
+      await send(
         'PUT',
-        `${V1}/document/${page}/update-and-publish`,
+        `${V1}/document/${page}`,
         {
           template: null,
           values: [{ alias: 'body', culture: null, segment: null, value: 'imported' }],
           variants: [{ culture: null, segment: null, name: 'Home' }],
-          cultures: [],
         },
-        { 'if-match': await revision(), ...headers },
-      )
+        { 'crombolo-workspace': own, 'if-match': '*' },
+      ),
+    )
+    const write = (headers = {}) => send('POST', `${WORKSPACES}/${own}/publish`, {}, headers)
     const answer = await write()
     expect(await answer.clone().text()).not.toContain('Sale')
     const [warned] = await inTheWay(answer)
@@ -600,38 +525,29 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   })
 
   test('made as the scheduled one is being published, neither order loses a value unsaid', async () => {
-    aboutMain('1119')
     const s = await site()
     const { page, key, at } = await sale(s)
+    const fix = await workspace(s, 'Fix', [[page, { body: 'fix', more: 'first' }]])
     // The write asked for first, and Main's lock got by the scheduled one.
     const locked = Promise.withResolvers<void>()
     const asked = Promise.withResolvers<void>()
-    const going = s.db.locks.withLock(Locks.ContentTree, async () => {
+    const going = s.db.locks.withLock(Locks.Schema, async () => {
       locked.resolve()
       await asked.promise
       await Bun.sleep(150)
       return run(s, after(at))
     })
     await locked.promise
-    const write = s.admin.call(`${V1}/document/${page}/update-and-publish`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json', 'if-match': '*' },
-      body: JSON.stringify({
-        template: null,
-        values: [
-          { alias: 'body', culture: null, segment: null, value: 'fix' },
-          { alias: 'more', culture: null, segment: null, value: 'first' },
-        ],
-        variants: [{ culture: null, segment: null, name: 'Home' }],
-        cultures: [],
-      }),
-    })
+    const write = s.merge(s.people.editor, fix)
     asked.resolve()
     const { published } = await going
     const answer = await write
     expect(published).toEqual([key])
-    const [warned] = await inTheWay(answer)
-    expect(warned).toMatchObject({ workspace: { name: 'Sale' }, items: [{ what: 'Body' }] })
+    // Main has the sale's by then, so what it changed too is asked of whoever publishes.
+    expect(answer.status).toBe(409)
+    expect(((await answer.json()) as { blockers: string[] }).blockers).toEqual([
+      '"Home": body was changed in both the workspace and Main.',
+    ])
     expect((await s.inMain(page)).body).toBe('sale')
   })
 
@@ -662,7 +578,6 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   })
 
   test('with nothing scheduled, a write reads only whether anything is', async () => {
-    aboutMain('1119')
     const s = await site()
     const page = await home(s)
     const seen = async (work: () => Promise<unknown>) => {
@@ -681,10 +596,10 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
       }
       return out.filter((sql) => /go_live/.test(sql))
     }
+    const { operations } = await siteDocumentOperations(s.db, s.admin.server.config)
     const statements = await seen(async () => {
-      await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin))
-      await s.ok(await publish(s, page, s.admin))
-      await s.ok(await s.admin.put(`${API}/seo/settings`, { siteName: 'Harbour' }))
+      const done = await operations.unpublish(codeAs('the site'), page, null)
+      expect(done.ok).toBe(true)
     })
     expect(statements.length).toBeGreaterThan(0)
     for (const sql of statements)
@@ -692,7 +607,6 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   })
 
   test('a page at the address of one it makes is in its way; under another name it is not', async () => {
-    aboutMain('1119')
     const s = await site()
     const types = new ContentTypeRepository(s.db)
     const made = (name: string) => ({
@@ -702,7 +616,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
       values: [],
       variants: [{ culture: null, segment: null, name }],
     })
-    const create = async (name: string, inside?: string) => {
+    const create = async (name: string, inside: string) => {
       const body = made(name)
       body.documentType.id = (await types.byAlias('note'))?.key as string
       const answer = await s.ok(
@@ -716,10 +630,12 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     await s.ok(await schedule(s, key, inHours(30)))
     const two = await workspace(s, 'Two', [])
     await create('News', two)
-    const [news, other] = [await create('News'), await create('Events')]
-    const [warned] = await inTheWay(await publish(s, news))
+    const [news, events] = [await workspace(s, 'News', []), await workspace(s, 'Events', [])]
+    await create('News', news)
+    await create('Events', events)
+    const [warned] = await inTheWay(await s.merge(s.people.editor, news))
     expect(warned?.items).toEqual([expect.objectContaining({ name: 'News', what: 'Address' })])
-    await s.ok(await publish(s, other))
+    await s.ok(await s.merge(s.people.editor, events))
     // Another scheduled one making the same is not settled by a value: one is renamed.
     const refused = await schedule(s, two, inHours(40))
     expect(refused.status).toBe(409)
@@ -778,7 +694,6 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   })
 
   test('one scheduled before it that Main has moved on from is still settled with', async () => {
-    aboutMain('1119')
     const s = await site()
     const { page, key } = await sale(s)
     await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.people.editor, GO))

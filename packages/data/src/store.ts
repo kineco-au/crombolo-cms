@@ -6,9 +6,10 @@
 
 export { afterCommit } from './after-commit.ts'
 export * from './after-standing.ts'
-export { insideTransaction, writingIn } from './ambient.ts'
+export { insideTransaction, type StoreWatch, storeAsked, writingIn } from './ambient.ts'
 export * from './analytics-figures.ts'
 export * from './audit.ts'
+export { beforehand, TIMES_RUN, withBeforehand } from './beforehand.ts'
 export * from './block-languages.ts'
 export * from './busy.ts'
 export * from './change-report.ts'

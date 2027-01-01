@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test'
 import {
   CONTACT_FORM,
   expect,
+  inMain,
   saveInWorkspace,
   signIn,
   test,
@@ -117,16 +118,23 @@ test('a page keeps the Library element it named before, and says what it cannot 
     await page.request.get(`${API}/document-type/allowed-in-library?skip=0&take=100`)
   ).json()
   const block = inLibrary.items.find((item: { name: string }) => item.name === 'Form block')
-  const element = await page.request.post(`${API}/element`, {
-    data: {
-      documentType: { id: block.id },
-      parent: null,
-      values: [{ alias: 'form', culture: null, segment: null, value: CONTACT_FORM }],
-      variants: [{ culture: null, segment: null, name }],
-    },
-  })
+  const element = await inMain(page, (headers) =>
+    page.request.post(`${API}/element`, {
+      headers,
+      data: {
+        documentType: { id: block.id },
+        parent: null,
+        values: [{ alias: 'form', culture: null, segment: null, value: CONTACT_FORM }],
+        variants: [{ culture: null, segment: null, name }],
+      },
+    }),
+  )
   expect(element.status()).toBe(201)
   const trade = element.headers()['umb-generated-resource'] as string
+  const down = await inMain(page, (headers) =>
+    page.request.put(`${API}/element/${trade}/unpublish`, { headers, data: { cultures: null } }),
+  )
+  expect(down.status(), await down.text()).toBe(200)
   const url = editing(await pageHolding(page, workspace, trade))
 
   await page.goto(url)
@@ -134,9 +142,12 @@ test('a page keeps the Library element it named before, and says what it cannot 
   await expect(select).toHaveValue(trade)
   await expect(select).toContainText(`${name} (not published)`)
   await expect(picker).toContainText('Not published yet')
-  const published = await page.request.put(`${API}/element/${trade}/publish`, {
-    data: { cultures: [] },
-  })
+  const published = await inMain(page, (headers) =>
+    page.request.post('/crombolo/crombolo/api/publishing/bring-back', {
+      headers,
+      data: { page: trade },
+    }),
+  )
   expect(published.status()).toBe(200)
   await page.goto(url)
   await expect(picker).toContainText('7 fields')

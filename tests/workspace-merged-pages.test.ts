@@ -57,7 +57,7 @@ const CULTURES = ['en-US', 'de-DE', 'da-DK']
 type Raised = {
   key: string
   workspace: { key: string; name: string; state: string }
-  change?: { key: string; name: string | null }
+  change?: { key: string; name: string | null; needs?: unknown[] }
   pages?: MergedPage[]
   pagesMore?: number
 }
@@ -207,7 +207,7 @@ describe(`what a workspace's merge did to each page (${dialectUnderTest}, story 
     await s.merge(ws)
 
     const [event] = await s.merged()
-    expect(event?.change).toEqual({ key: expect.any(String), name: 'Spring' })
+    expect(event?.change).toEqual({ key: expect.any(String), name: 'Spring', needs: [] })
     const k = (key: string) => key.toLowerCase()
     expect(sorted(event?.pages)).toEqual([
       { key: k(about), name: 'About', did: 'published' },
@@ -219,6 +219,20 @@ describe(`what a workspace's merge did to each page (${dialectUnderTest}, story 
       { key: k(prices), name: 'Prices', did: 'published', cultures: ['da-DK', 'de-DE', 'en-US'] },
     ])
     expect(event?.pagesMore).toBeUndefined()
+  }, 60_000)
+
+  test('pages only put in another order are named as sorted', async () => {
+    const s = await site()
+    const first = await s.page('First')
+    const second = await s.page('Second')
+    const ws = await s.opened('Order')
+    const sorted = [second, first].map((id, sortOrder) => ({ id, sortOrder }))
+    await s.send('PUT', `${V1}/document/sort`, { parent: null, sorting: sorted }, ws)
+    await s.merge(ws)
+    const [event] = await s.merged()
+    expect(new Set(event?.pages?.map(({ name, did }) => `${name} ${did}`))).toEqual(
+      new Set(['First sorted', 'Second sorted']),
+    )
   }, 60_000)
 
   test('several merged as one: each event names its own pages', async () => {
@@ -304,6 +318,9 @@ describe('what a merge says of its pages, worked out (story 783)', () => {
     expect(mergedPages([o('changed'), o('published', 'en'), o('moved'), o('deleted')])).toEqual([
       { key: 'p1', name: 'Prices', did: 'deleted' },
     ])
+    for (const did of ['changed', 'published', 'moved', 'deleted'] as const)
+      expect(mergedPages([o(did), o('sorted')])).toEqual([{ key: 'p1', name: 'Prices', did }])
+    expect(mergedPages([o('sorted')])).toEqual([{ key: 'p1', name: 'Prices', did: 'sorted' }])
   })
 
   test('languages share an entry', () => {

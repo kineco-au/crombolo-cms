@@ -43,6 +43,7 @@ import {
 } from '@crombolo/core'
 import {
   AnswerOutdatedError,
+  appendCacheInstruction,
   asServer,
   type BlocksAsked,
   behindError,
@@ -210,6 +211,7 @@ import { foldersGone, type MovedFolder, moveFolders, placeByFiles } from './type
 import {
   type UnfiledType,
   unfiledAt,
+  unfiledNotBack,
   unfiledPlace,
   unfiledText,
   unfiledTypes,
@@ -2039,7 +2041,11 @@ export function createWorkspaceSchema(
     // Story 392: the dictionary goes into Main's rows, with the merge; story 544: the
     // settings once the pages are in, as they name media the workspace made.
     const dictionary = plan.writes[WORKSPACE_DICTIONARY]
-    if (typeof dictionary === 'string') await applyDictionaryLines(tx, dictionary)
+    if (typeof dictionary === 'string') {
+      await applyDictionaryLines(tx, dictionary)
+      // Its words are in the pages every server holds.
+      await appendCacheInstruction(tx, { kind: 'content', payload: { dictionary: true } })
+    }
     const settings = inApplyOrder(
       tx,
       Object.entries(plan.writes).filter(([key]) => isSettingsFile(key)),
@@ -2120,9 +2126,7 @@ export function createWorkspaceSchema(
         writes,
         befores,
         languages: [],
-        refusals: [
-          `The type "${fileName(unfiled.before, unfiled.path)}" had no file, so its deletion can’t be undone.`,
-        ],
+        refusals: [unfiledNotBack(fileName(unfiled.before, unfiled.path))],
       }
     for (const { path, before, after } of files) {
       writes[path] = before

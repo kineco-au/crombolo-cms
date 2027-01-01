@@ -188,15 +188,34 @@ export class MediaFileStore {
     write: () => Promise<T>,
     unneeded: (placed: readonly string[]) => Promise<readonly string[]>,
   ): Promise<T> {
+    return (await this.placed(write, unneeded)).done
+  }
+
+  /** The same, and what it placed, for a caller that may have to take it back later. */
+  async placed<T>(
+    write: () => Promise<T>,
+    unneeded: (placed: readonly string[]) => Promise<readonly string[]>,
+  ): Promise<{ done: T; placed: readonly string[] }> {
+    const around = placing.getStore()
     const placed: string[] = []
     try {
-      return await placing.run(placed, write)
+      const done = await placing.run(placed, write)
+      around?.push(...placed)
+      return { done, placed }
     } catch (error) {
-      if (placed.length > 0)
-        for (const src of await (async () => unneeded(placed))().catch(() => []))
-          await this.remove(src).catch(() => {})
+      await this.takeBack(placed, unneeded)
       throw error
     }
+  }
+
+  /** Removes placed files that `unneeded` answers; where that can't be asked, they stay. */
+  async takeBack(
+    placed: readonly string[],
+    unneeded: (placed: readonly string[]) => Promise<readonly string[]>,
+  ): Promise<void> {
+    if (placed.length === 0) return
+    for (const src of await (async () => unneeded(placed))().catch(() => []))
+      await (isFileObjectKey(src) ? this.store.delete(src) : this.remove(src)).catch(() => {})
   }
 
   /**
@@ -254,7 +273,9 @@ export class MediaFileStore {
     if (!source) return undefined
     const contentType = contentTypeFor(temporary.fileName)
     const bytes = await withLocalFile(source, async (_, size, body) => {
+      placing.getStore()?.push(key)
       await this.store.put(key, body, { contentType })
+      await reached('media:file-placed')
       return size
     })
     if (!keep) await this.deleteTemporary(id)

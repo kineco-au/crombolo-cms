@@ -12,6 +12,7 @@ import {
   createDocumentOperations,
   type DocumentEvent,
   liveEventsFor,
+  MAIN_MERGE_ONLY_WORDS,
   notificationFor,
   operatorActor,
   systemActor,
@@ -153,7 +154,7 @@ const editor = (languages: string[] = []) =>
   })
 
 describe('the command line follows approvals', () => {
-  test('a page under a workflow is refused in Main, --skip-approval or not (story 669)', async () => {
+  test('a page is refused in Main, --skip-approval or not', async () => {
     const { db, h, page, audit } = await site()
     const home = await page('Home', null)
     const policy = await page('Policy', home, 'policy', false)
@@ -164,7 +165,7 @@ describe('the command line follows approvals', () => {
       expect(refused.ok).toBe(false)
       if (!refused.ok) {
         expect(refused.kind).toBe('covered')
-        expect(refused.reason).toBe('Sign-off covers "Policy": make the change in a workspace.')
+        expect(refused.reason).toBe(MAIN_MERGE_ONLY_WORDS)
       }
     }
     expect((await new DocumentRepository(db).byKeyPublished(policy))?.key).toBeUndefined()

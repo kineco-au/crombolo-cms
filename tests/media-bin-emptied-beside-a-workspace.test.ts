@@ -6,8 +6,9 @@ import { createMediaOperations, type MediaOperations, systemActor } from '@cromb
 import { emptyBin } from '@crombolo/server/content-commands'
 import { createMediaEventSink } from '../packages/server/src/content-events.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { CHANGES, changesOf, picture, type SequenceSite } from './support/operation-site.ts'
+import { changesOf, picture, type SequenceSite } from './support/operation-site.ts'
 import { using } from './support/placed-in-a-workspace.ts'
+import { undo } from './support/undone.ts'
 
 setDefaultTimeout(60_000)
 
@@ -79,9 +80,10 @@ const OUT: Record<string, (t: Trying) => Promise<Out>> = {
     await there.bin('item')
     await publish()
     const change = (await changesOf(s))[0] as string
-    const undone = await s.ok('POST', `${CHANGES}/${change}/revert`, { inWorkspace: true })
-    const { undoWorkspace } = (await undone.json()) as { undoWorkspace: { key: string } }
-    return { workspace: undoWorkspace.key, item: s.keys.item, below: s.keys.below }
+    const undoing = await undo(s.h, change)
+    const workspace = undoing.change?.key as string
+    await s.ok('POST', `${s.workspaces}/${workspace}/editable`)
+    return { workspace, item: s.keys.item, below: s.keys.below }
   },
 }
 

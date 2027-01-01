@@ -97,7 +97,12 @@ describe(`a type an earlier release left with no file (${dialectUnderTest})`, ()
     const { items } = await s.said<{ items: Array<{ id: string }> }>(await s.send('GET', changes))
     const refused = await s.send('POST', `${changes}/${items[0]?.id}/revert`, {})
     expect(refused.status).toBe(409)
-    expect(await refused.text()).toContain('The type \\"Left\\" had no file')
+    // Said once, and nothing of the place it is noted at.
+    const said = await refused.text()
+    expect(
+      said.split('The type \\"Left\\" had no file, so its deletion can’t be undone.'),
+    ).toHaveLength(2)
+    expect(said).not.toContain('.type.ts')
     expect(await s.statusOf(PAGE, key)).toBe(404)
     expect(s.problems()).toEqual([])
   })

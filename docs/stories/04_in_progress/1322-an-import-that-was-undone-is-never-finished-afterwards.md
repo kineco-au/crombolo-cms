@@ -48,6 +48,8 @@ The undo put the content back each time, and its answer said nothing of the file
 - An import that ended before its files were in, undone or cleared by a later one (1295), had no list of files, so a site that takes each change in turn was refused it as one from before files were recorded, and stopped there. It is given now, and names only the files that it put in. One still to finish is refused as not finished yet.
 - Components and definitions that went in before the site listed them are in a change between the two imports, "Changed outside the back office", so no file that went in is named nowhere.
 - An import made while an earlier one was stopped halfway through swapping the site's folders took them as it found them, without the site's own files. It swaps the earlier one's in first now. Where that import's folder is deleted too, the files are gone, and another site refuses the change that removes them, saying what it removes.
+- The same is done before an import that goes into a workspace, as most do since 1119: the workspace would compare with a site without those files.
+- An import declared as on its way (`crombolo changes expect`) ended when an earlier one's folders were put in after it, by a start-up or by the above. It is awaited still: only one declared before the earlier import's content went in ends with it.
 
 **Left to story 1325,** which says "revert" of these: "Undoing the import <run> was cut short: …" in `packages/server/src/revert-import.ts` with its test in `tests/locks-lost-files.test.ts`, and the paragraphs of this story in `docs/content-transfer.md`, "Cut short".
 

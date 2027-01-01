@@ -8238,6 +8238,11 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "waits",
+                "type": "boolean",
+                "description": "waiting for approval"
               }
             ]
           }
@@ -10462,6 +10467,11 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "waits",
+                "type": "boolean",
+                "description": "waiting for approval"
               }
             ]
           }
@@ -16070,6 +16080,11 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "waits",
+                "type": "boolean",
+                "description": "waiting for approval"
               }
             ]
           }
@@ -17057,6 +17072,11 @@
               {
                 "name": "changed",
                 "type": "boolean"
+              },
+              {
+                "name": "waits",
+                "type": "boolean",
+                "description": "waiting for approval"
               }
             ]
           }
@@ -21712,7 +21732,7 @@
     },
     {
       "name": "revert",
-      "description": "undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with",
+      "description": "undo a change with a change of its own, which is published as any other",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -21726,24 +21746,10 @@
           "description": "whether Main was changed back"
         },
         {
-          "name": "workspace",
-          "type": "string",
-          "nullable": true,
-          "description": "the workspace its work was reopened in"
-        },
-        {
-          "name": "shared",
-          "type": "array",
-          "description": "whom that workspace belongs to and is shared with",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
           "name": "undoWorkspace",
           "type": "string",
           "nullable": true,
-          "description": "the workspace the undo was put in"
+          "description": "the change the undo is, by its key: `crombolo changes publish` takes it"
         },
         {
           "name": "items",
@@ -21812,19 +21818,9 @@
           "description": "with --profile, seconds to wait for a hosted site; it carries on after that"
         },
         {
-          "name": "--in-workspace",
-          "type": "boolean",
-          "description": "put the undo in a workspace, leaving Main as it is until that is published"
-        },
-        {
-          "name": "--to-workspace",
-          "type": "string",
-          "description": "undo it, and reopen its work in a workspace of this name"
-        },
-        {
           "name": "--yes",
           "type": "boolean",
-          "description": "revert it, rather than only saying what would change"
+          "description": "make the undo, rather than only saying what would change"
         }
       ],
       "errors": [
@@ -32076,6 +32072,27 @@
           ]
         },
         {
+          "name": "refusedPublishing",
+          "type": "array",
+          "description": "each of the site's files that publishes or schedules a page by itself, refused now (story 1119)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "file",
+                "type": "string"
+              },
+              {
+                "name": "calls",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
           "name": "unstatedSkip",
           "type": "array",
           "description": "each workflow whose file does not say publishersMaySkip, now off (story 671)",
@@ -37818,6 +37835,22 @@
           }
         },
         {
+          "name": "waiting",
+          "type": "array",
+          "description": "the changes taken that are not published here yet",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "behind",
+          "type": "array",
+          "description": "those not taken, as they follow what waits",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "workspace",
           "type": "string",
           "nullable": true
@@ -37870,6 +37903,11 @@
           "name": "--from-env",
           "type": "string",
           "description": "its environment"
+        },
+        {
+          "name": "--publish",
+          "type": "boolean",
+          "description": "with --from: publish the changes it takes here, rather than leaving them to wait"
         },
         {
           "name": "--yes",
@@ -38428,6 +38466,22 @@
           }
         },
         {
+          "name": "waiting",
+          "type": "array",
+          "description": "the changes taken that are not published here yet",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "behind",
+          "type": "array",
+          "description": "those not taken, as they follow what waits",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "workspace",
           "type": "string",
           "nullable": true
@@ -38490,6 +38544,11 @@
           "name": "--yes",
           "type": "boolean",
           "description": "bring it, rather than only saying what would come"
+        },
+        {
+          "name": "--publish",
+          "type": "boolean",
+          "description": "with no workspace named: publish each change here too, rather than leaving it to wait"
         }
       ],
       "errors": [

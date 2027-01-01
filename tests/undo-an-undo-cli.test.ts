@@ -7,6 +7,7 @@ import { NodeRepository } from '@crombolo/data'
 import { type ContentSet, exportBundle, importBundle } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { undoneByCommand } from './support/undone.ts'
 import { WAYS, type Way } from './support/workspace-ways.ts'
 
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
@@ -81,16 +82,11 @@ for (const [where, start] of WAYS)
       await s.publishing(here)
       const last = async () =>
         (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
-      const change = await last()
-      for (const [now, status] of [
-        [name, 'reverted'],
-        [newer, 'applied'],
-        [name, 'reverted'],
-      ] as const) {
-        const done = await way.run(['revert', await last(), '--yes'])
-        expect(done.code, done.err).toBe(0)
+      for (const now of [name, newer, name]) {
+        const change = await last()
+        await undoneByCommand(way.run, change)
         expect(await served(key)).toBe(now)
-        expect(await s.read(`${CHANGES}/${change}`)).toMatchObject({ status })
+        expect(await s.read(`${CHANGES}/${await last()}`)).toMatchObject({ undoes: { id: change } })
       }
     })
   })

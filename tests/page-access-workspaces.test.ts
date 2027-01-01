@@ -8,8 +8,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
+import { ContentTypeRepository, WORKSPACE_MERGED_KIND } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -175,23 +174,21 @@ describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, 
     expect(heading(await (await s.visit('http://localhost/')).text())).toBe('Home')
   }, 30_000)
 
-  test('set straight in Main, it closes the change and is announced, as a publish is', async () => {
-    aboutMain('1119')
+  test('set by itself, its publish is a change of its own, and is announced', async () => {
     const s = await site()
     const announced = async () =>
       (
         await s.h.server.db.q
           .selectFrom('content_event')
           .select('facts')
-          .where('kind', '=', 'change-published')
+          .where('kind', '=', WORKSPACE_MERGED_KIND)
           .execute()
       ).map(
         (e) =>
-          (JSON.parse(String(e.facts)) as { webhook: { change: { key: string; kind?: string } } })
-            .webhook.change,
+          (JSON.parse(String(e.facts)) as { webhook: { change: { key: string } } }).webhook.change,
       )
-    const access = async () => (await announced()).filter((c) => c.kind === 'access')
-    expect(await access()).toEqual([])
+    const before = new Set((await announced()).map((c) => c.key))
+    const access = async () => (await announced()).filter((c) => !before.has(c.key))
     const set = await s.send('POST', `${V1}/document/${s.home}/public-access`, s.rule(['Gold']))
     expect(set.status, await set.clone().text()).toBe(201)
     const once = await access()

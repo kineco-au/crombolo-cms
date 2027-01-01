@@ -1,6 +1,6 @@
 /**
  * Stories 938, 1221 and 1259: every two things done to one public file, or to one of the site's code
- * that isn't text, in one workspace or two, each published and then undone, with another file beside
+ * that isn't text, in one workspace or two, each published and then undone by a change that is published too, with another file beside
  * it that is never touched.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite } from './support/deploying-site.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { undo } from './support/undone.ts'
 
 setDefaultTimeout(60_000)
 
@@ -69,8 +70,13 @@ const published = async (key: string) => {
   expect(status, says).toBe(200)
   return (JSON.parse(says) as { changeId?: string }).changeId
 }
-const undone = async (change: string) =>
-  site.ok(await site.send('POST', `${API}/changes/${change}/revert`, {}))
+/** Undone, with the site as it was until the change that makes is published. */
+const undone = async (change: string, path: string) => {
+  const before = bytes(path)
+  const undoing = await undo(site.h, change)
+  expect(bytes(path)).toBe(before)
+  await published(undoing.change?.key as string)
+}
 
 const pairs = [undefined, 'as it was'].flatMap((began) =>
   DOES.flatMap((one) =>
@@ -118,7 +124,7 @@ describe.each(Object.keys(KINDS) as Array<keyof typeof KINDS>)(
         const change = await published(key)
         const meant = second === 'refused' ? first : second
         expect(bytes(path)).toBe(meant)
-        if (change && meant !== began) await undone(change)
+        if (change && meant !== began) await undone(change, path)
         expect(bytes(path)).toBe(began)
         expect(bytes('beside.txt')).toBe('beside')
         rmSync(at(path), { force: true })
@@ -139,10 +145,10 @@ describe.each(Object.keys(KINDS) as Array<keyof typeof KINDS>)(
           const covered = await site.send('POST', `${API}/changes/${change}/revert`, {})
           expect(covered.status, await covered.text()).toBe(409)
           expect(bytes(path)).toBe(second as string | undefined)
-          await undone(later)
+          await undone(later, path)
         }
         expect(bytes(path)).toBe(first as string | undefined)
-        await undone(change)
+        await undone(change, path)
         expect(bytes(path)).toBe(began)
         expect(bytes('beside.txt')).toBe('beside')
         rmSync(at(path), { force: true })

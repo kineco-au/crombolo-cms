@@ -35,8 +35,8 @@ const asBefore = (file: string): string => {
 const TEXT = ['colour||=red', 'heading|en-US|=Hello', 'heading|fr-FR|=Bonjour']
 const first = async (s: ContentFilesSite, key: string) => blocksOf(await s.values(key)).content[0]
 
-async function siteWithCards(workspaceOnly = false) {
-  const s = await contentFilesSite({ workspaceOnly })
+async function siteWithCards() {
+  const s = await contentFilesSite()
   const key = await s.page([
     { alias: 'title', culture: EN, value: 'Title' },
     { alias: 'cards', value: cards(await s.typeKey('card')) },
@@ -46,41 +46,36 @@ async function siteWithCards(workspaceOnly = false) {
 }
 
 describe(`a content file of an earlier release (story 1038, ${dialectUnderTest})`, () => {
-  for (const [way, workspaceOnly] of [
-    ['straight to Main', false],
-    ['staged', true],
-  ] as const) {
-    test(`${way}: asks before it takes a block’s languages away`, async () => {
-      const { s, key } = await siteWithCards(workspaceOnly)
-      // This site's own files are applied first, so the older ones read as the newer.
-      await s.applying()
-      s.write(FILE, asBefore(s.read(FILE)))
-      const before = await s.values(key)
-      const asked = await s.applying({ publish: true })
-      expect([asked.runId, asked.staged]).toEqual([undefined, undefined])
-      expect(asked.check.outstanding).toHaveLength(1)
-      const [question] = asked.check.outstanding
-      expect(question).toMatchObject({
-        kind: 'person',
-        code: 'local-edit',
-        subjectKey: key,
-        propertyAlias: 'cards',
-        culture: null,
-      })
-      expect(question?.message).toContain('Card')
-      expect(question?.message).toContain(EN)
-      expect(question?.message).not.toContain(FR)
-      expect(await s.values(key)).toEqual(before)
-
-      const kept = await s.applying({ resolutions: { [key]: { cards: 'keep-local' } } })
-      expect(kept.check.outstanding).toEqual([])
-      expect((await first(s, key))?.[1]).toEqual(TEXT)
-
-      const taken = await s.applying({ resolutions: { [key]: { cards: 'take-bundle' } } })
-      expect(taken.check.outstanding).toEqual([])
-      expect((await first(s, key))?.[1]).toEqual(['colour||=red', 'heading||=Bonjour'])
+  test('asks before it takes a block’s languages away', async () => {
+    const { s, key } = await siteWithCards()
+    // This site's own files are applied first, so the older ones read as the newer.
+    await s.applying()
+    s.write(FILE, asBefore(s.read(FILE)))
+    const before = await s.values(key)
+    const asked = await s.applying({ publish: true })
+    expect([asked.runId, asked.staged]).toEqual([undefined, undefined])
+    expect(asked.check.outstanding).toHaveLength(1)
+    const [question] = asked.check.outstanding
+    expect(question).toMatchObject({
+      kind: 'person',
+      code: 'local-edit',
+      subjectKey: key,
+      propertyAlias: 'cards',
+      culture: null,
     })
-  }
+    expect(question?.message).toContain('Card')
+    expect(question?.message).toContain(EN)
+    expect(question?.message).not.toContain(FR)
+    expect(await s.values(key)).toEqual(before)
+
+    const kept = await s.applying({ resolutions: { [key]: { cards: 'keep-local' } } })
+    expect(kept.check.outstanding).toEqual([])
+    expect((await first(s, key))?.[1]).toEqual(TEXT)
+
+    const taken = await s.applying({ resolutions: { [key]: { cards: 'take-bundle' } } })
+    expect(taken.check.outstanding).toEqual([])
+    expect((await first(s, key))?.[1]).toEqual(['colour||=red', 'heading||=Bonjour'])
+  })
 
   test('a file that says its languages asks nothing, one language or none', async () => {
     const { s, key } = await siteWithCards()

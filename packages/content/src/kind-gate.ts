@@ -1,7 +1,6 @@
 /**
- * Story 684: a write to Main of a media or Library item that a workflow's kind covers is made
- * in a workspace. The operations ask one gate before each write; the server answers it by the
- * workflows naming the kind (`kinds-in-main.ts`).
+ * A write to Main of a media or Library item is made in a workspace. The operations ask one gate
+ * before each write, which the server answers (`kinds-in-main.ts`).
  */
 import type { MediaActor } from './actor.ts'
 import type { Refusal } from './operations.ts'
@@ -15,10 +14,10 @@ export interface KindWrite {
   /** Its name, where the write knows it; the gate reads it otherwise. */
   name?: string
   does: KindDoing
-  /** Story 716: a save that keeps a draft, which an administrator's plain Save may keep in Main. */
-  draft?: boolean
   /** Story 845: asked whether it would be taken, writing nothing, so there is nothing to record. */
   checkOnly?: boolean
+  /** What no workspace holds, so Main alone may take it. */
+  mainOnly?: boolean
 }
 
 /** The gate's answer: refused, or allowed with what follows a write it let past its workflows. */

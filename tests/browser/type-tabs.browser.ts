@@ -3,7 +3,7 @@
  * tab, both saved with it by one Save; a type that cannot be changed here opens read-only.
  */
 import type { Page } from '@playwright/test'
-import { expect, signIn, test, workInWorkspace } from './fixtures.ts'
+import { expect, inMain, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 const TYPES = '/crombolo/crombolo/api/types'
@@ -198,14 +198,18 @@ const underlined = (page: Page) =>
   })
 
 async function newPage(page: Page, typeAlias: string, name: string): Promise<string> {
-  const created = await page.request.post(`${API}/document`, {
-    data: {
-      documentType: { id: await typeKey(page, typeAlias) },
-      parent: null,
-      values: [{ alias: 'title', culture: null, segment: null, value: name }],
-      variants: [{ culture: null, segment: null, name }],
-    },
-  })
+  const type = await typeKey(page, typeAlias)
+  const created = await inMain(page, (headers) =>
+    page.request.post(`${API}/document`, {
+      headers,
+      data: {
+        documentType: { id: type },
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: name }],
+        variants: [{ culture: null, segment: null, name }],
+      },
+    }),
+  )
   expect(created.status()).toBe(201)
   return created.headers()['umb-generated-resource'] as string
 }

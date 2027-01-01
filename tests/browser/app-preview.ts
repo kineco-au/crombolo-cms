@@ -19,8 +19,18 @@ export async function previewInApp(
   await page.getByRole('button', { name: /^(Login|Sign in)$/ }).click()
   await expect(page.locator('umb-backoffice-header')).toBeVisible(PATIENT)
 
+  // A page live in Main is changed in a workspace.
   const url = await page.evaluate(async (api) => {
-    const read = async (path: string) => (await fetch(`${api}/${path}`)).json()
+    const opened = await fetch('/crombolo/crombolo/api/workspaces', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Cliff-side words' }),
+    })
+    if (!opened.ok) throw new Error(`The workspace was not made: ${await opened.text()}`)
+    const { key, name } = await opened.json()
+    sessionStorage.setItem('crombolo.workspace', JSON.stringify({ key, name }))
+    const read = async (path: string) =>
+      (await fetch(`${api}/${path}`, { headers: { 'crombolo-workspace': key } })).json()
     const home = (await read('tree/document/root?skip=0&take=1')).items[0].id
     return (await read(`document/${home}/preview-url?providerAlias=cromboloAppPreview`)).url
   }, API)
@@ -61,7 +71,7 @@ export async function previewInApp(
     .click()
   await expect(frame.getByText(changed).first()).toBeVisible(PATIENT)
 
-  // The live site, in a tab of the same browser, has neither the draft nor the script.
+  // The live site, in a tab of the same browser, has neither the change nor the script.
   const live = await page.context().newPage()
   try {
     await live.goto(app)

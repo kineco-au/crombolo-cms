@@ -17,8 +17,8 @@ import {
   convertedSet,
   HOME,
 } from './fixtures/consumers/converter.ts'
-import { aboutMain } from './support/about-main.ts'
-import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { inWorkspace } from './support/in-main.ts'
 import { cli, localSite } from './support/local-site.ts'
 
 const made: string[] = []
@@ -91,7 +91,6 @@ describe('a site written through the public package (story 508)', () => {
   })
 
   test('loads with no problems, its templates pass the type check, and its bundle applies', async () => {
-    aboutMain('1119')
     const local = converted()
     const loaded = loadSchemaDirectory(local.config.schemaDir, {
       componentsDir: local.config.componentsDir,
@@ -128,9 +127,19 @@ describe('a site written through the public package (story 508)', () => {
     const home = await publish(HOME)
     expect(home.status, await home.clone().text()).toBe(200)
     // The converted workflow covers the article: it is changed in a workspace (story 669).
-    const article = await publish(ARTICLE)
+    const at = `${BACKOFFICE}/crombolo/api/workspaces`
+    const { key } = (await (await h.post(at, { name: 'Article' })).json()) as { key: string }
+    const main = inWorkspace(h, key)
+    const read = await main.json<{ variants: Array<{ name: string }> }>(`${V1}/document/${ARTICLE}`)
+    const variants = read.variants.map((v) => ({ ...v, name: `${v.name} again` }))
+    expect((await main.put(`${V1}/document/${ARTICLE}`, { ...read, variants })).status).toBe(200)
+    const article = await h.post(`${at}/${key}/publish`, {})
     expect(article.status).toBe(409)
-    expect(await article.text()).toContain('Article approval')
+    expect(await article.text()).toContain('A workflow covers this workspace')
+    // Nobody here can approve it, which is said by the workflow that covers it.
+    const sent = await h.post(`${at}/${key}/send`, { accept: [] })
+    expect(sent.status).toBe(409)
+    expect(await sent.text()).toContain('Article approval')
 
     const page = await h.server.fetch(new Request('http://example.test/'))
     const html = await page.text()

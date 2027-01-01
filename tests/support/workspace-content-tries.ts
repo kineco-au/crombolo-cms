@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { encodePng } from '@crombolo/server'
 import { BACKOFFICE, V1 } from './harness.ts'
+import { undone } from './undone.ts'
 import {
   type ContentKind,
   type OperationsSite,
@@ -789,7 +790,7 @@ const MEDIA: Try[] = [
         if (origin === 'made') return
         const changes = `${BACKOFFICE}/crombolo/api/changes`
         const { items } = await s.h.json<{ items: Array<{ id: string }> }>(changes)
-        await s.h.post(`${changes}/${items[0]?.id}/revert`, {})
+        await undone(s.h, items[0]?.id as string)
         expect(existsSync(one.file)).toBe(true)
         expect(await s.status(`/media/${one.key}`)).toBe(200)
       },

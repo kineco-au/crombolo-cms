@@ -54,7 +54,7 @@ interface Bytes {
 }
 
 /** One copy of the site, holding Home as every copy began. */
-async function site(options: { mainWorkspaceOnly?: boolean } = {}) {
+async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'staged-name-'))
   dirs.push(root)
@@ -76,7 +76,6 @@ async function site(options: { mainWorkspaceOnly?: boolean } = {}) {
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
-      ...(options.mainWorkspaceOnly ? { mainWorkspaceOnly: true } : {}),
       remote: {
         enabled: true,
         environment: 'production',
@@ -111,29 +110,15 @@ async function site(options: { mainWorkspaceOnly?: boolean } = {}) {
     })
     expect(published.status, await published.clone().text()).toBe(200)
   }
-  // Where Main takes changes only from a workspace, Home is made in a workspace and merged.
-  const begun = options.mainWorkspaceOnly
-    ? ((await (await send(h, 'POST', WORKSPACES, { name: 'Begun' })).json()) as { key: string }).key
-    : undefined
-  const created = await send(
-    h,
-    'POST',
-    `${V1}/document`,
-    {
-      id: HOME,
-      documentType: { id: typeKey },
-      parent: null,
-      values: [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }],
-      variants: [{ culture: null, segment: null, name: 'Home' }],
-    },
-    inWorkspace(begun),
-  )
+  const created = await send(h, 'POST', `${V1}/document`, {
+    id: HOME,
+    documentType: { id: typeKey },
+    parent: null,
+    values: [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }],
+    variants: [{ culture: null, segment: null, name: 'Home' }],
+  })
   expect(created.status, await created.clone().text()).toBe(201)
-  if (!begun) await publish(HOME)
-  if (begun) {
-    const merged = await send(h, 'POST', `${WORKSPACES}/${begun}/publish`, { accept: [] })
-    expect(merged.status, await merged.clone().text()).toBe(200)
-  }
+  await publish(HOME)
   const read = async (workspace?: string) =>
     (await (
       await h.call(`${V1}/document/${HOME}`, { headers: inWorkspace(workspace) })
@@ -286,9 +271,9 @@ describe(`a staged change named as its own (${dialectUnderTest}, story 729)`, ()
     expect(there).toMatchObject({ name: 'Spring sale', stagedReadOnly: false })
   }, 60_000)
 
-  test('where Main takes changes only from a workspace, a workspace landed open is worked in and merged', async () => {
+  test('a workspace landed open is worked in and merged', async () => {
     const change = await pushedFrom('Spring sale', { title: 'Spring' })
-    const target = await site({ mainWorkspaceOnly: true })
+    const target = await site()
     const staged = await target.put(change, '?stage=true&editable=true')
     expect(staged.status, await staged.clone().text()).toBe(200)
     const { workspace } = (await staged.json()) as { workspace: string }

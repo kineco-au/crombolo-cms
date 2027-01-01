@@ -46,6 +46,7 @@ import {
   type ChangeApproval,
   ChangeRepository,
   ChangeSourceRepository,
+  type ChangeUndone,
   ContentAppliedRepository,
   type ContentKind,
   changeKeyOf,
@@ -184,13 +185,15 @@ import {
 } from './adapters/workspace-dictionary.ts'
 import {
   type FoldersMoved,
+  foldersInOrder,
   foldersMoved,
   foldersStaged,
   stageFoldersIn,
+  stageFoldersMade,
   stageFoldersOut,
   withoutFoldersOut,
 } from './change-folders.ts'
-import { setInMainAlone, withoutSetInMain } from './change-left-out.ts'
+import { holdsNothingElse, setInMainAlone, withoutSetInMain } from './change-left-out.ts'
 import { openPagesOf } from './changes-api.ts'
 import { heldOnceChanged } from './database-files.ts'
 import { DefinitionsRefused, isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
@@ -232,7 +235,14 @@ import { hashAhead, type PublicBytesFor, publicLineAt } from './public-bytes.ts'
 import { CODE_LEFT_OUT, type CodeLeftOut, sentCodeRefused, siteCodeIn } from './published-code.ts'
 import { revertsToFinish } from './revert-progress.ts'
 import { mediaGroupsSet, mediaPoliciesIn, withMediaAccessOf } from './settings-files.ts'
-import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
+import {
+  type FilesHeld,
+  type FileToHold,
+  filesHeld,
+  openStaged,
+  StagingFiles,
+  sweepStaged,
+} from './staged-media.ts'
 import {
   IMPORT_SOURCE,
   importSnapshot,
@@ -354,6 +364,12 @@ export interface StagedContent {
 /** The media files a change brings, by URL; a function reads one only as it is held. */
 export type CarriedMedia = ReadonlyMap<string, Uint8Array | (() => Promise<Uint8Array>)>
 
+/** A change, and the files that came with it. */
+interface Carrying {
+  change: ChangeBundle
+  media: CarriedMedia
+}
+
 /** What staging a site bundle did, or would do with `check`. */
 export type SiteStageOutcome =
   | {
@@ -366,6 +382,8 @@ export type SiteStageOutcome =
       files: Array<{ path: string; class: string }>
       /** Story 984: how many parents' children it puts in another order. */
       orders: number
+      /** Story 1293: how many folders it makes. */
+      folders?: number
       /** Story 980: what an import brought, where it changed nothing here. */
       brought?: BroughtItems
       /** Story 645: the action modules among its files, with their actions: endpoints anyone can post to. */
@@ -864,6 +882,12 @@ export interface StageOutcome {
   nameTaken?: string
 }
 
+/** Story 1119: a change that is here and was undone here is not applied again, and this says why. */
+export const undoneHereSaid = ({ key, name, undoneBy }: ChangeUndone): string => {
+  const undo = undoneBy.name ?? undoneBy.id
+  return `"${name ?? key}" is here already, and "${undo}" undid it. To have it back, undo "${undo}".`
+}
+
 /** Story 729: the name a workspace opened for staged changes has: a change's own, or how many. */
 export const stagedName = (changes: ReadonlyArray<Pick<ChangeBundle, 'key' | 'name'>>): string =>
   changes.length === 1 ? (changes[0]?.name ?? changes[0]?.key ?? '') : `${changes.length} changes`
@@ -975,12 +999,14 @@ export interface ChangeTransferOptions {
   /** Story 462: the extensions installed here, by id; none when not given. */
   installed?: () => ReadonlyMap<string, InstalledExtension>
   /**
-   * Story 695: sends a change applied as it came for approval where a workflow covers it here,
-   * or leaves it staged under Main merge-only; undefined where it is merged as it is.
+   * Sends a change applied as it came for approval where a workflow covers it here, or leaves it
+   * for its owner to publish; undefined where it is merged as it is, on a locked site or where
+   * nothing covers it and whoever applies it `publishes` it.
    */
   sendStaged?: (
     workspace: Workspace,
     principal: Principal,
+    publishes?: boolean,
   ) => Promise<
     { request: { key: string; workflows: string[] } | null; notSent?: ApplyNotSent } | undefined
   >
@@ -1208,6 +1234,19 @@ function fitFound(type: MediaTypeHere, state: ChangePageState): ChangePageState 
   return 'refused' in again ? one : again
 }
 
+/** An item held once for every language, as it is read where its type now varies by language. Pure. */
+export function inItsLanguages(found: ChangePageState, now: ChangePageState): ChangePageState {
+  const cultures = [...new Set(now.values.flatMap((v) => v.culture ?? []))]
+  return {
+    ...found,
+    values: found.values.flatMap((v) =>
+      v.culture === null && cultures.length > 0
+        ? cultures.map((culture) => ({ ...v, culture }))
+        : [v],
+    ),
+  }
+}
+
 /** Story 581: a change's media as the types here hold it, and each item that would lose a language. */
 async function fitPages(pages: readonly ChangeBundlePage[], typeOf: MediaTypesHere) {
   const refused: Array<{ item: string; says: string }> = []
@@ -1227,7 +1266,15 @@ async function fitPages(pages: readonly ChangeBundlePage[], typeOf: MediaTypesHe
       refused.push({ item: label, says: `${label} ${after.refused}.` })
       continue
     }
-    out.push({ ...page, before: page.before && fitFound(type, page.before), after })
+    out.push({
+      ...page,
+      before: page.before && fitFound(type, page.before),
+      after,
+      // One that goes is not put in the type's languages first, so it may still be as it was.
+      ...(page.action === 'delete' && page.before
+        ? { foundAs: [...(page.foundAs ?? []), page.before] }
+        : {}),
+    })
   }
   return { pages: out, refused }
 }
@@ -1812,6 +1859,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         : {}),
       ...(input.foldersMoved?.foldersRestored.length
         ? { foldersRestored: input.foldersMoved.foldersRestored }
+        : {}),
+      ...(input.foldersMoved?.foldersMade?.length
+        ? { foldersMade: input.foldersMoved.foldersMade }
         : {}),
       files: input.files,
       pages: input.pages,
@@ -2600,7 +2650,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const [bundles, , into, , , , linking] = asked
     if (into) namesWorkspace(into.id)
     if (into && !options.within && linking !== 'again')
-      return wholly((transfer) => transfer.stage(...asked))
+      return wholly((transfer) => transfer.stage(...asked), {
+        into,
+        bundles: await notHeldYet(bundles, into, linking === true),
+      })
     await assertWritable()
     const made: { undo?: () => Promise<void> } = {}
     try {
@@ -2630,33 +2683,68 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   /** Runs a staging in one transaction, under the locks a publish takes: refused, it writes nothing. */
   async function wholly<T extends { refused?: boolean }>(
     run: (transfer: Stages, tx: Db) => Promise<T>,
+    /** What it is to stage, and into which workspace where not one it opens. */
+    { bundles, into }: { bundles: readonly Carrying[]; into?: Workspace },
   ): Promise<T> {
     const store = options.media.store
-    let held = filesHeld(store)
+    const held = new StagingFiles(store, 'before')
+    const stageHeld = async () => {
+      await held.before(filesNamed(bundles, into?.key ?? held.opens))
+      const done = await new DocumentRepository(db, options.repository).atomically(
+        async (_all, tx) => {
+          held.begun()
+          const staged = await run(createChangeTransfer({ ...options, db: tx, within: held }), tx)
+          if (staged.refused) throw new StagedNothing(staged)
+          await reached('staging:files-held')
+          const filled = (staged as { workspace?: Workspace }).workspace
+          if (filled) await workHappened(tx, { workspace: filled.key })
+          return staged
+        },
+      )
+      await held.stands()
+      return done
+    }
     let outcome: T
     try {
       outcome = await db.locks.withLock(Locks.Schema, () =>
         db.locks.withLock(Locks.MediaTree, () =>
-          new DocumentRepository(db, options.repository).atomically(async (_all, tx) => {
-            // Begun again after another write was in its way.
+          stageHeld().catch(async (error: unknown) => {
             await held.letGo()
-            held = filesHeld(store)
-            const done = await run(createChangeTransfer({ ...options, db: tx, within: held }), tx)
-            if (done.refused) throw new StagedNothing(done)
-            await reached('staging:files-held')
-            const filled = (done as { workspace?: Workspace }).workspace
-            if (filled) await workHappened(tx, { workspace: filled.key })
-            return done
+            throw error
           }),
         ),
       )
     } catch (error) {
-      await held.letGo()
       if (error instanceof StagedNothing) return error.outcome as T
       throw error
     }
     await sweepStaged(db, store)
     return outcome
+  }
+
+  /** The files these changes name, as a workspace would hold them. */
+  function filesNamed(bundles: readonly Carrying[], workspaceKey: string): FileToHold[] {
+    return bundles.flatMap(({ change, media }) => {
+      const named = namedByChange(change)
+      return [...media].flatMap(([url, file]) => {
+        const key = named.has(url) ? carriedKey(options.media, url) : undefined
+        return key ? [{ workspaceKey, key, file }] : []
+      })
+    })
+  }
+
+  /** Those that neither this site nor the workspace has: of the others a staging takes nothing. */
+  async function notHeldYet(
+    bundles: readonly Carrying[],
+    into: Workspace,
+    linked: boolean,
+  ): Promise<readonly Carrying[]> {
+    if (linked) return bundles
+    const held = new Set([
+      ...(await new ChangeRepository(db).held(bundles.map((b) => b.change.key))),
+      ...(into.stagedChanges ?? []).map((s) => normaliseUuid(s.key)),
+    ])
+    return bundles.filter((b) => !held.has(normaliseUuid(b.change.key)))
   }
 
   /** Inside a transaction, undoes what `run` wrote where it fails, and nothing else. */
@@ -2744,7 +2832,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       })
     const conflicts: ChangeConflict[] = []
     const accept: string[] = []
-    if (todo.length === 0) return { workspace: into, skipped, conflicts }
+    const undoneNotes = (await new ChangeSourceRepository(db).undoneHere(skipped)).map((one) => ({
+      change: one.key,
+      item: 'undone',
+      says: undoneHereSaid(one),
+    }))
+    if (todo.length === 0)
+      return {
+        workspace: into,
+        skipped,
+        conflicts,
+        ...(undoneNotes.length > 0 ? { notes: undoneNotes } : {}),
+      }
 
     const elsewhere = heldElsewhere(todo.map(({ change }) => change))
     if (elsewhere.length > 0)
@@ -2834,9 +2933,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             says: `An open workspace here is called "${taken.name}" already, so nothing was staged.`,
           })),
         }
-      workspace = await openToFill(db, (on) => on.open({ name, ownerKey: principal.id, quiet }), {
-        quiet,
-      })
+      workspace = await openToFill(
+        db,
+        (on) => on.open({ name, ownerKey: principal.id, quiet, key: options.within?.opens }),
+        {
+          quiet,
+        },
+      )
       await options
         .schema()
         ?.snapshot(workspace.id, ...(options.within || linking === 'anew' ? [db] : []))
@@ -2883,6 +2986,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const notApplied = new Set<string>()
     const filedOf = new Map<string, Filed[]>()
     const foldersOf = new Map<string, NonNullable<StagedChange['foldersBinned']>>()
+    const madeOf = new Map<string, NonNullable<StagedChange['foldersMade']>>()
     const draftsOf = new Map<string, StagedDraft[]>()
     for (const each of todo) {
       const { media } = each
@@ -2991,21 +3095,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       each.change = change
       // Story 659: held under the workspace's own key; nothing live changes until the merge,
       // and a change staged only to see what it would do holds none.
-      if (!options.within && linking !== 'anew') await sweepStaged(db, options.media.store)
+      if (!options.within && !whole) await sweepStaged(db, options.media.store)
       const carried = namedByChange(change)
       if (!quiet)
         for (const [url, file] of media) {
           if (!carried.has(url)) continue
           const key = carriedKey(options.media, url)
           if (!key) continue
-          let bytes: Uint8Array
           try {
-            bytes = typeof file === 'function' ? await file() : file
+            await heldFiles.hold(workspace.key, key, file)
           } catch (error) {
             await undo()
             throw error
           }
-          await heldFiles.hold(workspace.key, key, bytes)
         }
       // Story 430: a branch is binned whole, so a page it deletes goes before those below it.
       const deleted = new Map(
@@ -3118,6 +3220,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         change.key,
         await stageFoldersIn(db, workspace, change, { note: noteOf, filed: filing.filed }),
       )
+      madeOf.set(change.key, await stageFoldersMade(db, change, noteOf))
       if (job.notLive.size > 0)
         liveNotes.push({
           change: change.key,
@@ -3182,8 +3285,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const named = names.of.get(change.key)
       const already = staged.findIndex((s) => normaliseUuid(s.key) === normaliseUuid(change.key))
       // Story 730: what the other end's workspace brought before, with what it brings now.
-      const { foldersBinned: _, ...before } = ((linked && staged[already]) ||
-        {}) as Partial<StagedChange>
+      const {
+        foldersBinned: _,
+        foldersMade: __,
+        ...before
+      } = ((linked && staged[already]) || {}) as Partial<StagedChange>
       if (already < 0 || linked)
         staged.splice(already < 0 ? staged.length : already, already < 0 ? 0 : 1, {
           ...before,
@@ -3200,6 +3306,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           ...(foldersOf.get(change.key)?.length
             ? { foldersBinned: foldersOf.get(change.key) }
             : {}),
+          ...(madeOf.get(change.key)?.length ? { foldersMade: madeOf.get(change.key) } : {}),
           ...(named?.beside.length ? { beside: [...(before?.beside ?? []), ...named.beside] } : {}),
           ...(named?.together.length
             ? { together: [...(before?.together ?? []), ...named.together] }
@@ -3239,6 +3346,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         : !todo.some((b) => b.change.kind === SENT_BACK),
     )
     const notes = [
+      ...undoneNotes,
       ...versionNotes,
       ...liveNotes,
       ...(await groupsLacking(todo, toldOf, madeHere, principal)),
@@ -3318,7 +3426,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /** Story 1043: whether a workspace holds nothing of a change just staged in it. */
   async function didNothing(workspace: Workspace, change: ChangeBundle): Promise<boolean> {
-    if (change.files.length > 0 || (change.orders ?? []).length > 0) return false
+    if (change.files.length > 0 || change.orders?.length || change.foldersMade?.length) return false
     const its = new Set(change.pages.map((page) => normaliseUuid(page.key)))
     const made = await Promise.all(
       PAGE_KINDS.map((kind) => repo(kind, workspace.id).workspaceMergePages()),
@@ -3627,9 +3735,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const left: ChangeConflict[] = []
     /** Story 1043: the pages with something of the change's not taken here. */
     const keptBack = new Set<string>()
+    const going = new Set(
+      change.pages.flatMap((p) => (p.action === 'delete' ? [normaliseUuid(p.key)] : [])),
+    )
     const job = {
       person,
       linked,
+      /** Whether the change deletes it, so that it stands in the way of no other. */
+      deletes: (key: string) => going.has(normaliseUuid(key)),
       settled,
       keptBack,
       notLive,
@@ -3939,11 +4052,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         if (page.binned && above?.trashed && above.id > 0) await here.binAtMerge(page.key)
         return
       }
-      const nowFields = fieldsOf(stateOf(target))
+      const now = stateOf(target)
+      const nowFields = fieldsOf(now)
       if (page.before?.access !== undefined)
         nowFields.set(ACCESS_FIELD, await accessHere(here, page.key))
+      const foundAs = page.foundAs?.flatMap((found) => [found, inItsLanguages(found, now)])
       if (
-        !asFound(page, nowFields) &&
+        !asFound({ ...page, ...(foundAs ? { foundAs } : {}) }, nowFields) &&
         !(await excused()) &&
         !(await leftBehind(page, nowFields, await shared.eventMarkers(page.key)))
       ) {
@@ -4711,7 +4826,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const parentId = parent && (folder || shared.sees(parent)) ? parent.id : -1
     const clash = siblings.find(
       (s) =>
-        Number(s.parent_id) === Number(parentId) && normaliseUuid(String(s.unique_id)) !== page.key,
+        Number(s.parent_id) === Number(parentId) &&
+        normaliseUuid(String(s.unique_id)) !== page.key &&
+        !job.deletes(String(s.unique_id)),
     )
     return clash ? String(clash.text) : undefined
   }
@@ -4813,13 +4930,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   async function apply(
     bundles: ReadonlyArray<{ change: ChangeBundle; media: CarriedMedia }>,
     principal: Principal,
-    run: { userId?: number; accepted?: readonly string[] },
+    run: { userId?: number; accepted?: readonly string[]; publishes?: boolean },
   ): Promise<ApplyOutcome> {
     const staged = await stage(bundles, principal, undefined, false, true)
     if (staged.refused)
       return { ok: false, skipped: staged.skipped, conflicts: staged.conflicts, workspace: null }
     const workspace = staged.workspace
-    if (!workspace) return { ok: true, skipped: staged.skipped, changeId: null }
+    if (!workspace)
+      return {
+        ok: true,
+        skipped: staged.skipped,
+        changeId: null,
+        ...(staged.notes ? { notes: staged.notes } : {}),
+      }
     if (staged.accept) run = { ...run, accepted: [...(run.accepted ?? []), ...staged.accept] }
     // Story 457: left locked, to be rejected, sent back, or opened to work in.
     if (staged.conflicts.length > 0)
@@ -4844,7 +4967,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
     }
     // Story 695: what a workflow covers here goes through it, rather than being refused.
-    const sent = await orNothing(async () => options.sendStaged?.(workspace, principal))
+    // With nothing in it to publish or approve, it is only recorded (story 1204).
+    const nothing = bundles.every(({ change }) => holdsNothingElse(change))
+    const sent = nothing
+      ? undefined
+      : await orNothing(async () => options.sendStaged?.(workspace, principal, run.publishes))
     if (sent)
       return {
         ok: true,
@@ -5473,7 +5600,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // One that would lose a language is refused as it is staged.
       return fitted && !('refused' in fitted) ? fitted : state
     }
-    const folders = new Map<string, ChangeFolder>()
+    const folders = new Map<string, ChangeFolder & { sortOrder: number }>()
     const placing: Array<{
       key: string
       kind: string
@@ -5544,6 +5671,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           kind: BUNDLE_FOLDERS[node.kind].holds,
           name: node.variants[0]?.name ?? '',
           parentKey: parentIn(node, BUNDLE_FOLDERS[node.kind].holds),
+          sortOrder: node.sortOrder,
         })
         continue
       }
@@ -5944,7 +6072,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         const among = siblings.get(orderedUnder(page.kind, page.parentKey) ?? 'root')
         if (among) page.siblings = among
       }
-    // Story 616: the folders above what it brings. One nothing brought is in stays behind.
+    // Story 616: the folders above what it brings.
     const needed = new Set<string>()
     for (const page of pages) {
       if (page.action === 'delete') continue
@@ -5955,13 +6083,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       )
         needed.add(at.key)
     }
-    const hereNow = new Set(
-      (await repo('document').nodes.byKeys([...folders.keys()])).map((n) => normaliseUuid(n.key)),
-    )
-    for (const key of folders.keys())
-      if (!needed.has(key) && !hereNow.has(key)) leftOut.push(`nodes/${key}.json`)
+    const foldersHere = await repo('document').nodes.byKeys([...folders.keys()])
+    const standing = new Set(foldersHere.flatMap((n) => (n.trashed ? [] : [normaliseUuid(n.key)])))
+    // Story 1293: each this site lacks is made, those with nothing in them too.
+    const carriedFolders = foldersInOrder([...folders.values()])
     const change = bundleOf({
-      folders: [...folders.values()].filter((f) => needed.has(f.key)),
+      folders: carriedFolders.filter((f) => needed.has(f.key)),
+      foldersMoved: {
+        foldersBinned: [],
+        foldersRestored: [],
+        foldersMade: carriedFolders.filter((f) => !standing.has(f.key)),
+      },
       key: crypto.randomUUID(),
       name: input.into,
       kind: 'site',
@@ -5996,6 +6128,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       })),
       files: change.files.map((f) => ({ path: f.path, class: f.class })),
       orders: orders.length,
+      folders: carriedFolders.length - foldersHere.length,
       ...(brought ? { brought } : {}),
       actions: changedActions(change.files),
       leftOut,
@@ -6177,11 +6310,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             false,
             input.asImport !== undefined && into?.stagedReadOnly === false,
           )
-        : wholly(async (transfer, tx) => {
-            for (const before of replacing)
-              await new WorkspaceRepository(tx).discard(before.id, principal.id)
-            return transfer.stage([{ change, media }], principal)
-          }),
+        : wholly(
+            async (transfer, tx) => {
+              for (const before of replacing)
+                await new WorkspaceRepository(tx).discard(before.id, principal.id)
+              return transfer.stage([{ change, media }], principal)
+            },
+            { bundles: [{ change, media }] },
+          ),
     )
     if ('ok' in outcome) return outcome
     if (outcome.workspace) {

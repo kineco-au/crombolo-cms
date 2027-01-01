@@ -1,7 +1,7 @@
 /** Another server on a site's database, in the same process (story 1001). */
 import type { Db } from '@crombolo/data'
-import type { CromboloConfig, ServerHandle } from '@crombolo/server'
-import { bootServer } from './harness.ts'
+import type { CromboloConfig, ServerHandle, ServerOptions } from '@crombolo/server'
+import { bootServer, type HarnessOptions } from './harness.ts'
 
 /** The one handle an in-memory database has, for both servers; closing the site closes it. */
 const shared = (db: Db): Db =>
@@ -16,11 +16,16 @@ const shared = (db: Db): Db =>
 export const secondServer = (
   first: ServerHandle,
   config: Partial<CromboloConfig> = {},
+  options: ServerOptions = {},
+  harness: Pick<HarnessOptions, 'mainWritten'> = {},
 ): Promise<ServerHandle> =>
   bootServer({
+    ...harness,
     eachPublished: true,
     keepDatabase: true,
     config: { ...first.config, nodeId: 'second', ...config },
-    server:
-      first.db.dialect.name === 'sqlite' ? { openDatabase: async () => shared(first.db) } : {},
+    server: {
+      ...options,
+      ...(first.db.dialect.name === 'sqlite' ? { openDatabase: async () => shared(first.db) } : {}),
+    },
   })

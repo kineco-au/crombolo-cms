@@ -36,12 +36,8 @@ import {
   urlsIn,
 } from '@crombolo/render'
 import { exportSchemaSet, seoMappingProblems, seoMappingProperties } from '@crombolo/schema'
-import {
-  createSchemaFileWriter,
-  definitionsSaved,
-  savedWhole,
-  schemaFiles,
-} from './adapters/schema-files.ts'
+import { createContentTypePort } from './adapters/content.ts'
+import { createSchemaFileWriter, schemaFiles } from './adapters/schema-files.ts'
 import { type CromboloConfig, contentLocked, type NotFoundRule } from './config.ts'
 import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import { any, type Gate, type RouteTable, read, routeTable, write } from './route-table.ts'
@@ -266,7 +262,7 @@ export interface SeoHostOptions {
 
 export interface SeoHost {
   settings(): Promise<SeoSettingsState>
-  /** The settings were saved elsewhere in this process: read again when next asked for. */
+  /** The settings or the types changed elsewhere in this process: read again when next asked for. */
   changed(): void
   /** As a language has them (null: the default): a media item's address is each language's own. */
   siteDefaults(culture?: string | null): Promise<SeoSiteDefaults>
@@ -498,8 +494,15 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
     return (await cache.media?.byKey(trimmed, culture))?.url
   }
 
+  /** Whose types are read: Main's, or a workspace's. */
+  const typesHere = () => {
+    const workspace = servingWorkspace() ?? currentWorkspace()
+    return workspace ? { workspace } : {}
+  }
   let typesMemo: { at: number; types: Record<string, SeoMapping> } | undefined
   const storedMappings = async (): Promise<Record<string, SeoMapping>> => {
+    const scope = typesHere()
+    if (scope.workspace) return new ContentTypeRepository(db, scope).seoMappings()
     if (!typesMemo || Date.now() - typesMemo.at >= SETTINGS_TTL_MS)
       typesMemo = {
         at: Date.now(),
@@ -658,7 +661,7 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
 
   /** Whether a content type has the "Search & sharing" fields, itself or by composition. */
   const composesSeoFields = async (alias: string): Promise<boolean> => {
-    const repo = new ContentTypeRepository(db)
+    const repo = new ContentTypeRepository(db, typesHere())
     const seen = new Set<string>()
     let pending = [(await repo.byAlias(alias))?.key].filter((k): k is string => Boolean(k))
     while (pending.length > 0) {
@@ -678,12 +681,13 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
 
   /** What the card needs to set a value for every page of the type (story 317). */
   const mappingFor = async (alias: string, principal: Principal) => {
-    const repo = new ContentTypeRepository(db)
+    const scope = typesHere()
+    const repo = new ContentTypeRepository(db, scope)
     const type = await repo.byAlias(alias)
     if (!type) return null
     const canEdit = hasSection(principal, 'settings')
     const schemaType = canEdit
-      ? await exportSchemaSet(db, '0').then((set) => {
+      ? await exportSchemaSet(db, '0', scope).then((set) => {
           const found = set.contentTypes.find((t) => t.alias === type.alias)
           return found ? seoMappingProperties(set, found) : []
         })
@@ -702,7 +706,7 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
     }
   }
 
-  /** `PUT seo/type`: a type's `[seo]` values, in the database and its schema file. */
+  /** `PUT seo/type`: a type's `[seo]` values, saved as the type is. */
   const saveType = async (request: Request, principal: Principal): Promise<Response> => {
     if (!hasSection(principal, 'settings')) return new Response('Forbidden', { status: 403 })
     const body = (await request.json().catch(() => undefined)) as
@@ -710,11 +714,12 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
       | undefined
     if (typeof body?.contentType !== 'string' || typeof body.seo !== 'object' || !body.seo)
       return Response.json({ message: 'Say which type, and its values.' }, { status: 400 })
-    const repo = new ContentTypeRepository(db)
+    const scope = typesHere()
+    const repo = new ContentTypeRepository(db, scope)
     const type = await repo.byAlias(body.contentType)
     if (!type) return Response.json({ message: 'That type could not be found.' }, { status: 404 })
-    const writer = createSchemaFileWriter(db, schemaFiles(config))
-    if (writer.refuse(type))
+    const files = schemaFiles(config)
+    if (createSchemaFileWriter(db, files).refuse(type))
       return Response.json(
         {
           message: `Every ${type.name} page's values are kept with this site's files, so they change with a deploy rather than here.`,
@@ -726,7 +731,7 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
       const value = (body.seo as Record<string, unknown>)[field]
       if (typeof value === 'string' && value.trim()) seo[field] = value.trim()
     }
-    const set = await exportSchemaSet(db, '0')
+    const set = await exportSchemaSet(db, '0', scope)
     const schemaType = set.contentTypes.find((t) => t.alias === type.alias)
     const problems = schemaType ? seoMappingProblems(set, { ...schemaType, seo }) : []
     if (problems.length > 0)
@@ -735,14 +740,11 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
         { status: 400 },
       )
     const mapping = Object.keys(seo).length > 0 ? seo : null
-    const files = schemaFiles(config)
-    const saved = await savedWhole(db, files, async (tx, on) => {
-      await definitionsSaved(tx, files, (inIt) =>
-        new ContentTypeRepository(inIt).setSeo(type.key, mapping),
-      )
-      if (on) await createSchemaFileWriter(tx, on).write({ ...type, seo: mapping })
-      return { ok: true as const }
-    })
+    const saved = await createContentTypePort(db, files, scope).update(
+      type.key,
+      { ...type, seo: mapping },
+      principal,
+    )
     if (!saved.ok) return Response.json({ message: saved.reason }, { status: saved.status ?? 500 })
     typesMemo = undefined
     return Response.json({ seo: mapping ?? {}, pages: await repo.contentCount(type.key) })
@@ -813,6 +815,7 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
     settings,
     changed: () => {
       memo = undefined
+      typesMemo = undefined
     },
     siteDefaults,
     sitemap,

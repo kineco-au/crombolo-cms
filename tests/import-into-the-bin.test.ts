@@ -124,7 +124,11 @@ describe(`an import into something in the recycle bin (${dialectUnderTest}, stor
   }
   const check = (input: TransferInput) => checkBundleContent(h.server.db, h.server.config, input)
   const install = (input: Parameters<typeof installBundleContent>[2]) =>
-    installBundleContent(h.server.db, h.server.config, { backupTaken: true, ...input })
+    installBundleContent(h.server.db, h.server.config, {
+      backupTaken: true,
+      firstContent: true,
+      ...input,
+    })
   const said = (result: { check: { outstanding: Array<{ code: string; message: string }> } }) =>
     result.check.outstanding.map((f) => [f.code, f.message])
 
@@ -223,8 +227,7 @@ describe(`an import into something in the recycle bin (${dialectUnderTest}, stor
     const input = { bundle: dir, under: shelf, stage, keepEdits: true }
     for (const result of [await check(input), await install(input)])
       expect(said(result)).toEqual([['place-in-bin', IN_BIN]])
-    const mainOnly = { ...h.server.config, mainWorkspaceOnly: true }
-    const result = await installBundleContent(h.server.db, mainOnly, {
+    const result = await installBundleContent(h.server.db, h.server.config, {
       bundle: dir,
       under: shelf,
       stage,

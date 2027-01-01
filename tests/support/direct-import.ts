@@ -17,6 +17,7 @@ export async function broughtDirectly(
 ): Promise<string> {
   const done = await installBundleContent(db, config, {
     installTemplates: true,
+    firstContent: true,
     bundle,
     backupTaken: true,
     ...more,

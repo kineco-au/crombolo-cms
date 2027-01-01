@@ -643,7 +643,7 @@ describe(`a Main delete of a type a workspace changed (${dialectUnderTest})`, ()
         body: JSON.stringify({ edits: { [PAGE_FILE]: null }, force: true }),
       }),
     )
-    expect(fromCli.status, await fromCli.clone().text()).toBe(400)
+    expect(fromCli.status, await fromCli.clone().text()).toBe(409)
 
     const rebrand = await opened('Rebrand')
     expect(

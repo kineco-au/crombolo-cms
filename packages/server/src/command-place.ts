@@ -144,8 +144,7 @@ export interface SettingAsked {
 }
 
 /**
- * Story 684: a Settings value saved where its change goes: in the workspace named, or Main,
- * refused where a workflow naming settings covers it unless an administrator gives a reason.
+ * Story 684: a Settings value saved in the workspace named; refused in Main (story 1119).
  */
 export async function saveSettingAsked<T>(
   db: Db,
@@ -168,7 +167,6 @@ export async function saveSettingAsked<T>(
       ? undefined
       : await kindCoveredInMain(db, asked.actor, [{ kind: 'settings', ...item, does: 'change' }], {
           on: config.publishWithoutApproval !== false,
-          workspaceOnly: config.mainWorkspaceOnly === true,
         })
   if (verdict && 'refusal' in verdict)
     throw new CommandRefusal('covered', verdict.refusal.reason, 'Nothing was changed.')

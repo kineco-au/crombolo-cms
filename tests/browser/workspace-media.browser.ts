@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 

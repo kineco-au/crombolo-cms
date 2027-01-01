@@ -12,6 +12,7 @@ import {
   mediaLanguageSite,
   WORKSPACES,
 } from './support/media-languages.ts'
+import { undone } from './support/undone.ts'
 
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
 const open: MediaLanguageSite[] = []
@@ -82,7 +83,7 @@ describe(`a language of media in workspaces and history (${dialectUnderTest})`, 
     )
     await s.done(await s.publish(workspace))
     const { items } = await s.h.json<{ items: Array<{ id: string }> }>(CHANGES)
-    await s.done(await s.send('POST', `${CHANGES}/${items[0]?.id}/revert`, {}))
+    await undone(s.h, String(items[0]?.id))
     expect([await s.src(s.key, EN), await s.src(s.key, DE)]).toEqual(before)
     expect((await s.held(s.key)).names).toEqual({ [EN]: 'Hours', [DE]: 'Zeiten' })
     expect(await Promise.all(before.map((src) => s.served(src)))).toEqual([200, 200])

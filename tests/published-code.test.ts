@@ -101,10 +101,9 @@ describe('what a publish of the site’s own code asks', () => {
 
   test('where nothing is installed while it runs, an import is refused for what it would write', () => {
     const code = ['code/package.json', 'components/shared/card.tsx']
-    const held = (path: string) => path.startsWith('components/')
-    expect(installsRefused(code, 'to the site', held)).toEqual(code)
-    expect(installsRefused(code, 'as a deploy', held)).toEqual(['code/package.json'])
-    expect(installsRefused(code, 'into a workspace', held)).toEqual([])
+    expect(installsRefused(code, 'to the site')).toEqual(code)
+    expect(installsRefused(code, 'to be published')).toEqual(code)
+    expect(installsRefused(code, 'into a workspace')).toEqual([])
   })
 
   const at = (place: string | null, older = false) => ({ place, older })

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { MediaAccessRepository, type PageAccess, PublicAccessRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
+import { undone } from './support/undone.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -42,11 +43,11 @@ const bin = async (kind: string, key: string) => {
 }
 const restored = (kind: string, key: string, target?: string) =>
   s.ok('PUT', `/recycle-bin/${kind}/${key}/restore`, target ? { target: { id: target } } : {})
-const undone = async () => {
+const undoneLast = async () => {
   const { items } = await s.read<{ items: Array<{ id: string }> }>(
     `${WORKSPACES.replace(/workspaces$/, 'changes')}?skip=0&take=1`,
   )
-  await s.ok('POST', `${WORKSPACES.replace(/workspaces$/, 'changes')}/${items[0]?.id}/revert`, {})
+  await undone(s.h, String(items[0]?.id))
 }
 
 describe(`a restore opens nothing (${dialectUnderTest}, story 1151)`, () => {
@@ -101,7 +102,7 @@ describe(`a restore opens nothing (${dialectUnderTest}, story 1151)`, () => {
     await media().save({ nodeKey: place, ...closedTo([]), publicRead: true })
     await restored('media', one)
     expect(await media().byNodeKey(one)).toMatchObject(closedTo(['Friends']))
-    await undone()
+    await undoneLast()
     await restored('media', one)
     expect(await media().byNodeKey(one)).toMatchObject(closedTo(['Friends']))
   })

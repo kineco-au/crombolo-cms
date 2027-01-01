@@ -5,8 +5,8 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE } from './support/harness.ts'
 import { closeSites, EN, FR, importingSite, WAYS } from './support/import-ways.ts'
+import { undone as changeUndone } from './support/undone.ts'
 
 setDefaultTimeout(90_000)
 afterEach(closeSites)
@@ -72,11 +72,7 @@ for (const way of WAYS)
       { runId, staged }: Awaited<ReturnType<typeof s.take>>,
     ) => {
       const change = staged?.publishedToMain?.changeId
-      if (change) {
-        const answer = await s.h.post(`${BACKOFFICE}/crombolo/api/changes/${change}/revert`, {})
-        expect(answer.status, await answer.clone().text()).toBe(200)
-        return
-      }
+      if (change) return void (await changeUndone(s.h, change))
       const { check } = await revertRun(s.db, runId as string)
       expect(check.outstanding).toEqual([])
     }

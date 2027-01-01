@@ -14,6 +14,7 @@ import {
   type Db,
   isStagedInto,
   isWorkspaceMember,
+  LanguageRepository,
   NodeRepository,
   type Workspace,
   WorkspaceRepository,
@@ -25,6 +26,7 @@ import type { ChangeTransfer, KeptEdit, StagedContent } from './change-transfer.
 import { noSuchHint } from './command-place.ts'
 import type { CromboloConfig } from './config.ts'
 import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
+import { HELD_WORDS, languagesFirst, languagesLacked } from './import-held.ts'
 import { letGo } from './let-go.ts'
 import { IMPORT_SOURCE } from './staging-again.ts'
 import { RequestRefused, type WorkspaceRequests } from './workspace-requests.ts'
@@ -58,12 +60,12 @@ export interface ImportToStage {
   workspace?: string
   /** Opened to work in at once, rather than locked. */
   editable?: boolean
-  /** Story 1120: staged whatever covers it. */
-  always?: boolean
   /** Story 1120: whether a name no open workspace has opens one; so where it isn't said. */
   opens?: boolean
   /** Published at once as its importer, unless a workflow covers it: a deploy's. */
   publishes?: boolean
+  /** What keeps it from being published at once, a line each. */
+  held?: readonly string[]
   /** Story 837: the files it deletes. It is then staged whether or not a workflow covers it. */
   deleteFiles?: readonly FileToDelete[]
   /**
@@ -133,14 +135,8 @@ export interface StagedImport {
   edits?: KeepingEdits
 }
 
-/**
- * Story 695: staged, no workflow asks to approve any of it after all, as a workspace's
- * coverage reads it: set aside again, and the import is written as one nothing covers.
- */
-export const NOT_COVERED = 'not-covered' as const
-
-/** What staging an import came to: staged, not covered after all, or nothing to change. */
-export type ImportStageOutcome = StagedImport | NothingStaged | typeof NOT_COVERED | undefined
+/** What staging an import came to: staged, or nothing to change. */
+export type ImportStageOutcome = StagedImport | NothingStaged | undefined
 
 /** A refusal: nothing was staged. */
 export class ImportStagingRefused extends Error {
@@ -175,6 +171,8 @@ export interface ImportStagingOptions {
   mayInstallCode: (principal: Principal) => boolean
   /** What the workspace's merge would ask to be accepted, by id. */
   findings: (workspace: Workspace) => Promise<string[]>
+  /** All that publishing a workspace takes away, by id: a replace has been told to. */
+  losses: (workspace: Workspace) => Promise<string[]>
 }
 
 export type ImportStaging = ReturnType<typeof createImportStaging>
@@ -204,6 +202,7 @@ export function createImportStaging(options: ImportStagingOptions) {
     workspace: Workspace,
     note: string,
     publishes?: boolean,
+    replaces?: boolean,
   ): Promise<Pick<StagedImport, 'request' | 'notSent' | 'publishedToMain'>> {
     const requests = options.requests()
     if (!requests) return { request: null }
@@ -212,7 +211,10 @@ export function createImportStaging(options: ImportStagingOptions) {
       if (!publishes) return { request: null }
       try {
         const merged = await requests.mergeImported(principal, workspace, {
-          accept: await options.findings(workspace),
+          accept: [
+            ...(await options.findings(workspace)),
+            ...(replaces ? await options.losses(workspace) : []),
+          ],
         })
         return { request: null, publishedToMain: merged }
       } catch (error) {
@@ -279,6 +281,29 @@ export function createImportStaging(options: ImportStagingOptions) {
       `There is no open workspace "${name}". ${noSuchHint(open, !UUID_SHAPE.test(name))}`,
       404,
     )
+  }
+
+  const lackedBy = async ({ opened, plan }: ImportToStage) =>
+    languagesLacked(
+      opened.set,
+      (await new LanguageRepository(options.db).all()).map((l) => l.isoCode),
+      plan,
+    )
+
+  /**
+   * Why nothing was staged. A workspace can't write in a language that only it adds (story 897),
+   * so one an import brings with content in it is said first, with the way round.
+   */
+  async function refusal(
+    input: ImportToStage,
+    title: string,
+    status: number,
+    items?: string[],
+  ): Promise<ImportStagingRefused> {
+    const lacked = await lackedBy(input)
+    return lacked.length > 0
+      ? new ImportStagingRefused(languagesFirst(lacked), 409, items)
+      : new ImportStagingRefused(title, status, items)
   }
 
   /** The change a workspace is, where it is no workspace to work in. */
@@ -370,7 +395,8 @@ export function createImportStaging(options: ImportStagingOptions) {
         codeFilesOf(change, options.config).length === 0 || options.mayInstallCode(principal),
     )
     if (!staged.ok)
-      throw new ImportStagingRefused(
+      throw await refusal(
+        input,
         staged.detail
           ? saidOnce(staged.title, staged.detail)
           : staged.items
@@ -390,7 +416,8 @@ export function createImportStaging(options: ImportStagingOptions) {
       ...(staged.deletes ? { deletes: staged.deletes } : {}),
       ...(staged.staysDown ? { staysDown: staged.staysDown } : {}),
     }
-    const empty = staged.pages.length === 0 && staged.files.length === 0 && staged.orders === 0
+    const { pages, files, orders, folders = 0 } = staged
+    const empty = pages.length + files.length + orders + folders === 0
     const updated = input.keepEdits === true && staged.opened === false
     if (updated) existing = true
     const edits: { edits?: KeepingEdits } = input.keepEdits
@@ -408,7 +435,8 @@ export function createImportStaging(options: ImportStagingOptions) {
         ? { workspace: null, notStaged, ...said, ...edits }
         : undefined
     if (staged.conflicts.length > 0 && !staged.workspace && (!input.check || staged.refused))
-      throw new ImportStagingRefused(
+      throw await refusal(
+        input,
         'It cannot be staged here.',
         409,
         staged.conflicts.map((c) => c.says),
@@ -434,20 +462,6 @@ export function createImportStaging(options: ImportStagingOptions) {
       return nothing
     }
     const requests = options.requests()
-    if (
-      !options.config.mainWorkspaceOnly &&
-      !input.always &&
-      !existing &&
-      deleteFiles.length === 0 &&
-      !input.keepEdits &&
-      // Written to Main, one left here for its draft would go round the workflow that may cover it.
-      staged.draftsLeft === 0 &&
-      requests &&
-      (await requests.coverage(workspace)).workflows.length === 0
-    ) {
-      await workspaces.discard(workspace.id, principal.id, { quiet: true })
-      return NOT_COVERED
-    }
     const where = { key: workspace.key, name: workspace.name }
     // Story 877: the people working in it send it when they have finished.
     if (updated) return { workspace: where, request: null, notStaged, ...said, ...edits }
@@ -461,11 +475,18 @@ export function createImportStaging(options: ImportStagingOptions) {
     }
     if (staged.conflicts.length > 0) {
       await editable()
+      const lacked = input.publishes ? await lackedBy(input) : []
       return {
         workspace: where,
         ...(await changeSaid(workspace)),
         request: null,
-        notSent: { message: 'It holds conflicts to settle first.', items: [] },
+        notSent: {
+          message:
+            lacked.length > 0 ? languagesFirst(lacked) : 'It holds conflicts to settle first.',
+          items: input.publishes
+            ? [...new Set([...(input.held ?? []), ...staged.conflicts.map((c) => c.says)])]
+            : [],
+        },
         notStaged,
         ...said,
         ...edits,
@@ -478,9 +499,13 @@ export function createImportStaging(options: ImportStagingOptions) {
       requests !== undefined &&
       (await requests.coverage(workspace)).workflows.length === 0
     if (!merging) await editable()
-    const outcome = await sendOrLeave(principal, workspace, importNote(input.name), merging)
-    if (merging && !outcome.publishedToMain) await editable()
-    const change = outcome.publishedToMain ? {} : await changeSaid(workspace)
+    const outcome =
+      merging && input.held?.length
+        ? { request: null, notSent: { message: HELD_WORDS, items: [...input.held] } }
+        : await sendOrLeave(principal, workspace, importNote(input.name), merging, input.replace)
+    const live = 'publishedToMain' in outcome && outcome.publishedToMain !== undefined
+    if (merging && !live) await editable()
+    const change = live ? {} : await changeSaid(workspace)
     return { workspace: where, ...change, ...outcome, notStaged, ...said, ...edits }
   }
 

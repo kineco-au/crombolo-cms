@@ -1,8 +1,7 @@
 /**
  * Story 684: a change to Main of media, a Library item, a file of *Types and code* or a
- * *Settings* value a workflow covers is refused, naming the workflow, administrators included,
- * on every route; it is made in a workspace. An administrator may make or change one without
- * approval, with a reason, on the record. A site with no such workflow is as it was.
+ * *Settings* value a workflow covers is refused, administrators included, on every route; it is
+ * made in a workspace. Since story 1119 so is one on a site with no such workflow.
  */
 
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
@@ -16,6 +15,7 @@ import { ROOT } from '../scripts/packages.ts'
 import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { inMain } from './support/in-main.ts'
 import { type LocalSite, localSite } from './support/local-site.ts'
 import { cliLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -55,6 +55,7 @@ const WORKFLOWS = {
 
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
 const WORKSPACES = `${PLUGIN}/workspaces`
+const RULE = 'Main takes changes only from a workspace'
 const SKIP = { 'crombolo-without-approval': 'true' }
 const REASON = (reason: string) => ({ ...SKIP, 'crombolo-without-approval-reason': reason })
 
@@ -75,7 +76,7 @@ async function site(workflows: Record<string, string>) {
     ...workflows,
   })
   const admin = await signedInServer({
-    writesMain: '1119',
+    asksMain: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -140,53 +141,35 @@ const refusedAs = async (answer: Response, title: string, kind: string) => {
 }
 
 describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 684)`, () => {
-  test('media: Main refuses an administrator, naming the workflow; a workspace takes it', async () => {
+  test('media: Main refuses an administrator, a skip and a reason too; a workspace takes it', async () => {
     const s = await site(WORKFLOWS)
     const { body } = s.folder('Logos')
-    const problem = await refusedAs(
-      await s.call('POST', `${V1}/media`, body),
-      'Brand covers Media',
-      'media',
-    )
-    // Making or changing may be done without approval, with a reason; a skip without one may not.
-    expect(problem.covered?.mayOverride).toBe(true)
+    const problem = await refusedAs(await s.call('POST', `${V1}/media`, body), RULE, 'media')
+    expect(problem.covered?.mayOverride).toBeUndefined()
     const space = await s.opened('Logos')
     await s.created(await s.call('POST', `${V1}/media`, body, { 'crombolo-workspace': space }))
-    const skipped = await s.call('POST', `${V1}/media`, body, SKIP)
-    expect(skipped.status).toBe(409)
-    expect(((await skipped.json()) as Problem).detail).toBe(
-      '"Brand" covers more than pages, so it cannot be skipped.',
-    )
-  })
-
-  test('an administrator changes Main without approval with a reason, on the record and told', async () => {
-    const s = await site(WORKFLOWS)
-    const { body } = s.folder('Urgent')
-    await s.created(await s.call('POST', `${V1}/media`, body, REASON('takedown request')))
-    const entries = await s.audit('Without approval')
-    expect(entries.length).toBe(1)
-    expect(entries[0]?.detail).toContain('Without the approval of "Brand"')
-    expect(entries[0]?.detail).toContain('takedown request')
+    for (const headers of [SKIP, REASON('takedown request')])
+      await refusedAs(await s.call('POST', `${V1}/media`, body, headers), RULE, 'media')
+    expect(await s.audit('Without approval')).toEqual([])
   })
 
   test('every media and Library write is refused in Main, or exempt for its reason', async () => {
     const s = await site(WORKFLOWS)
-    const make = (body: unknown) => s.call('POST', `${V1}/media`, body, REASON('setup'))
-    const one = await s.created(await make(s.folder('One').body))
-    const two = await s.created(await make(s.folder('Two').body))
-    const box = await s.created(
-      await s.call(
-        'POST',
-        `${V1}/element/folder`,
-        { name: 'Menus', parent: null },
-        REASON('setup'),
-      ),
-    )
-    const other = await s.created(
-      await s.call('POST', `${V1}/element/folder`, { name: 'Old', parent: null }, REASON('setup')),
-    )
-    const element = await s.created(
-      await s.call('POST', `${V1}/element`, s.menu('Main', box), REASON('setup')),
+    const folder = async (name: string) =>
+      s.created(await s.call('POST', `${V1}/element/folder`, { name, parent: null }))
+    const [box, other] = [await folder('Menus'), await folder('Old')]
+    const [one, two, element] = await inMain(
+      s.admin,
+      async (main) => {
+        const make = async (kind: string, body: unknown) =>
+          s.created(await main.post(`${V1}/${kind}`, body))
+        return [
+          await make('media', s.folder('One').body),
+          await make('media', s.folder('Two').body),
+          await make('element', s.menu('Main', box)),
+        ] as const
+      },
+      { reason: 'setup' },
     )
     const update = (name: string) => ({
       values: [],
@@ -239,12 +222,7 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
     expect(Object.keys(media).sort()).toEqual([...MEDIA_WRITE_OPERATIONS].sort())
     expect(Object.keys(library).sort()).toEqual([...ELEMENT_WRITE_OPERATIONS].sort())
     const operations = listOperations(loadSpec())
-    const walk = async (
-      writes: typeof media,
-      key: string,
-      title: string,
-      kind: string,
-    ): Promise<void> => {
+    const walk = async (writes: typeof media, key: string, kind: string): Promise<void> => {
       for (const [id, write] of Object.entries(writes)) {
         if ('exempt' in write) continue
         const operation = operations.find((o) => o.operationId === id)
@@ -255,11 +233,11 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
         const answer = await s.call(operation.method.toUpperCase(), path, write.body)
         expect(answer.status, `${id}: ${await answer.clone().text()}`).toBe(409)
         const problem = (await answer.json()) as Problem
-        expect([problem.title, problem.covered?.kind], id).toEqual([title, kind])
+        expect([problem.title, problem.covered?.kind], id).toEqual([RULE, kind])
       }
     }
-    await walk(media, one, 'Brand covers Media', 'media')
-    await walk(library, element, 'Brand covers Library', 'library')
+    await walk(media, one, 'media')
+    await walk(library, element, 'library')
     const still = await s.admin.json<{ variants: Array<{ name: string }> }>(`${V1}/media/${one}`)
     expect(still.variants[0]?.name).toBe('One')
   })
@@ -272,7 +250,6 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
     const MAIN_TAKES = /Folder|^Put\w+TypeByIdMove$/
     // Reads that are sent as a POST: they change nothing.
     const reads = /AvailableCompositions|QueryExecute|Filter$/
-    const settings = /^(Post|Put|Delete|Patch)RedirectManagement/
     const operations = listOperations(loadSpec()).filter(
       (o) =>
         families.test(o.operationId) &&
@@ -289,8 +266,9 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
       const id = operation.operationId
       expect(answer.status, `${id}: ${await answer.clone().text()}`).toBe(409)
       const problem = (await answer.json()) as Problem
+      // A member type is changed in Main alone, so the workflow is what stands in its way.
       expect(problem.title, id).toBe(
-        settings.test(id) ? 'Settings review covers Settings' : 'Code review covers Types and code',
+        id.includes('MemberType') ? 'Code review covers Types and code' : RULE,
       )
     }
     expect(readFileSync(join(s.root, 'css', 'site.css'), 'utf8')).toBe('body { color: black; }\n')
@@ -298,38 +276,18 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
 
   test("the back office's own routes for types and code and settings are refused in Main", async () => {
     const s = await site(WORKFLOWS)
-    const routes: Array<[string, string, unknown, string]> = [
-      [
-        'POST',
-        `${PLUGIN}/types`,
-        { kind: 'page', name: 'Event' },
-        'Code review covers Types and code',
-      ],
-      [
-        'POST',
-        `${PLUGIN}/site-forms/new`,
-        { alias: 'contact', name: 'Contact', type: 'enquiry' },
-        'Code review covers Types and code',
-      ],
-      [
-        'PUT',
-        `${PLUGIN}/seo/type`,
-        { contentType: 'x', seo: {} },
-        'Code review covers Types and code',
-      ],
-      ['PUT', `${PLUGIN}/seo/settings`, { siteName: 'Harbour' }, 'Settings review covers Settings'],
-      ['POST', `${PLUGIN}/synonyms`, { words: ['a', 'b'] }, 'Settings review covers Settings'],
-      [
-        'PUT',
-        `${PLUGIN}/media-access/${crypto.randomUUID()}`,
-        { rule: null },
-        'Settings review covers Settings',
-      ],
+    const routes: Array<[string, string, unknown]> = [
+      ['POST', `${PLUGIN}/types`, { kind: 'page', name: 'Event' }],
+      ['POST', `${PLUGIN}/site-forms/new`, { alias: 'contact', name: 'Contact', type: 'enquiry' }],
+      ['PUT', `${PLUGIN}/seo/type`, { contentType: 'x', seo: {} }],
+      ['PUT', `${PLUGIN}/seo/settings`, { siteName: 'Harbour' }],
+      ['POST', `${PLUGIN}/synonyms`, { words: ['a', 'b'] }],
+      ['PUT', `${PLUGIN}/media-access/${crypto.randomUUID()}`, { rule: null }],
     ]
-    for (const [method, path, body, title] of routes) {
+    for (const [method, path, body] of routes) {
       const answer = await s.call(method, path, body)
       expect(answer.status, `${method} ${path}: ${await answer.clone().text()}`).toBe(409)
-      expect(((await answer.json()) as Problem).title, path).toBe(title)
+      expect(((await answer.json()) as Problem).title, path).toBe(RULE)
     }
     // In a workspace the settings are held there, and Main is as it was.
     const space = await s.opened('Rename')
@@ -365,35 +323,22 @@ describe(`a covered kind is changed in a workspace (${dialectUnderTest}, story 6
       content: 'body { color: red; }\n',
     })
     expect(css.status).toBe(409)
-    expect(((await css.json()) as Problem).title).toBe('Types review covers Types and code')
+    expect(((await css.json()) as Problem).title).toBe(RULE)
   })
 })
 
-describe(`a site no workflow names a kind of is as it was (${dialectUnderTest}, story 684)`, () => {
-  test('media, the Library, types and code and settings are written to Main', async () => {
-    const s = await site({
-      'components/workflows/pages.ts': `import { workflow } from '@crombolo/crombolo/schema'
-
-export const pages = workflow({
-  name: 'Pages',
-  appliesTo: { branches: [] },
-  stages: [{ alias: 'review', approvers: ['editor'] }],
-})
-`,
-    })
-    await s.created(await s.call('POST', `${V1}/media`, s.folder('Logos').body))
-    const box = await s.created(
-      await s.call('POST', `${V1}/element/folder`, { name: 'Menus', parent: null }),
-    )
-    await s.created(await s.call('POST', `${V1}/element`, s.menu('Main', box)))
-    const css = await s.call('PUT', `${V1}/stylesheet/${encodeURIComponent('/site.css')}`, {
-      content: 'body { color: red; }\n',
-    })
-    expect(css.status, await css.clone().text()).toBe(200)
-    expect(readFileSync(join(s.root, 'css', 'site.css'), 'utf8')).toBe('body { color: red; }\n')
-    const seo = await s.call('PUT', `${PLUGIN}/seo/settings`, { siteName: 'Harbour' })
-    expect(seo.status, await seo.clone().text()).toBe(200)
-    expect((await s.audit('Without approval')).length).toBe(0)
+describe(`a site no workflow names a kind of (${dialectUnderTest}, stories 684, 1119)`, () => {
+  test('is refused media, the Library, types and code and settings in Main all the same', async () => {
+    const s = await site({})
+    const css = encodeURIComponent('/site.css')
+    for (const [method, path, body, kind] of [
+      ['POST', `${V1}/media`, s.folder('Logos').body, 'media'],
+      ['POST', `${V1}/element`, s.menu('Main'), 'library'],
+      ['PUT', `${V1}/stylesheet/${css}`, { content: 'body { color: red; }\n' }, 'types'],
+      ['PUT', `${PLUGIN}/seo/settings`, { siteName: 'Harbour' }, 'settings'],
+    ] as const)
+      await refusedAs(await s.call(method, path, body), RULE, kind)
+    expect(readFileSync(join(s.root, 'css', 'site.css'), 'utf8')).toBe('body { color: black; }\n')
   })
 })
 
