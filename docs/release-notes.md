@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.117.2 — 2027-01-01
+
+Tried beside 0.117.1 and 0.116.0.
+
 Migrations: none.
 
 - **On Postgres, work that holds a lock for over a minute keeps it (1290).** A publish, an undo, an import, a whole replace and an upgrade’s migration step each hold their lock in a database transaction that sits idle while the work is done, and the database closed it after 60 seconds whatever a host set. The work went on without its lock: a publish was answered with a server error and went live all the same, a second server could publish over it with no conflict, an import or a whole replace ended in an error with its pages in and its files not, and a migration step could be applied twice. All of 0.117.1’s entry under “Known faults” below.
