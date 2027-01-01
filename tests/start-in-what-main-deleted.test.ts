@@ -178,7 +178,7 @@ for (const kind of KINDS)
           ).toEqual([])
         const opened = Object.keys(all).filter((name) => opens(after[name] ?? []))
         const inside = kind === 'element' ? [] : ['below', 'deep']
-        expect(opened).toEqual(forGood ? inside : ['site', ...inside])
+        expect(opened).toEqual(['site', ...inside])
         expect(after.home).toEqual(before.home as string[])
         if (kind !== 'element') expect(after.below).toEqual(before.below as string[])
         if (forGood) return
@@ -199,9 +199,7 @@ for (const kind of KINDS)
             ).toEqual([])
         const who = (kind === 'element' ? all.site : all.below)?.who as Harness
         const bin = `${V1}/${kind}/${s.deep}/move-to-recycle-bin`
-        expect(await s.status(who, 'PUT', bin, {}, s.own)).toBe(
-          kind === 'element' && forGood ? 403 : 200,
-        )
+        expect(await s.status(who, 'PUT', bin, {}, s.own)).toBe(200)
       }, 120_000)
     })
 
