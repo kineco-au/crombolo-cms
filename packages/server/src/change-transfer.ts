@@ -2137,10 +2137,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const binnedAt = await new TransferRunRepository(db).binnedAt(
       rows.map((row) => ({ key: row.nodeKey, event: row.beforeEventId ?? row.eventId ?? 0 })),
     )
+    const reverts =
+      change.revertsId !== null ||
+      (await new ChangeSourceRepository(db).undos([change])).get(change.id)?.undoes !== undefined
     const inBin = await binnedAfter(
       change,
       rows.flatMap((row) =>
-        row.action === 'update' || (row.action === 'create' && how.undoes) ? [row.nodeKey] : [],
+        row.action === 'update' || (row.action === 'create' && reverts) ? [row.nodeKey] : [],
       ),
     )
     for (const row of rows) {

@@ -1975,6 +1975,18 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'carried: deleted for good from the bin beside another change, and that undone (1018)',
+    trees: ['mixed'],
+    carried: true,
+    steps: [
+      'one workspace: delete Section',
+      'published: bin Section',
+      'one workspace: rename Photo',
+      'one workspace: go live',
+      'published: undo step 4',
+    ],
+  },
+  {
     name: 'put in order beside one come from elsewhere, and what they are in binned (1133)',
     trees: ['media', 'pages'],
     steps: [
