@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import type { BaseCommand } from '../packages/cli/src/base.ts'
 import { loadCli } from '../packages/cli/src/load.ts'
+import { dataTypeKeyFor, typeKeyFor } from '../packages/schema/src/keys.ts'
 import { ADMIN } from './support/harness.ts'
 import {
   cli,
@@ -28,52 +29,71 @@ export const contentPage = pageType({
 })
 `
 
-const type = (alias: string) => `/content-types/${alias}.type.ts`
-type Entry = [action: string, entityType: string, entityKey: string]
-const view = (action: string, path: string): Entry => [action, 'PartialView', path]
+type Entry = [action: string, entityType: string, entityKey: string, entityName: string]
+const view = (action: string, path: string): Entry => [
+  action,
+  'PartialView',
+  path,
+  path.split('/').at(-1) as string,
+]
+const type = (action: string, alias: string, name: string): Entry => [
+  action,
+  'DocumentType',
+  typeKeyFor('document', alias),
+  name,
+]
 
 /** Each, in this order, and the entries it leaves. */
 const TRIED: Array<[id: string, args: string[], entries: Entry[]]> = [
   [
     'types:new',
     ['content-type', 'article', '--at-root'],
-    [view('Create', type('article')), view('Create', '/content-types/article.tsx')],
+    [type('Create', 'article', 'Article'), view('Create', '/content-types/article.tsx')],
   ],
   [
     'types:new',
     ['data-type', 'shade', '--editor', 'textstring'],
-    [view('Create', '/data-types/shade.type.ts')],
+    [['Create', 'DataType', dataTypeKeyFor('shade'), 'Shade']],
   ],
-  ['types:update', ['article', '--name', 'Story'], [view('Save', type('article'))]],
-  ['types:tab:add', ['article', 'Extra'], [view('Save', type('article'))]],
-  ['types:tab:add', ['article', 'More'], [view('Save', type('article'))]],
-  ['types:tab:rename', ['article', 'Extra', 'Other'], [view('Save', type('article'))]],
-  ['types:tab:move', ['article', 'More', '--before', 'Other'], [view('Save', type('article'))]],
-  ['types:tab:remove', ['article', 'More'], [view('Save', type('article'))]],
+  ['types:update', ['article', '--name', 'Story'], [type('Save', 'article', 'Story')]],
+  ['types:tab:add', ['article', 'Extra'], [type('Save', 'article', 'Story')]],
+  ['types:tab:add', ['article', 'More'], [type('Save', 'article', 'Story')]],
+  ['types:tab:rename', ['article', 'Extra', 'Other'], [type('Save', 'article', 'Story')]],
+  ['types:tab:move', ['article', 'More', '--before', 'Other'], [type('Save', 'article', 'Story')]],
+  ['types:tab:remove', ['article', 'More'], [type('Save', 'article', 'Story')]],
   [
     'types:property:add',
     ['article', 'lead', '--type', 'textstring', '--tab', 'Other'],
-    [view('Save', type('article'))],
+    [type('Save', 'article', 'Story')],
   ],
   [
     'types:property:add',
     ['article', 'body', '--type', 'textstring', '--tab', 'Other'],
-    [view('Save', type('article'))],
+    [type('Save', 'article', 'Story')],
   ],
-  ['types:property:update', ['article', 'lead', '--name', 'Said'], [view('Save', type('article'))]],
-  ['types:property:move', ['article', 'body', '--before', 'lead'], [view('Save', type('article'))]],
-  ['types:property:rename', ['article', 'lead', 'intro'], [view('Save', type('article'))]],
-  ['types:property:remove', ['article', 'body'], [view('Save', type('article'))]],
-  ['types:new', ['content-type', 'teaser', '--element'], [view('Create', type('teaser'))]],
+  [
+    'types:property:update',
+    ['article', 'lead', '--name', 'Said'],
+    [type('Save', 'article', 'Story')],
+  ],
+  [
+    'types:property:move',
+    ['article', 'body', '--before', 'lead'],
+    [type('Save', 'article', 'Story')],
+  ],
+  ['types:property:rename', ['article', 'lead', 'intro'], [type('Save', 'article', 'Story')]],
+  ['types:property:remove', ['article', 'body'], [type('Save', 'article', 'Story')]],
+  ['types:new', ['content-type', 'teaser', '--element'], [type('Create', 'teaser', 'Teaser')]],
+  // A renamed type keeps its key.
   [
     'types:rename',
     ['teaser', 'banner'],
-    [view('Delete', type('teaser')), view('Create', type('banner'))],
+    [type('Delete', 'teaser', 'Teaser'), type('Create', 'teaser', 'Teaser')],
   ],
-  ['types:remove', ['banner'], [view('Delete', type('banner'))]],
+  ['types:remove', ['banner'], [type('Delete', 'teaser', 'Teaser')]],
   ['components:new', ['shared/card'], [view('Create', '/shared/card.tsx')]],
-  ['assets:new', ['stylesheet', 'more.css'], [['Create', 'Stylesheet', '/more.css']]],
-  ['types:new', ['form', 'salesAnswers'], [view('Create', type('salesAnswers'))]],
+  ['assets:new', ['stylesheet', 'more.css'], [['Create', 'Stylesheet', '/more.css', 'more.css']]],
+  ['types:new', ['form', 'salesAnswers'], [type('Create', 'salesAnswers', 'Sales answers')]],
   ['forms:new', ['sales', '--type', 'salesAnswers'], [view('Create', '/forms/sales.tsx')]],
   ['forms:remove', ['sales'], [view('Delete', '/forms/sales.tsx')]],
 ]
@@ -119,7 +139,7 @@ async function entriesOf(id: string, args: string[], env: Record<string, string>
   return entriesSince(before)
 }
 const said = (entries: Awaited<ReturnType<typeof entriesSince>>) =>
-  entries.map((e) => [e.action, e.entity_type, e.entity_key]).sort()
+  entries.map((e) => [e.action, e.entity_type, e.entity_key, e.entity_name]).sort()
 
 describe('what a command puts in a workspace (story 1252)', () => {
   for (const [id, args, entries] of TRIED)
