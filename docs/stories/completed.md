@@ -1026,6 +1026,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1301` | An order made in a workspace counts what the workspace restores (0.118.0) | must | M | done | 1298 |
 | `1297` | A server doesn't take its own change for another server's (0.118.0) | should | S | done | — |
 | `1276` | A log entry names a type made in a workspace (0.118.0) | should | S | done | — |
+| `1087` | What happens to an item’s place is written down once (0.118.0) | must | M | done | 1119 |
 
 ### Epic T — Types and templates
 
