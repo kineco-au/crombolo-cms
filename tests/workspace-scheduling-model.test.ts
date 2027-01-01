@@ -239,7 +239,7 @@ describe('where it stands (story 1116)', () => {
     })
     expect(labels(timed('scheduled'))).toEqual(['Change times', 'Unschedule'])
     expect(labels(timed('cannot-publish', { settle: true }))).toEqual([
-      'Settle',
+      'Resolve',
       'Change times',
       'Unschedule',
     ])

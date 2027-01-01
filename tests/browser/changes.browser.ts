@@ -165,7 +165,7 @@ test('a change from another site is applied from its page, its conflict settled 
   await expect(scheduling(page)).toContainText('Settle 1 conflict first.', { timeout: 20_000 })
   await expect(apply).toBeDisabled()
   await section(page, 'Conflicts').getByRole('button', { name: "Keep the change's" }).click()
-  await expect(section(page, 'Conflicts')).toContainText("Settled: kept the change's.", {
+  await expect(section(page, 'Conflicts')).toContainText("Resolved: kept the change's.", {
     timeout: 20_000,
   })
   await expect(apply).toBeEnabled()

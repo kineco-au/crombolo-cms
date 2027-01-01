@@ -85,7 +85,7 @@ describe('a release in the back office (story 790)', () => {
     const goLive = { mayUnschedule: true, at: '2027-01-04T08:00:00Z', by: { name: 'Priya Nair' } }
     const missed = (more: object = {}) => actions(release('not-published', { goLive, ...more }))
     expect(missed()).toEqual(['Add workspace'])
-    expect(missed({ conflicts: [conflict] })).toEqual(['Settle', 'Add workspace'])
+    expect(missed({ conflicts: [conflict] })).toEqual(['Resolve', 'Add workspace'])
   })
 
   test('each state has its tag, and none for one with nothing in it', () => {
@@ -117,7 +117,7 @@ describe('a release in the back office (story 790)', () => {
     expect(actions(release('waiting', { waiting: 1 }))).toEqual(['Add workspace'])
     expect(actions(release('ready'))).toEqual(['Add workspace'])
     expect(actions(release('conflict', { conflicts: [conflict] }))).toEqual([
-      'Settle',
+      'Resolve',
       'Add workspace',
     ])
     const theirs = {
