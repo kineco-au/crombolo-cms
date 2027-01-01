@@ -433,6 +433,8 @@ it.
 | `1258` | A new site is set up from a file of its own (0.118.0) | must | L | backlog | 1098, 1255, 1256 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | ready | — |
+| `1312` | An undo of a restore gives the page back the name it had (0.118.0) | should | S | ready | — |
+| `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.118.0) | should | S | ready | — |
 
 ### Epic T — Types and templates
 
