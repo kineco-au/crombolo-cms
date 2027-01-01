@@ -18,11 +18,11 @@ Both were found on 2027-01-01, on a running site, while the walkthroughs of `112
 
 ## Acceptance criteria
 
-- [ ] `workspace publish` names each conflict with Main, or with the site it is linked to, says how one is resolved, and ends as conflicts found (exit code 22), with `--dry-run` and with `--yes`.
-- [ ] A conflict with a workspace scheduled before it is said as it was.
-- [ ] `revert` with an id or a name that no change has is refused with and without `--yes` (exit code 5), in a site's folder and with `--profile`.
-- [ ] `revert` takes a name that one published change has, whatever its capitals. One that several have is refused, with their ids.
-- [ ] The release notes say it.
+- [x] `workspace publish` names each conflict with Main, or with the site it is linked to, says how one is resolved, and ends as conflicts found (exit code 22), with `--dry-run` and with `--yes`.
+- [x] A conflict with a workspace scheduled before it is said as it was.
+- [x] `revert` with an id or a name that no change has is refused with and without `--yes` (exit code 5), in a site's folder and with `--profile`.
+- [x] `revert` takes a name that one published change has, whatever its capitals. One that several have is refused, with their ids.
+- [x] The release notes say it.
 
 No operation is added or changed, so nothing joins the pairs and sequences of 938.
 
