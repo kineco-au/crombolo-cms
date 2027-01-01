@@ -420,23 +420,50 @@ describe('a database or a secret key that the shell names', () => {
       expect(await sites.holds('a')).toEqual(before)
     })
 
-    test('a secret key is for both of two that are named, over each one’s own', async () => {
-      const shell = { CROMBOLO_SECRET_KEY: secret('the-shell') }
-      // What a site is copied from makes the key it signs with, sealed as it is then.
-      for (const [from, to] of [
-        ['a', 'b'],
-        ['b', 'a'],
-      ] as const) {
-        const args = ['push', '--from', from, '--to', to, '--yes', '--backup-taken']
-        const ran = await run('deploy', args, shell)
-        expect(ran.code, ran.all).toBe(0)
+    describe('fills in only what the folders of two that are named don’t say', () => {
+      const ownKey = (site: Site) => ['site', 'export', '--out', sites.at(`${site}.tgz`)]
+      /** What a site is copied from makes the key it signs with, sealed as it is then. */
+      const pushBothWays = async (shell: Settings) => {
+        for (const [from, to] of [
+          ['a', 'b'],
+          ['b', 'a'],
+        ] as const) {
+          const args = ['push', '--from', from, '--to', to, '--yes', '--backup-taken']
+          const ran = await run('deploy', args, shell)
+          expect(ran.code, ran.all).toBe(0)
+        }
       }
-      for (const site of ['a', 'b'] as const) {
-        const out = ['site', 'export', '--out', sites.at(`${site}.tgz`)]
-        expect((await run(site, out, {})).code).not.toBe(0)
-        const ran = await run(site, out, shell)
+
+      test('each keeps its own secret key', async () => {
+        await pushBothWays({ CROMBOLO_SECRET_KEY: secret('the-shell') })
+        for (const site of ['a', 'b'] as const) {
+          const ran = await run(site, ownKey(site), {})
+          expect(ran.code, ran.all).toBe(0)
+        }
+      })
+
+      test('one with no secret key has the shell’s, and the other its own', async () => {
+        sites.env('a', {})
+        const shell = { CROMBOLO_SECRET_KEY: secret('the-shell') }
+        await pushBothWays(shell)
+        for (const ran of [await run('a', ownKey('a'), shell), await run('b', ownKey('b'), {})])
+          expect(ran.code, ran.all).toBe(0)
+      })
+
+      test.each([
+        ['push', ['push', '--from', 'a', '--to', 'b', '--yes', '--backup-taken'], 'pages'],
+        [
+          'workspace push',
+          ['workspace', 'push', 'Only a', '--profile', 'a', '--to', 'b', '--yes'],
+          'workspaces',
+        ],
+      ] as const)('each keeps its own database, in `%s`', async (_name, args, kind) => {
+        const before = await sites.holds('a')
+        const ran = await run('deploy', [...args], shellOf('b'))
         expect(ran.code, ran.all).toBe(0)
-      }
+        expect(await sites.holds('a')).toEqual(before)
+        expect((await sites.holds('b'))[kind]).toContain(kind === 'pages' ? 'Page a' : 'Only a')
+      })
     })
 
     test('where a site is to start, is the new one’s, and not one that is there', async () => {

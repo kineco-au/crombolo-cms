@@ -6,7 +6,12 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { databaseNamed } from '../packages/cli/src/support/database-named.ts'
-import { environmentFor, shellFor, shellsOwn } from '../packages/cli/src/support/site-env.ts'
+import {
+  environmentFor,
+  shellFillsIn,
+  shellFor,
+  shellsOwn,
+} from '../packages/cli/src/support/site-env.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { TwoSites } from './support/two-sites.ts'
 
@@ -109,6 +114,31 @@ describe('whose a variable is', () => {
     const shell = { PATH: '/bin', CROMBOLO_PUBLIC_URL: 'x' }
     expect(shellFor({ ...shell, ...ONE_SITES }, site, ranIn)).toEqual(
       given ? { ...shell, ...ONE_SITES } : shell,
+    )
+  })
+
+  test.each([
+    ['nothing', {}, ['DB', 'URL', 'DATABASE_URL', 'FILE', 'KEY']],
+    ['a secret key', { KEY: 'x' }, ['DB', 'URL', 'DATABASE_URL', 'FILE']],
+    ['a secret key set to nothing', { KEY: '' }, ['DB', 'URL', 'DATABASE_URL', 'FILE', 'KEY']],
+    ['Postgres, and no address', { DB: 'postgres' }, ['URL', 'DATABASE_URL', 'FILE', 'KEY']],
+    // Of the two addresses one goes before the other, so neither of the shell's may stand.
+    ['an address', { DATABASE_URL: 'x' }, ['DB', 'FILE', 'KEY']],
+    ['the other address', { URL: 'x' }, ['DB', 'FILE', 'KEY']],
+    // Without an address, a site that names a file is on it.
+    ['a file', { FILE: 'x' }, ['KEY']],
+  ] as const)('two are named, and a site’s own says %s', (_name, says, filled) => {
+    const full = (name: string) =>
+      ({
+        DB: 'CROMBOLO_DB',
+        URL: 'CROMBOLO_POSTGRES_URL',
+        FILE: 'CROMBOLO_SQLITE_FILE',
+        KEY: 'CROMBOLO_SECRET_KEY',
+      })[name] ?? name
+    const theirs = Object.fromEntries(Object.entries(says).map(([k, v]) => [full(k), v]))
+    const shell = { PATH: '/bin', ...ONE_SITES }
+    expect(Object.keys(shellFillsIn(shell, theirs)).sort()).toEqual(
+      ['PATH', ...filled.map(full)].sort(),
     )
   })
 
