@@ -532,7 +532,7 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     const refused = await s.stage(bundle, 'source=ci&into=CI&base=now')
     expect(refused.status).toBe(403)
     expect(refused.body.message).toBe('You may not stage this site here')
-    expect(JSON.stringify(refused.body)).toContain('which an administrator gives to a group')
+    expect(JSON.stringify(refused.body)).toContain('Ask an administrator')
     expect(JSON.stringify(refused.body)).not.toContain('Crombolo.Remote')
   }, 60_000)
   test('a file no change may carry refuses the whole site, a value migration or a group file in any casing (story 657)', async () => {
