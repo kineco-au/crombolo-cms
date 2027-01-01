@@ -133,6 +133,7 @@ describe(`the packages of a change (${dialectUnderTest})`, () => {
     expect(line).toContain('Don’t restart the site')
     const status = await siteStatus(site.h.server.config)
     expect(status.warnings.join()).toContain('aren’t installed yet')
+    expect(status.warnings.join()).not.toContain(ASKS)
     // Story 1328: neither asks for the restart that would take the site down.
     const missing = await shown()
     expect(missing.said).toContainEqual({ resultType: 'Warning', message: NOT_INSTALLED_YET })
@@ -144,6 +145,7 @@ describe(`the packages of a change (${dialectUnderTest})`, () => {
     expect(there.said.some(({ message }) => message.includes(ASKS))).toBe(true)
     expect(there.said.some(({ message }) => message === NOT_INSTALLED_YET)).toBe(false)
     expect(there.bundles).toBe(true)
+    expect((await siteStatus(site.h.server.config)).warnings.join()).toContain(ASKS)
     expect(site.text('package.json')).toBe(before.json)
     expect(installed(before)).toBe(true)
     expect(await unfinished()).toEqual([])

@@ -251,10 +251,10 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
   attend()
   // Story 708: a webhook file left after the upgrade moved it into the database.
   status.warnings.push(...webhookFilesLeft(config.schemaDir).map(webhookFileLeftSays))
-  const waiting = config.siteDir ? restartPending(config.siteDir) : undefined
-  if (waiting) status.warnings.push(restartPendingSays(waiting))
   const packages = config.siteDir ? packagesMissing(config.siteDir) : undefined
+  const waiting = config.siteDir && !packages ? restartPending(config.siteDir) : undefined
   if (packages) status.warnings.push(packages)
+  if (waiting) status.warnings.push(restartPendingSays(waiting))
   // A setting gone, which the site still sets (story 670), and an extension's mergeChoices (786).
   status.warnings.push(
     ...retiredSettings(config).map(
