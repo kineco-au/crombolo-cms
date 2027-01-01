@@ -26,6 +26,7 @@ As an editor, I want *Save* to wait for a file I have just chosen wherever I cho
 
 - **A small commit in the fork:** the dropzone (`umb-input-dropzone`) tells the workspace it is in that a file is on its way and when that has ended, whichever way it ended. The workspace's save waits for it, in the one place that every kind of content saves through (`_handleSave`), and so do *Save and preview* and anything that publishes what is on the screen.
 - **In a block,** the block's own *Submit* waits, as that is what takes its value.
+- **Another tab or language of the same item** is opened without stopping the upload, or *Save* waits for it there too. Today it stops the upload, and a *Save* that waits goes on without the file (read in `1355`, not tried).
 - **`1355`'s own handling goes** where the fork's covers it: what the field tells in `media-language-file.js`, `_handleSave` in `media-language-workspace.js` and `uploads-under-way.js`. Its browser tests stay, and pass as they are.
 - No new text on the screen.
 
@@ -34,6 +35,7 @@ As an editor, I want *Save* to wait for a file I have just chosen wherever I cho
 - [ ] *Save* pressed while a file is on its way saves with the file, once: on a page, in a Library item, in a *File* and an *Image*, in the image cropper on a page, and in a block.
 - [ ] Where the upload fails or is cancelled, *Save* goes on as with no file chosen.
 - [ ] An item left while *Save* waits is not saved.
+- [ ] Going to another tab or language of the same item while a file is on its way loses no file.
 - [ ] The browser tests of `1355` pass with its own handling gone.
 - [ ] The fork's branch is pushed before `main`, and the back office is built from it.
 - [ ] No command and no operation is added, so nothing joins the pairs and sequences of `938`.
