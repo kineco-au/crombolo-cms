@@ -141,7 +141,7 @@ const importOvertaken = (run: string): string =>
   `The import ${run} was cut short, and a later one has put in all it would have.`
 
 const importUndone = (run: string): string =>
-  `The import ${run} was cut short, and has been undone since.`
+  `The import ${run} was cut short, and has been reverted since.`
 
 export const importCleared = (run: string): string =>
   `The import ${run}, which was cut short, has nothing left to finish: this one put in all it would have.`

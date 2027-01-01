@@ -183,7 +183,7 @@ describe(`an import undone before its files are in (${dialectUnderTest}, story 1
     expect(undone.files?.filesMissing).toBeUndefined()
     const again = await s.undo(undone.runId as string)
     expect(again.files?.filesMissing).toBe(
-      `Not all files of the import ${run} went in before it was undone. Import the package again to put them in.`,
+      `Not all files of the import ${run} went in before it was reverted. Import the package again to put them in.`,
     )
     expect(await s.stands()).toEqual({ page: 'Theirs', files: NONE_IN })
     expect(await s.starts()).toEqual([])
