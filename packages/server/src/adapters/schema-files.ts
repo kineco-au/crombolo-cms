@@ -25,6 +25,8 @@ import {
   CONTENT_TYPES_DIR,
   compositionType,
   DATA_TYPES_DIR,
+  DEFINITION_EXTENSION,
+  DEFINITION_HELPERS,
   type DefinedKind,
   type DefinitionChange,
   type DefinitionFileEdit,
@@ -87,7 +89,7 @@ import { anythingScheduled, type FileWrite, filesInTheWay } from '../scheduled-i
 import { FilesHeldBackError, filesHeldBack, mayWriteDefinitions } from '../schema-follow.ts'
 import { publishSchema, type SchemaStore } from '../schema-store.ts'
 import { TemplateRenameClash, templateRenameEdits } from '../type-template-rename.ts'
-import { unfiledPlace, unfiledText, unfiledTypes } from '../unfiled-types.ts'
+import { typesInMain, unfiledPlace, unfiledText } from '../unfiled-types.ts'
 import { recordEdit } from './change-recording.ts'
 
 export interface SchemaFiles extends DiskWatch {
@@ -282,6 +284,36 @@ export function definitionsRoot(
   if (kind === 'member') return join(schemaDir, MEMBER_TYPES_DIR)
   const dirs = { document: CONTENT_TYPES_DIR, media: MEDIA_TYPES_DIR, data: DATA_TYPES_DIR }
   return join(componentsDir, dirs[kind])
+}
+
+/** A definition's file in a tree, one that can't be read by its name alone (story 1285). */
+function fileHere(
+  tree: DefinitionTree,
+  kind: SchemaTypeKind | 'data',
+  alias: string,
+): string | undefined {
+  const read = definitionFileOf(tree.loaded, kind, alias)
+  if (read) return read
+  const root = definitionsRoot(tree.dirs, kind)
+  return [...tree.files().keys()]
+    .map(tree.fileOf)
+    .find(
+      (file) =>
+        file.startsWith(`${root}${sep}`) && basename(file) === `${alias}${DEFINITION_EXTENSION}`,
+    )
+}
+
+const KINDS_SAID = (['page', 'block', 'composition', 'form'] as const).map(
+  (kind) => [kind, new RegExp(`=\\s*${DEFINITION_HELPERS[kind]}\\s*\\(`)] as const,
+)
+
+/** A change to a type whose file can't be read, as the kind that file says it is. */
+function asItWas(tree: DefinitionTree, change: DefinitionChange): DefinitionChange {
+  if (change.kind !== 'document' || change.as) return change
+  const file = fileHere(tree, 'document', change.previousAlias ?? change.model.alias)
+  const text = file && readFileSync(file, 'utf8')
+  const as = text && KINDS_SAID.find(([, said]) => said.test(text))?.[0]
+  return as ? { ...change, as } : change
 }
 
 /** The definitions a workspace has, laid out as the site's are, for `use`. */
@@ -917,13 +949,13 @@ export function createWorkspaceSchemaFileWriter(
   }
   /** The folder of a definition's file, as a workspace has no other record of it (story 997). */
   const folderNow = (
-    { loaded, dirs }: DefinitionTree,
+    tree: DefinitionTree,
     of: SchemaTypeKind | 'data',
     alias: string,
   ): NewTypePlace | undefined => {
-    const file = definitionFileOf(loaded, of, alias)
+    const file = fileHere(tree, of, alias)
     if (!file) return undefined
-    const folder = relative(definitionsRoot(dirs, of), dirname(file))
+    const folder = relative(definitionsRoot(tree.dirs, of), dirname(file))
     return folder.startsWith('..') ? undefined : { folder: folder.split(sep).join('/') }
   }
   /** A type's or data type's change, as the edits to the workspace's files. */
@@ -931,7 +963,7 @@ export function createWorkspaceSchemaFileWriter(
     const { loaded } = tree
     return (
       definitionEdits(loaded, loaded.dirs, change) ?? [
-        newDefinitionFile(loaded, loaded.dirs, change),
+        newDefinitionFile(loaded, loaded.dirs, asItWas(tree, change)),
       ]
     )
   }
@@ -967,24 +999,24 @@ export function createWorkspaceSchemaFileWriter(
       if (typed) changeClass = 'none'
     },
     async remove(alias) {
-      const unfiled =
-        definitionAliasProblem(kind, alias) === undefined
-          ? undefined
-          : [...(await unfiledTypes(db)).values()].find(
-              (one) => one.kind === kind && one.type.alias === alias,
-            )
-      if (unfiled) {
-        const place = unfiledPlace(unfiled)
-        await store.rebase(workspace.id, place, unfiledText(unfiled), null)
-        return store.write(workspace.id, place, null, 'breaking')
-      }
-      await inWorkspaceTree(
-        (tree) => {
-          const file = definitionFileOf(tree.loaded, kind, alias)
-          return file ? [{ file, next: null }] : undefined
-        },
-        () => 'breaking',
+      const took =
+        definitionAliasProblem(kind, alias) === undefined &&
+        (await inWorkspaceTree(
+          (tree) => {
+            const file = fileHere(tree, kind, alias)
+            return file ? [{ file, next: null }] : undefined
+          },
+          () => 'breaking',
+        ))
+      if (took) return
+      // Main's with no file (stories 1166, 1285): noted by its key, as nothing else says it.
+      const unfiled = [...(await typesInMain(db)).values()].find(
+        (one) => one.kind === kind && one.type.alias === alias,
       )
+      if (!unfiled) return
+      const place = unfiledPlace(unfiled)
+      await store.rebase(workspace.id, place, unfiledText(unfiled), null)
+      await store.write(workspace.id, place, null, 'breaking')
     },
     async writeDataType(model, place) {
       if (!model.alias) return
@@ -992,7 +1024,7 @@ export function createWorkspaceSchemaFileWriter(
       const alias = model.alias
       await inWorkspaceTree(
         (tree) => {
-          const file = definitionFileOf(tree.loaded, 'data', alias)
+          const file = fileHere(tree, 'data', alias)
           if (!dataType) return file ? [{ file, next: null }] : undefined
           const at = place ?? folderNow(tree, 'data', alias)
           return typedEdits(tree, { kind: 'data', model: inFolder(dataType, at) })
@@ -1003,7 +1035,7 @@ export function createWorkspaceSchemaFileWriter(
     async removeDataType(alias) {
       await inWorkspaceTree(
         (tree) => {
-          const file = definitionFileOf(tree.loaded, 'data', alias)
+          const file = fileHere(tree, 'data', alias)
           return file ? [{ file, next: null }] : undefined
         },
         () => 'breaking',

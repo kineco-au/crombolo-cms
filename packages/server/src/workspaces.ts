@@ -46,6 +46,7 @@ import {
   ADMIN_GROUP_ALIAS,
   DocumentPermissions as D,
   type DocumentAggregate,
+  type EventMessage,
   isPublicFileKey,
   maySharedFields,
   normaliseUuid,
@@ -175,6 +176,7 @@ import { createReleaseRoutes } from './release-routes.ts'
 import { createReleases, mayManageReleases, type ReleasesService } from './releases.ts'
 import { restoreRefusal } from './restore-one.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
+import { tellingIn } from './said-beside.ts'
 import { ACCEPT_SCHEDULED } from './scheduled-in-main.ts'
 import { kindCounts, kindsOf, listedRecord } from './scratch-listed.ts'
 import { originOf } from './seo.ts'
@@ -426,11 +428,13 @@ export function createWorkspaceScope(db: Db, options: WorkspaceScopeOptions = {}
         editedWhere(found),
       )
     const workspace = found
+    const notifications: EventMessage[] = []
     return {
+      notifications,
       run: async <T>(fn: () => Promise<T>): Promise<T> => {
         // Story 558: the types it has not changed are read as Main has them now.
         await options.schema?.()?.follow({ id: workspace.id, key: workspace.key })
-        return held.run(workspace, fn)
+        return held.run(workspace, () => tellingIn(notifications, fn))
       },
     }
   }
