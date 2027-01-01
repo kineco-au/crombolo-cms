@@ -455,7 +455,7 @@ it.
 | `1356` | Save waits for any file that is on its way (0.119.0) | should | S | ready | 1355 |
 | `1358` | A language that was added is shown as saved (0.118.0) | must | S | in progress | — |
 | `1359` | The bar shows Publish as soon as something is restored (0.119.0) | should | S | ready | — |
-| `1360` | Six small things that the guides' walk found are put right (0.119.0) | should | S | ready | — |
+| `1360` | Seven small things that the guides' walk found are put right (0.119.0) | should | S | ready | — |
 
 ### Epic T — Types and templates
 
