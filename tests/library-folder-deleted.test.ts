@@ -466,7 +466,7 @@ describe(`what is in the recycle bin doesn't hold it (${dialectUnderTest}, story
         await s.call(s.admin, 'PUT', `${V1}/recycle-bin/${kind}/${key}/restore`, { target: null }),
       )
     const photo = async (name: string, used: string) => {
-      const type = await new ContentTypeRepository(s.db).byAlias('photo')
+      const type = await new ContentTypeRepository(s.db, { kind: 'media' }).byAlias('photo')
       const made = await s.call(s.admin, 'POST', `${V1}/media`, {
         mediaType: { id: type?.key },
         parent: null,
