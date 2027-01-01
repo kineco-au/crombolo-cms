@@ -11,7 +11,7 @@ import type {
   MediaOperations,
 } from '@crombolo/content'
 import type { Db, Workspace } from '@crombolo/data'
-import { needWorkspaceName, workspaceAsked } from '../command-place.ts'
+import { needWorkspaceName, refuseWhereLocked, workspaceAsked } from '../command-place.ts'
 import type { CromboloConfig } from '../config.ts'
 import type { TriedOperations, UnopenedOperations } from '../node-operations.ts'
 
@@ -106,6 +106,7 @@ export async function placeOf(
           asked.workspace,
           {
             person: asked.person,
+            mayWrite: () => refuseWhereLocked(site.config),
             ...(asked.opens
               ? {
                   async open(name: string) {

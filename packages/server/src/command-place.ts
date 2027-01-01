@@ -18,9 +18,8 @@ import { openWorkspaceFor } from './content-operations.ts'
 import { kindCoveredInMain, recordKindPassed } from './kinds-in-main.ts'
 import type { TellOptions } from './without-approval.ts'
 import {
-  CONTENT_LOCKED,
-  editedAtDetail,
   LEFT_BEHIND,
+  lockedSays,
   MAIN_NAME_TAKEN,
   runInWorkspace,
   STAGED_WHOLE,
@@ -36,6 +35,8 @@ export interface WorkspaceAsker {
   person: Principal | undefined
   /** Opens one of this name for whoever asks, or refuses. Left out where none is to be opened. */
   open?(name: string): Promise<Workspace>
+  /** Throws where the site takes no change but the ones sent to it: `refuseWhereLocked`. */
+  mayWrite?(): void
 }
 
 async function called(db: Db, named: string, person: Principal | undefined) {
@@ -87,6 +88,7 @@ export async function workspaceAsked(
 ): Promise<Workspace | undefined> {
   const wanted = named.trim().toLowerCase()
   if (wanted === MAIN) return undefined
+  if (!options.reading) asker.mayWrite?.()
   const { found, open, taken } = await called(db, named, asker.person)
   if (!found) {
     const mayBeOpened = !taken && !UUID_SHAPE.test(wanted)
@@ -114,11 +116,7 @@ export function refuseWhereLocked(
   config: Pick<CromboloConfig, 'contentEditing' | 'contentEditedAt'>,
 ): void {
   if (!contentLocked(config)) return
-  const at = config.contentEditedAt?.trim()
-  throw new CommandRefusal(
-    'refused',
-    `${CONTENT_LOCKED.title}. ${at ? editedAtDetail(at) : CONTENT_LOCKED.detail}`,
-  )
+  throw new CommandRefusal('refused', lockedSays(config.contentEditedAt))
 }
 
 /** A change to a Settings value, as a command asks for it. */

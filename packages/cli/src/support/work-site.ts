@@ -16,7 +16,7 @@ import {
   type ProfileFlagValues,
 } from '../profiles/choose.ts'
 import { problemOf } from '../remote/client.ts'
-import { acceptHeaders, SCHEDULED_CHANGE } from './accept.ts'
+import { acceptHeaders, LOCKED_CODE, SCHEDULED_CHANGE } from './accept.ts'
 import { signedInPerson } from './acting.ts'
 import { databaseNamed, refuseOneDatabase } from './database-named.ts'
 import { runningServer, siteOrigin } from './local-sign-in.ts'
@@ -78,7 +78,7 @@ export const whereOf = (site: string, environment: string) => (workspace?: strin
 export async function jsonOf<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const problem = await problemOf(response)
-    if (problem.problem.code === SCHEDULED_CHANGE) throw problem
+    if ([SCHEDULED_CHANGE, LOCKED_CODE].includes(problem.problem.code)) throw problem
     const unavailable = notStagedNow(problem)
     if (unavailable) throw unavailable
     throw new CliError(

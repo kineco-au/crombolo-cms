@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { connect, WorkspaceRepository } from '@crombolo/data'
 import { changing, least, nameOf, takes } from './support/changing-commands.ts'
+import { type HostedContent, hostedContent } from './support/hosted-content.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 
 const LOCKED = {
@@ -12,8 +13,8 @@ const LOCKED = {
 const REASON = 'This site takes its content by change'
 const WHERE = 'https://edit.example.test/crombolo'
 
-/** What opens no workspace though it was given one to open, with why. */
-const ELSEWHERE: Record<string, string> = {}
+/** What a locked site takes: a package's change, staged as one sent from another site is. */
+const TAKES = new Set(['site apply', 'site import', 'site deploy'])
 
 let here: LocalSite
 const open = async () => {
@@ -33,14 +34,13 @@ describe('a site with its content locked', () => {
   })
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
-  const asked = changing.filter(takes)
+  const asked = changing.filter((one) => takes(one) && !TAKES.has(nameOf(one)))
 
   for (const one of asked)
     test(`${nameOf(one)} is refused before it opens a workspace`, async () => {
       const args = [...least(one), '--workspace', nameOf(one), '--new']
       const ran = cli(here, args, LOCKED)
-      expect(await open()).toEqual([])
-      if (ELSEWHERE[nameOf(one)]) return
+      expect(await open()).not.toContain(nameOf(one))
       expect(ran.err).toContain(REASON)
       expect(ran.err).toContain(WHERE)
       expect(ran.code).toBe(8)
@@ -54,9 +54,9 @@ describe('a site with its content locked', () => {
     ['languages', 'add', 'fr-FR'],
     ['languages', 'update', 'en-US', '--name', 'English'],
     ['languages', 'remove', 'en-US'],
-    ['workflows', 'new', 'sign-off', '--kind', 'media', '--approver', 'editor'],
-    ['workflows', 'remove', 'sign-off'],
-    ['synonyms', 'add', 'post', 'mail'],
+    ['workflows', 'new', 'signOff', '--kind', 'media', '--approver', 'editor'],
+    ['workflows', 'remove', 'signOff'],
+    ['synonyms', 'add', 'post', 'mail', '--workspace', 'Mine', '--new'],
     ['workspace', 'open', 'Mine'],
     ['recycle-bin', 'restore', 'Home'],
     ['domains', 'set', '/', '--host', 'a.example.test'],
@@ -65,7 +65,7 @@ describe('a site with its content locked', () => {
       const ran = cli(here, args, LOCKED)
       expect(ran.err).toContain(REASON)
       expect(ran.err).toContain(WHERE)
-      expect(await open()).toEqual([])
+      expect(ran.code, ran.err).toBe(8)
     }, 30_000)
 
   test('a dry run says the same', () => {
@@ -78,7 +78,7 @@ describe('a site with its content locked', () => {
     const made = cli(here, ['media', 'folder', 'new', 'Photos', '--workspace', 'Before'], LOCKED)
     expect(made.err).toContain(REASON)
     const published = cli(here, ['workspace', 'publish', 'Before', '--yes'], LOCKED)
-    expect(published.code).not.toBe(0)
+    expect(published.code).toBe(8)
     expect(published.err).toContain(REASON)
     expect(published.err).toContain(WHERE)
     expect(cli(here, ['workspace', 'discard', 'Before', '--yes']).code).toBe(0)
@@ -99,4 +99,33 @@ describe('a site with its content locked', () => {
       expect(ran.code, `${args.join(' ')}: ${ran.err}`).toBe(0)
     }
   }, 60_000)
+})
+
+describe('a hosted site with its content locked', () => {
+  let hosted: HostedContent
+  beforeAll(async () => {
+    hosted = await hostedContent()
+    await hosted.ok('workspace', 'open', 'Before')
+    Object.assign(hosted.h.server.config, { contentEditing: 'locked', contentEditedAt: WHERE })
+  }, 60_000)
+  afterAll(() => hosted.close())
+
+  for (const args of [
+    ['content', 'new', '/Spring', '--type', 'contentPage', '--workspace', 'Mine', '--new'],
+    ['dictionary', 'set', 'Nav.Home', 'Home', '--culture', 'en-US'],
+    ['workspace', 'open', 'Mine'],
+  ])
+    test(`${args.slice(0, 2).join(' ')} --profile is refused with the same`, async () => {
+      const ran = await hosted.run(...args)
+      expect(ran.err).toContain(REASON)
+      expect(ran.err).toContain(WHERE)
+      expect(ran.code, ran.err).toBe(8)
+    }, 30_000)
+
+  test('workspace publish --profile of one opened before is too', async () => {
+    const ran = await hosted.run('workspace', 'publish', 'Before', '--yes')
+    expect(ran.err).toContain(REASON)
+    expect(ran.err).toContain(WHERE)
+    expect(ran.code, ran.err).toBe(8)
+  }, 30_000)
 })
