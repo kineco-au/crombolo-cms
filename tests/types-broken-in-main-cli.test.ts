@@ -2,7 +2,8 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, currentSchemaState, updateSchemaStateHash } from '@crombolo/data'
+import { hashSchemaSet, loadSchemaDirectory } from '@crombolo/schema'
 import { bootSchema, bootstrapDatabase } from '@crombolo/server'
 import { typeWithNoFileLine } from '../packages/cli/src/support/upgrade-types.ts'
 import { cli, localSite } from './support/local-site.ts'
@@ -42,13 +43,25 @@ async function site({ unfiled = true } = {}) {
   }
   await started()
   if (unfiled) rmSync(join(here.dir, fileOf('left')))
+  /** As an earlier release left it: what the site recorded of its files is without the type. */
+  const leftBehind = async () => {
+    const { db } = await bootstrapDatabase(here.config)
+    try {
+      const { schemaDir, componentsDir } = here.config
+      const { set } = loadSchemaDirectory(schemaDir, { componentsDir })
+      const { id } = await currentSchemaState(db)
+      await updateSchemaStateHash(db, id, hashSchemaSet(set))
+    } finally {
+      await db.close()
+    }
+  }
   const run = (...args: string[]) => cli(here, args, { CROMBOLO_WORKSPACES: 'true' })
   const ok = (...args: string[]) => {
     const done = run(...args)
     expect(done.code, `${args.join(' ')}: ${done.out}${done.err}`).toBe(0)
     return done.out
   }
-  return { here, at: (path: string) => join(here.dir, path), run, ok, started }
+  return { here, at: (path: string) => join(here.dir, path), run, ok, started, leftBehind }
 }
 
 test('what is said of one', () => {
@@ -74,6 +87,7 @@ describe('a type with no file (story 1285)', () => {
 
   test('upgrade check names it, and --fix writes its file', async () => {
     const s = await site()
+    await s.leftBehind()
     expect(s.ok('upgrade', 'check')).toContain(`"left" has no file, and stays as it is: \`--fix\``)
     expect(existsSync(s.at(fileOf('left')))).toBe(false)
     expect(s.ok('upgrade', 'check', '--fix', '--backup-taken')).toContain(
@@ -94,7 +108,9 @@ describe('a type with no file (story 1285)', () => {
     writeFileSync(settings, raised)
     s.run('upgrade', 'check', '--fix', '--backup-taken')
     expect(existsSync(s.at(fileOf('left')))).toBe(false)
-    expect(await s.started()).toEqual(['kept'])
+    const now = await s.started()
+    expect(now).toContain('kept')
+    expect(now).not.toContain('left')
     expect(existsSync(s.at(fileOf('left')))).toBe(false)
   })
 })

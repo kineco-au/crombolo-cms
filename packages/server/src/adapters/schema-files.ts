@@ -33,6 +33,7 @@ import {
   DefinitionWriteError,
   definitionAliasProblem,
   definitionEdits,
+  definitionFileKey,
   definitionFileOf,
   exportSchemaSet,
   hashSchemaSet,
@@ -302,6 +303,20 @@ function fileHere(
       (file) =>
         file.startsWith(`${root}${sep}`) && basename(file) === `${alias}${DEFINITION_EXTENSION}`,
     )
+}
+
+/** What is read of a tree, with the files that can't be by their names, so that a type may still name one. */
+function withUnread({ loaded, files, fileOf, dirs }: DefinitionTree): DefinitionTree['loaded'] {
+  const all = new Map(loaded.files)
+  for (const kind of ['document', 'media', 'data'] as const) {
+    const root = `${definitionsRoot(dirs, kind)}${sep}`
+    for (const file of [...files().keys()].map(fileOf)) {
+      if (!file.startsWith(root) || !file.endsWith(DEFINITION_EXTENSION)) continue
+      const key = definitionFileKey(kind, basename(file, DEFINITION_EXTENSION))
+      if (!loaded.definitions.has(file) && !all.has(key)) all.set(key, file)
+    }
+  }
+  return { ...loaded, files: all }
 }
 
 const KINDS_SAID = (['page', 'block', 'composition', 'form'] as const).map(
@@ -965,7 +980,7 @@ export function createWorkspaceSchemaFileWriter(
   }
   /** A type's or data type's change, as the edits to the workspace's files. */
   const typedEdits = (tree: DefinitionTree, change: DefinitionChange): DefinitionFileEdit[] => {
-    const { loaded } = tree
+    const loaded = withUnread(tree)
     const edits = definitionEdits(loaded, loaded.dirs, change)
     if (edits) return edits
     const unread = fileHere(tree, change.kind, change.previousAlias ?? change.model.alias)
