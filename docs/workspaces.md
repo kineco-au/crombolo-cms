@@ -1363,8 +1363,8 @@ chosen is on the right: its actions at the top (*Update from Main* where Main ch
 *Copy to workspace…*, *Undo change*), then what it changed, a card per field or block of lines,
 Main's and mine side by side or combined (`GET /{key}/changes/diff?page=|path=`, which answers
 `{ item, code, changedInMain, cards, clashes }`). It replaced the row-per-change panel of 677
-and 678. An item the person may not open there is listed by name, with what was done to it, and
-its comparison is refused (story 893).
+and 678. An item the person may not open there is listed by name, with the names of what it is in and what was
+done to it, and its comparison is refused (story 893).
 
 ## Temporary records (story 734)
 

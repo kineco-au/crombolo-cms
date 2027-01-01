@@ -11,7 +11,8 @@ import { type OperationsSite, operationsSite } from './support/workspace-operati
 setDefaultTimeout(60_000)
 
 const KINDS = ['document', 'media'] as const
-type Kind = (typeof KINDS)[number]
+const EVERY_KIND = [...KINDS, 'element'] as const
+type Kind = (typeof EVERY_KIND)[number]
 let s: OperationsSite | undefined
 const closed = async () => {
   const was = s
@@ -24,14 +25,15 @@ const KEYS = new Map([...'ABCD'].map((name) => [name, crypto.randomUUID()]))
 const X = crypto.randomUUID()
 const keyOf = (name: string) => (name === 'X' ? X : KEYS.get(name)) as string
 
-/** A site with A, B, C and D at the top of a tree. */
-async function letters(kind: Kind) {
+/** A site with A, B, C and D at the top of a tree, made in that order unless told otherwise. */
+async function letters(kind: Kind, names = 'ABCD') {
   const site = await operationsSite({ config: CONFIG })
   s = site
   await giveAdminsInstallCode(site.h)
   const type = {
     document: { documentType: { id: site.pageType } },
     media: { mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder } },
+    element: { documentType: { id: site.promoType } },
   }[kind]
   const make = (name: string, workspace?: string) =>
     site.ok(
@@ -47,7 +49,7 @@ async function letters(kind: Kind) {
       },
       workspace,
     )
-  for (const name of KEYS.keys()) await make(name)
+  for (const name of names) await make(name)
   const remote = async (path: string, init: RequestInit = {}) => {
     const answer = await site.h.server.fetch(
       new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/${path}`, {
@@ -89,10 +91,10 @@ async function letters(kind: Kind) {
       const sorting = [...names].map((name, sortOrder) => ({ key: keyOf(name), sortOrder }))
       expect(await repository.ofKind(kind).inWorkspace(id).sort(null, sorting)).toBe('sorted')
     })
-  const binned = () =>
-    changed((w) => site.ok('PUT', `/${kind}/${keyOf('B')}/move-to-recycle-bin`, undefined, w))
-  const restored = async () => {
-    await site.ok('PUT', `/recycle-bin/${kind}/${keyOf('B')}/restore`, { target: null })
+  const binned = (name = 'B') =>
+    changed((w) => site.ok('PUT', `/${kind}/${keyOf(name)}/move-to-recycle-bin`, undefined, w))
+  const restored = async (name = 'B') => {
+    await site.ok('PUT', `/recycle-bin/${kind}/${keyOf(name)}/restore`, { target: null })
     return newest()
   }
   const made = () => changed((w) => make('X', w))
@@ -161,4 +163,53 @@ describe(`what is placed after an order staged in the same workspace (${dialectU
       expect(await taken(await letters(kind), changes)).toBe('DCAB')
     })
   }
+})
+
+/** Each is deleted on both sites first; then what one does is staged in one workspace of the other. */
+const TOGETHER: ReadonlyArray<
+  readonly [says: string, gone: string, does: (from: Letters) => Promise<Taken[]>]
+> = [
+  [
+    'restored after an order',
+    'B',
+    async (from) => [await from.inOrder('DCA'), await from.restored()],
+  ],
+  [
+    'restored before an order',
+    'B',
+    async (from) => [await from.restored(), await from.inOrder('DCBA')],
+  ],
+  ['two restored', 'BC', async (from) => [await from.restored('B'), await from.restored('C')]],
+  [
+    'two restored, the later first',
+    'BC',
+    async (from) => [await from.restored('C'), await from.restored('B')],
+  ],
+  [
+    'the last two restored',
+    'CD',
+    async (from) => [await from.restored('D'), await from.restored('C')],
+  ],
+  [
+    'restored, and one made after an order',
+    'B',
+    async (from) => [await from.inOrder('DCA'), await from.restored(), await from.made()],
+  ],
+]
+
+describe(`what is restored beside other work staged in the workspace (${dialectUnderTest}, story 1298)`, () => {
+  for (const kind of EVERY_KIND)
+    for (const [says, gone, does] of TOGETHER)
+      for (const names of ['ABCD', 'ACBD'])
+        test(`${kind}: ${says}, made ${names} there`, async () => {
+          const from = await letters(kind)
+          const deletions: Taken[] = []
+          for (const name of gone) deletions.push(await from.binned(name))
+          const changes = await does(from)
+          const should = await from.order()
+          await closed()
+          const to = await letters(kind, names)
+          await taken(to, deletions)
+          expect(await taken(to, changes)).toBe(should)
+        })
 })

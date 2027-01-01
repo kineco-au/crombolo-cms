@@ -1581,6 +1581,23 @@ those files. What the site is afterwards is the work done, or not begun.
 wait again; how far the server has got by then is the machine's, so run it a few times. Then name the point and add it above. It runs each
 night for ten minutes on each database, after the sequences.
 
+## A connection waited for
+
+On SQLite a transaction has the one connection from its beginning to its end, and what anybody else asks waits (story 1263,
+`docs/architecture.md`, "One queue for SQLite"). Work that a transaction waits for, and that isn't of its own chain, then waits for the transaction: neither
+goes on. In a test this fails within two seconds of the transaction's last statement, and the test is told of three places: where what waited was
+asked, where the transaction began, and where it last ran a statement (`tests/support/stalled-waits.ts`).
+
+It is one of these:
+
+- **a test that holds a transaction open and awaits a request from outside it,** with `meanwhile` at a point inside a transaction. Nobody else can be
+  answered there on SQLite. Start the request and don't await it, do the write in the transaction's own chain, or ask it on Postgres alone;
+- **code that begins work in a transaction on another chain,** from a timer, an event or a promise made before it, and awaits it there. Hand it the
+  transaction, or run it after the commit (`doAfter`);
+- **a transaction that waits for something slow,** such as another service. Ask that before it begins.
+
+`CROMBOLO_TEST_LONG_SECONDS=60 bun run docker:test tests/beside-a-long-transaction.test.ts` holds a transaction for as long as a real one takes.
+
 ## When a test may read source
 
 A test runs what it is about. One that looks for lines in this repository's own source fails when a line is reworded and

@@ -102,6 +102,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `272` | Shared Library elements inside block editors | should | L | ready | 027, 277, 345 |
 | `274` | Who else is editing a page | could | L | ready | 172 |
+| `1269` | A save that went through is not reported as somebody else’s change (0.119.0) | should | S | backlog | 1263 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
 
 ### Epic D — Members and identity
@@ -111,6 +112,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
 | `1282` | Where another site holds the members, a member is made only of what that site has (0.118.0) | should | M | ready | 444 |
+| `1303` | A member type made on the screen is offered under Create member (0.118.0) | should | S | ready | — |
 
 ### Epic E — Cross-cutting
 
@@ -169,7 +171,6 @@ requests, only server-side and build-time front ends can call it.
 | `1034` | Every route is tried as every kind of person (0.118.0) | must | L | backlog | 1091 |
 | `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
 | `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.118.0) | must | M | backlog | — |
-| `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | ready | — |
 
 ### Epic J — Forms
 
@@ -307,6 +308,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.119.0) | should | L | backlog | 1092, 1202 |
 | `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | in progress | 1096 |
 | `1098` | A publish writes its files after it commits (0.118.0) | must | M | in progress | 1097 |
+| `1263` | On SQLite, a transaction is alone: no other request’s statement runs inside it (0.118.0) | must | L | in progress | — |
 | `1099` | Every note of work cut short is in the journal (0.119.0) | should | L | backlog | 1097 |
 | `1157` | Every server has a publish's files before it draws by them (0.119.0) | should | L | backlog | 1097, 1098, 1099 |
 | `1104` | What each operation records is listed (0.119.0) | should | S | backlog | 1093 |

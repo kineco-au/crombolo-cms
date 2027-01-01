@@ -8,6 +8,15 @@ point at `docs/stories/`.
 
 ### Security
 
+- **A command-line token that was revoked is revoked (1263).** On SQLite, what one person did could be undone without a word when it met another person's trial of a publish, or a publish that was refused. The first had been told it was done. Three of these matter most:
+  - a command-line token that was revoked went on working;
+  - somebody who had signed out was still signed in, in that browser;
+  - an account that was disabled was active again, and its sessions went on.
+
+  What one person asks now waits until the other's work has ended. Both have to happen in the same moment, so a site with few people would seldom meet it; it is likelier where changes are large.
+  **Affected:** sites on SQLite, from 0.113.0 to 0.117.1. Sites on Postgres were never affected. No migration and no new command. `docs/architecture.md`, "One queue for SQLite".
+
+  *Upgrading:* on SQLite, look for what should be gone: `crombolo tokens list --user <who>` for command-line tokens, `crombolo users list` for accounts that should be disabled, and `crombolo users sessions <who>` for browsers that should be signed out. Revoke, disable or end them again.
 - **A command given another site's folder asks for that site's sign-in, and uses its secret key (1264).** With `--profile`, `--to` or `--from` naming a site folder, `crombolo` read the settings of the folder it was run in. So from a development folder it didn't ask for the sign-in that the other site asks for, and what it kept sealed there was sealed under the wrong `CROMBOLO_SECRET_KEY`. The first is a safeguard that was skipped without a word, for somebody who can already read and write that folder, and not a new power.
   **Affected:** people with more than one site folder on a machine, from 0.66.0 to 0.117.1. No migration and no new command.
 
@@ -29,6 +38,11 @@ point at `docs/stories/`.
 - **A page moved in a workspace stays closed to whom it was closed to there, whatever is deleted in Main (1247).** A group can be refused *Read* on a page and so on all below it. Where a workspace had moved another page in below there, and the page it was moved into was then moved to the recycle bin in Main, members of the workspace in that group could open the moved page in the workspace, with its unpublished changes. It has been so since 0.116.0. The refusal now goes on counting.
 
   **Affected:** sites that use workspaces and have permissions set on pages themselves that take *Read* away. Nothing to do on upgrading.
+
+- **A page copied in a workspace doesn't bring what the workspace had moved out of it (1265).** In a workspace, a page that was moved is open to those who may open it where it was moved to. Copying the page it had been moved out of, with the pages below it, still copied the moved page too, with those below it and their unpublished changes. So a member of the workspace could read in the copy what was closed to them where it is: somebody whose start page doesn't hold the place it was moved to, or whose group is refused *Read* there. It has been so since 0.116.0. The copy now takes the pages the workspace has below, in the workspace's order, and one moved in there comes too: until now it was left out. The same goes for a page the workspace had moved and Main has put in the recycle bin since: what is below it was copied without asking whether the person may open it, and is asked about now.
+  **Affected:** sites that use workspaces and have editors with a start page, or permissions set on pages themselves that take *Read* away, in 0.116.0 to 0.117.1. No migration and no new command.
+
+  *Upgrading:* copies made before are not changed. If a workspace held pages that some of its members may not open, look at the copies those members made in it, and those published from it.
 
 - **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
   `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
@@ -63,6 +77,7 @@ point at `docs/stories/`.
 
 ### Member types, workflows and languages
 
+- **A switch pressed twice quickly ends as you pressed it last (1300).** In *Settings → Workflows*, a workflow turned off and pressed again before the site had answered stayed off, since 0.106.0. Meanwhile the switch looked off, and a screen reader was told that it was on. In *Components → Middleware* the second press was ignored, since 0.110.0. The last press now counts, and the switch says one thing. The switch that lets an import go on without its missing media files also goes back now if the site refuses it. No migration.
 - **A hosted site's workflows and member types are set from the command line (1256).** `crombolo workflows` (`list`, `show`, `check`, `new`, `update`, `remove`, `stage …`) and `crombolo types … --kind member` take `--profile <name>`. They change the hosted site alone, at once, for an administrator, with no folder of the site here. `--to` changes both, as before.
 - **A member type's field that members have filled in is removed only once that is accepted (1256).** The refusal names the field and how many members have an answer in it, and `--accept <id>` goes ahead. More answers by then are refused again.
 - **For people who host Crombolo (1256, 946):** `setDefinitions`, `setLanguage` and `removeLanguage` from `@crombolo/crombolo/host` set member types and languages on a site in use, from a process beside its servers, with no restart. `contentCheck()` answers `missingLanguages`. `docs/api.md`, "Setting member types and languages".
@@ -360,7 +375,7 @@ point at `docs/stories/`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
   - An agent allowed the *content* tools changes things in a workspace and sends it for approval. Publishing it is among *all*.
   - Commands of 0.117.0 against a site of this release change Main as they did, but for `site import --to-main`, which is refused.
-- **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again.
+- **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again. Taken by another site, it stands there where it does on the first, also with an order, another item restored or one made in the same workspace (1298).
   - One item is restored out of several that were deleted together, with all that went with it, and the others stay in the bin.
   - It comes back where it was among its siblings, as a draft in every language, with its versions and comments. In another place it is last, and so is media deleted by hand in Main, as nothing keeps its place.
   - Who may see it is as it was when it was deleted: a rule taken off or widened while it was in the bin is put back, on it and on what is below it. Where it would still be open to more people than before, that is said.
@@ -483,6 +498,13 @@ point at `docs/stories/`.
 
 ### Hosting and upgrades
 
+- **On SQLite, one person's work is not undone with another's (1263).** While one person tried a publish out, or had one refused, what somebody else did in the same moment was done inside it, and undone with it. A workspace they had opened or a page's old address was gone, though the site had said it was done.
+  - What is asked while a publish, an undo or an import writes now waits until that has ended, and is then done. Behind a very long one a save can wait as long as that takes; it isn't refused for it.
+  - A workspace lost as it was opened left its files, and the next to be opened could answer a server error. They are cleared as a workspace opens, and `crombolo content check` and `crombolo upgrade check` name what is left.
+
+  **Affected:** sites on SQLite, from 0.113.0 to 0.117.1. No migration and no new command. `docs/architecture.md`, "One queue for SQLite".
+
+  *Upgrading:* nothing to do. What was lost so isn't brought back. A proxy in front of the site may give up on a save that waits: it is still done, so look before saving again.
 - **A site that can't open its own keys and secrets says so (1267).** What a site keeps secret is sealed with its `CROMBOLO_SECRET_KEY`. After that key was changed, or a command was run on the site with another site's key (1264), `site key` and `site export` said only "unable to authenticate data", and `status` and `health` said nothing.
   - `status`, `health` and `upgrade check` name each thing that can't be opened, and what to do: the signing key, webhook headers, extensions' secret settings, the e-mail key, a sign-in provider's client secret, two-factor sign-ins and shop customers' sign-ins.
   - **`crombolo site key --reseal`** seals the signing key again, given the secret it was sealed with. It is the same key, so the sites that trust it still do. **`crombolo site key --new`** makes another, and says which sites must be given it.
@@ -672,6 +694,10 @@ point at `docs/stories/`.
 Tried beside 0.117.0 and 0.116.0.
 
 Migrations: none.
+
+- **A page taken down with those below it, in a workspace, takes the pages the workspace has there (1271).** *Unpublish* with the pages below, and `crombolo content unpublish --descendants`, went by where Main has the pages. One the workspace had moved out was taken down too, one it had moved in stayed live, and one it had deleted refused it all. They go by the workspace now. No migration.
+
+  *Upgrading:* pages taken down before are as they were left. Look in a workspace still open where pages were moved and then taken down with those below them.
 
 - **A page made and then taken down stays down on the other site (1203).** Where one change made a page or a Library item and a later one took it down, and both were staged into one workspace on another site, it was live there once that was published, and the preview said it would be. So was one language of several that was taken down.
   It now arrives down, as it does where the changes are published one at a time, and the preview says so. 0.116.0 got this right only by luck: a change fetched once the page was down said it was never live. No migration and no new command. `docs/changes.md`, “Several changes staged into one workspace”.

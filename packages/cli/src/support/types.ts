@@ -264,6 +264,10 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     io.say(`  webhooks  "${webhook}" is called for ${was}: the upgrade moves it to ${now}`)
   for (const file of report.webhookFiles) io.say(`  webhooks  ${webhookFileLeftSays(file)}`)
   for (const held of report.sameNames) io.say(`  names    ${sameNameSays(held)}`)
+  for (const number of report.filesLeft)
+    io.say(
+      `  workspace  files are left of a workspace that is gone (number ${number}): nothing uses them`,
+    )
   for (const held of report.unopened) io.say(`  secrets  ${unopenedSays(held)}`)
   if (report.recycleBin) {
     const { items, from } = report.recycleBin

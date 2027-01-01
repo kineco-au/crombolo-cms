@@ -235,6 +235,64 @@ function goesLast(items: readonly Placed[]): (item: Placed) => boolean {
   return ({ as, at }) => as === 'made' && (at >= last || given.has(at))
 }
 
+/** What will be below a parent, `rows` those there now, each with who places it. */
+async function standingBelow(
+  db: Db,
+  workspace: number,
+  parentId: number,
+  objectType: string,
+  rows: readonly NodeRow[],
+): Promise<Placed[]> {
+  const own = new Map(rows.map((row) => [row.id, row]))
+  const given = await placesGiven(db, workspace, parentId, objectType)
+  const away = await movedAway(db, workspace, parentId, objectType)
+  return (await asPlaced(db, workspace, parentId, objectType, rows)).map((row): Placed => {
+    const as =
+      row.workspaceId === workspace
+        ? 'made'
+        : row.parentId !== parentId || away.has(row.id)
+          ? 'moved'
+          : given.has(row.id)
+            ? 'ordered'
+            : 'main'
+    return { node: own.get(row.id) ?? row, as, at: row.sortOrder }
+  })
+}
+
+/** One below a parent as a workspace leaves it: with no number where it is moved there to go last. */
+export type LeftBelow = Omit<Placed, 'at'> & { at: number | null }
+
+/** All that will be below a parent once a workspace is published, in that order; `rows` are those there now. */
+export async function leftBelow(
+  db: Db,
+  workspace: number,
+  parentId: number,
+  objectType: string,
+  rows: readonly NodeRow[],
+): Promise<LeftBelow[]> {
+  const placed = oncePublished(await standingBelow(db, workspace, parentId, objectType, rows))
+  const last = await db.q
+    .selectFrom('workspace_pending as p')
+    .innerJoin('node as n', 'n.id', 'p.node_id')
+    .select('p.node_id')
+    .where('p.workspace_id', '=', workspace)
+    .where('p.kind', '=', 'move')
+    .where('p.target_parent_id', '=', parentId)
+    .where('p.sort_order', 'is', null)
+    .where('n.node_object_type', '=', objectType)
+    .orderBy('p.id')
+    .execute()
+  const ids = last.map((row) => Number(row.node_id))
+  const byId = new Map((await new NodeRepository(db).byIds(ids)).map((node) => [node.id, node]))
+  return [
+    ...placed,
+    ...ids.flatMap((id): LeftBelow[] => {
+      const node = byId.get(id)
+      return node ? [{ node, as: 'moved', at: null }] : []
+    }),
+  ].sort((a, b) => a.node.treeGroup - b.node.treeGroup)
+}
+
 /** The order a publish leaves these in: `placeMade`, then `givingWay`. */
 function oncePublished(items: readonly Placed[]): Placed[] {
   const last = goesLast(items)
@@ -310,19 +368,7 @@ export async function putBackInOrder(db: Db, workspace: number, nodeId: number):
   const rows = (await below(new NodeRepository(db, { workspace }), workspace)).filter(
     (row) => row.id !== nodeId,
   )
-  const own = new Map(rows.map((row) => [row.id, row]))
-  const away = await movedAway(db, workspace, parentId, objectType)
-  const others = (await asPlaced(db, workspace, parentId, objectType, rows)).map((row): Placed => {
-    const as =
-      row.workspaceId === workspace
-        ? 'made'
-        : row.parentId !== parentId || away.has(row.id)
-          ? 'moved'
-          : given.has(row.id)
-            ? 'ordered'
-            : 'main'
-    return { node: own.get(row.id) ?? row, as, at: row.sortOrder }
-  })
+  const others = await standingBelow(db, workspace, parentId, objectType, rows)
   const order = backAmong(
     node,
     others,

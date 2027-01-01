@@ -148,8 +148,6 @@ export function whyNot({ tree, where, subject, first, then, on }: Pair): string 
     if (tree === 'media') return NOT_RECORDED.media.change
   if (two === 'a workspace' && first === 'move' && then === 'sort' && !across && on === 'it')
     return 'until it is published it is shown, and put in order, where Main has it'
-  if (two === 'a workspace' && first === 'move' && !across && on === 'what it is in')
-    if (then === 'copy') return 'what is to be moved there is there once it is published'
   if (tree === 'library' && subject === 'branch' && first === 'import' && one === 'a workspace')
     if (on !== 'what it is in' || across)
       return 'the folders an import brings are made by the publish (616)'
@@ -488,13 +486,20 @@ export async function step(
           ),
         ),
       )
-    else if (!either && !isRefused(meant) && whole.faults.length === 0)
+    else if (
+      !either &&
+      !isRefused(meant) &&
+      whole.faults.length === 0 &&
+      !(RESTORES.has(operation) && RESTORED_ALREADY.test(whole.reason))
+    )
       faults.push({ rule: 'refused', says: `${operation} was refused: ${whole.reason}` })
   }
   return finish()
 }
 
 const AN_IMPORT = /crombolo site revert/
+/** An open workspace has taken it out of Main's bin, and keeps it (story 1151). */
+const RESTORED_ALREADY = /^".*" is restored by .* already/
 /** An undo may wait for a later change of the same things. */
 const LATER =
   /^Something changed later touches the same things|^A page it changed was edited since|touched the same content afterwards|(saved|moved) since the import/

@@ -136,7 +136,13 @@ export async function placesSharedInWorkspaces(db: Db): Promise<SharedPlace[]> {
     .where('w.state', '=', 'open')
     .where('p.kind', 'in', ['sort', 'move', 'trash', 'delete'])
     .where('n.workspace_id', 'is', null)
-    .where('n.trashed', '=', db.dialect.boolValue(false) as boolean)
+    // One in the bin is placed only where the workspace brings it back (story 1298).
+    .where((eb) =>
+      eb.or([
+        eb('n.trashed', '=', db.dialect.boolValue(false) as boolean),
+        eb('p.kind', '=', 'move'),
+      ]),
+    )
     .execute()
   const own = (row: (typeof rows)[number]) => `${row.workspace_id}|${row.id}`
   const [moved, removed] = [new Set<string>(), new Set<string>()]

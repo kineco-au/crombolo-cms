@@ -369,6 +369,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1250` | A page goes only where all below it is theirs to delete (0.118.0) | must | S | done | 1223 |
 | `1292` | A place that is closed to somebody, or of another kind, is answered as one that isn't there (0.118.0) | should | S | done | — |
 | `1253` | A remote import’s option of the wrong kind is refused (0.118.0) | should | S | done | 1210 |
+| `1265` | A page copied in a workspace takes what the workspace has below it (0.118.0) | must | S | done | — |
+| `1271` | A page published or taken down with those below it, in a workspace, takes the pages the workspace has there (0.118.0) | must | M | done | 1265 |
+| `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | done | — |
 
 ### Epic J — Forms
 
@@ -1011,7 +1014,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1259` | A change holds the files of a site’s code that aren’t text (0.118.0) | must | M | done | 1220, 1221 |
 | `1247` | A page can be deleted in a workspace after the page it was moved into is deleted in Main (0.118.0) | should | S | done | — |
 | `1082` | An import, and the undo of one, can be taken to the other site (0.118.0) | should | S | done | 1049 |
-
+| `1298` | What is restored takes a place of its own where the same workspace also brings an order (0.118.0) | must | S to M | done | — |
 
 ### Epic T — Types and templates
 

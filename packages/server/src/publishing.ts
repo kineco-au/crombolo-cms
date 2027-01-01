@@ -476,7 +476,11 @@ export function createPublishing(deps: PublishingDeps) {
     if (!node || !page || node.gone || (await takenAway(node, workspaceId))) return undefined
     // One a workspace made is only there.
     if (node.workspaceId && node.workspaceId !== workspaceId) return undefined
-    const under = below ? await nodes.descendants(node, [ObjectTypes.Document], workspaceId) : []
+    const docs = new DocumentRepository(
+      db,
+      workspaceId === undefined ? {} : { workspace: workspaceId },
+    )
+    const under = below ? await docs.branchHere(key) : []
     const named = below ? await nodes.namedIn(under, workspaceId) : []
     return [node, ...named].map((n) => ({
       key: normaliseUuid(n.key),

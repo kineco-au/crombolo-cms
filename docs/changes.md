@@ -71,6 +71,8 @@ A site on an earlier release is refused before anything is sent (`change-actions
 all that was deleted with it. What else the same change deleted stays in the bin, where undoing that change would bring all of it back. The answer has the change as `change`: `id`, which `crombolo revert` takes, `key` and `name`.
 
 - **To where it was,** it has its place among the others again, as the change that deleted it kept it, and what was put there since comes after it. Where no change says, as of media deleted by hand, and in a place that is named, it is last.
+- **On another site,** the change is staged with what is restored straight after the item that comes before it on the site it is from, whatever else the same workspace brings: an order, another item restored or one made, staged before it or after (story `1298`).
+  What the workspace gives a number makes way for it only by another number of the workspace's, and only where it is in the way; what is Main's makes way at the publish. `numbersAround` (`packages/server/src/place-restored.ts`) decides it from the order that is wanted and the numbers there are.
 - **Which place,** on the Management API: with no `target`, or a null one, it is where it was, and the top level where that is gone. `"target": null, "top": true` is the top level itself, for pages and media (story 1154). For a Library item a null `target` is the top level.
 - **Unpublished in every language,** with its ids, versions and comments, and the text it had. *Publish* is the step after, as what it uses may have changed.
   One an earlier release binned with a newer draft comes back with the draft's text; what was live is among its versions.
