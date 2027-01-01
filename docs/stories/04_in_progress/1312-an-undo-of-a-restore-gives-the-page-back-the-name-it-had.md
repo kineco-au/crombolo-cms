@@ -33,4 +33,4 @@ A page restored to a place where its name is taken is given another: *Members* b
 - [x] It is tried for what is restored so: a page, a media item, a Library item and a Library folder. The same test, for each. Only a page is given another name.
 - [x] The command line's undo says the same of the name as the back office. No new command. `tests/restore-is-a-change-cli.test.ts`, in a site's folder and with `--profile`.
 - [x] The kept sequence *restored under another name, and that undone* passes, and its entry is off the waiting list (`tests/support/operation-pairs-waiting.ts`).
-- [ ] The same tests pass on Postgres.
+- [x] The same tests pass on Postgres. `undo-of-a-restore-name` and `operation-sequences` do; the command line's test was run on SQLite only.
