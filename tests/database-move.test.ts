@@ -161,12 +161,16 @@ describe('database move onto Postgres (the Postgres run)', () => {
     'a site with pages, media, history, people, a workspace and tables of its own moves, every row with it',
     async () => {
       const made = site('db-move')
-      ok(made, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
-      ok(made, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home')
-      ok(made, 'content', 'update', '/Home', '--set', 'title=Welcome')
-      ok(made, 'content', 'update', '/Home', '--set', 'title=Welcome home')
+      const live = (...args: string[]) => {
+        ok(made, ...args, '--workspace', 'Setting up', '--new')
+        ok(made, 'workspace', 'publish', 'Setting up', '--yes')
+      }
+      live('types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
+      live('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home')
+      live('content', 'update', '/Home', '--set', 'title=Welcome')
+      live('content', 'update', '/Home', '--set', 'title=Welcome home')
       cpSync(join(ROOT, 'tests/fixtures/pixel.png'), join(made.dir, 'pixel.png'))
-      ok(made, 'media', 'import', join(made.dir, 'pixel.png'))
+      live('media', 'import', join(made.dir, 'pixel.png'))
       ok(made, 'members', 'new', 'ada@example.com', '--type', 'Member', '--password')
       ok(made, 'users', 'invite', 'ed@example.com', '--group', 'editor')
       ok(made, 'workspace', 'open', 'Spring')
@@ -237,7 +241,7 @@ describe('database move onto Postgres (the Postgres run)', () => {
       }
       const about = cli(
         made,
-        ['content', 'new', '/About', '--type', 'contentPage', '--set', 'title=About'],
+        ['content', 'new', '/About', '--type', 'contentPage', '--workspace', 'About', '--new'],
         { CROMBOLO_DB: 'postgres', CROMBOLO_POSTGRES_URL: URL },
       )
       expect(about.code, about.err).toBe(0)

@@ -167,7 +167,15 @@ export interface ContentOutcome {
   /** Set when it was applied: the transfer run that can revert it. */
   runId?: string
   message: string
+  /** Story 1372: the user groups and languages left out of it, which `message` says too. */
+  leftOut?: string
 }
+
+/** Applies the content an installed extension carries, for whoever `by` says asked. */
+export type ApplyExtensionContent = (
+  packageName: string,
+  by: { mayChangeGroups: boolean },
+) => Promise<ContentOutcome>
 
 export interface MarketplaceOptions {
   registry: string
@@ -193,7 +201,7 @@ export interface MarketplaceOptions {
    * Installs the content half of a bundle the site now depends on. Absent where
    * content cannot be applied, which declines it for every install.
    */
-  applyContent?: (packageName: string) => Promise<ContentOutcome>
+  applyContent?: ApplyExtensionContent
   /** The site's `applyBundleContentOnInstall`. */
   applyContentOnInstall?: boolean
   /**
@@ -314,6 +322,8 @@ export interface Marketplace {
       by?: string | null
       /** The person installing is an administrator: only one grants the upper levels (story 324). */
       isAdmin?: boolean
+      /** They may change a user group here (`mayChangeGroups`). */
+      mayChangeGroups?: boolean
     },
   ): Promise<InstallOutcome>
   /** What a version would bring, read from the registry and nothing installed: for a dry run. */
@@ -344,6 +354,8 @@ export interface Marketplace {
       by?: string | null
       /** The person installing is an administrator: only one grants the upper levels (story 324). */
       isAdmin?: boolean
+      /** They may change a user group here (`mayChangeGroups`). */
+      mayChangeGroups?: boolean
     },
   ): Promise<InstallOutcome>
   /** Why nothing is removed here, on a site that adds and removes extensions elsewhere. */
@@ -849,6 +861,8 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       by?: string | null
       /** The person installing is an administrator: only one grants the upper levels (story 324). */
       isAdmin?: boolean
+      /** They may change a user group here (`mayChangeGroups`). */
+      mayChangeGroups?: boolean
     },
     checked: { version: string } | undefined,
     into: { id: string; integrity?: string },
@@ -961,10 +975,12 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
               applied: false,
               message: `Its content was not applied. Run \`crombolo extension install ${name}\` to apply it.`,
             }
-          : await options.applyContent(name).catch((error: unknown) => ({
-              applied: false,
-              message: `Its content could not be applied: ${error instanceof Error ? error.message : String(error)}`,
-            }))
+          : await options
+              .applyContent(name, { mayChangeGroups: request.mayChangeGroups === true })
+              .catch((error: unknown) => ({
+                applied: false,
+                message: `Its content could not be applied: ${error instanceof Error ? error.message : String(error)}`,
+              }))
     }
     return {
       ok: true,

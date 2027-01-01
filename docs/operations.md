@@ -1843,7 +1843,7 @@ workspaces included, which a whole-site file (`site export`) does not.
   has it. The backup records a fingerprint of the key, and a restore says when `.env`'s is
   another, as sealed settings would not read.
 - **The ten newest are kept,** counting the backups a write takes first: before an upgrade or
-  `upgrade check --fix`, an import, a revert, a purge, and a restore, each named by what it
+  `upgrade check --fix`, an import that writes to Main, a revert, a purge, and a restore, each named by what it
   came before ("before upgrade to 0.105.0", "before site import"). A restore never prunes
   the backup it is putting back.
 - **A restore backs up the site as it is first,** so `restore --last` undoes it. It puts the

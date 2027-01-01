@@ -383,6 +383,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1306` | A workspace sent for approval as a workflow is removed waits under one that is there (0.118.0) | must | S | done | 1097 |
 | `1314` | No file is read or written in the store while a transaction is open (0.118.0) | must | L | done | — |
 | `1322` | An import that was undone is never finished afterwards (0.118.0) | must | S | done | — |
+| `1372` | An extension brings no user group or language (0.118.0) | must | S | done | — |
 
 ### Epic J — Forms
 

@@ -348,6 +348,8 @@ import {
   type ReportedPage,
   toolsOf,
 } from './developer-tools.ts'
+import { extensionContentOutcome } from './extension-content.ts'
+import { mayChangeGroups } from './group-files.ts'
 import { createHandleApi } from './handle-api.ts'
 import { answerInbox, createInbox, INBOX_CHANGED_EVENT } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
@@ -449,7 +451,7 @@ import { MANAGEMENT_WRITES } from './locked-writes.ts'
 import { configureLogging, logger } from './logging.ts'
 import { lostTextResponse } from './lost-text.ts'
 import { mainWrittenOn } from './main-written.ts'
-import { type ContentOutcome, createMarketplace } from './marketplace.ts'
+import { type ApplyExtensionContent, createMarketplace } from './marketplace.ts'
 import { createMcpEndpoint, type McpRunner } from './mcp-endpoint.ts'
 import { createMediaAccess } from './media-access.ts'
 import { createMediaHistoryAnswers } from './media-history-routes.ts'
@@ -1308,7 +1310,7 @@ export async function createServer(
     wired: () => bundles?.mounted.map((bundle) => bundle.id) ?? [],
     changed: () => events.broadcast('notify', [BUNDLES_CHANGED_EVENT]),
   })
-  const applyExtensionContent = async (packageName: string): Promise<ContentOutcome> => {
+  const applyExtensionContent: ApplyExtensionContent = async (packageName, { mayChangeGroups }) => {
     const unavailable = await assertMayStage(db, schema.nodeState).catch((error: unknown) => error)
     if (unavailable instanceof StagingUnavailable)
       return { applied: false, message: `Its content was not applied: ${unavailable.message}` }
@@ -1320,26 +1322,20 @@ export async function createServer(
       expects: 'extension',
       // Its page types under components/ (story 509): installing an extension is installing code.
       installTemplates: true,
+      mayChangeGroups,
     }).catch((error: unknown) => {
       if (error instanceof CommandError) return error
       throw error
     })
-    if (result instanceof CommandError)
-      return { applied: false, message: `Its content was not applied: ${result.message}` }
-    if (!result.runId) {
-      const reasons = [
-        ...result.problems,
-        ...result.check.outstanding.map((finding) => finding.message),
-      ]
-      return {
-        applied: false,
-        message: `Its content was not applied: ${reasons.join('; ') || 'the check refused it'}. Answer what it needs in Settings, under Changes, and import it from there.`,
-      }
-    }
+    const outcome = extensionContentOutcome(
+      result,
+      'Answer what it needs in Settings, under Changes, and import it from there.',
+    )
+    if (!outcome.applied) return outcome
     // The content landed under a cache this process had already constructed.
     cache.invalidate()
     mediaCache.clear()
-    return { applied: true, runId: result.runId, message: 'Its content was applied.' }
+    return outcome
   }
   const marketplace = createMarketplace({
     registry: config.npmRegistry,
@@ -2048,6 +2044,7 @@ export async function createServer(
     name: principal.name,
     email: principal.email,
     isAdmin: principal.isAdmin,
+    mayChangeGroups: mayChangeGroups(principal),
     source: 'request',
     ...clientAddress(request),
   })

@@ -20,6 +20,7 @@ import {
   routesBeforeIn,
 } from '@crombolo/core'
 import { mediaOwnershipProblems } from './blob-keys.ts'
+import { extensionLeavesOut, withoutLeftOut } from './extension-leaves.ts'
 import {
   BUNDLE_FOLDERS,
   BUNDLE_FORMAT_VERSION,
@@ -79,6 +80,8 @@ export interface LoadedBundle {
    * content-only bundle, which is every version 1 bundle.
    */
   files: Map<string, string>
+  /** Story 1372: an extension's user groups and languages, which aren't among `files`. */
+  leftOut?: ReadonlyMap<string, string>
   /** The sealed people, when the bundle carries any: opened by `openBundle`. */
   people?: { block: PeopleBlock; files: Map<string, Uint8Array> }
   /** The sealed site data, when the bundle carries any: opened by `openBundle` with the people. */
@@ -752,7 +755,7 @@ export function loadBundle(dir: string): LoadedBundle {
   if (
     manifest.bundleType === 'extension' &&
     [...(manifest.carries?.components ?? []), ...(manifest.carries?.schema ?? [])].some(
-      (path) => isMemberTypeBefore(path) || path.startsWith(`${MEMBER_TYPES_NOW}/`),
+      (path) => isMemberTypeBefore(path) || path.toLowerCase().startsWith(`${MEMBER_TYPES_NOW}/`),
     )
   )
     problems.push({
@@ -996,6 +999,17 @@ export function loadBundle(dir: string): LoadedBundle {
     seen.add(node.key)
   }
 
+  // Once the whole is hashed and checked: nothing reads them from here on.
+  const leftOut = new Map<string, string>()
+  if (manifest.bundleType === 'extension') {
+    for (const [path, file] of files)
+      if (extensionLeavesOut(path)) {
+        files.delete(path)
+        leftOut.set(path, file)
+      }
+    if (leftOut.size > 0) manifest.carries = withoutLeftOut(manifest.carries ?? {})
+  }
+
   const isSealed =
     manifest.content === 'sealed' ||
     manifest.people !== undefined ||
@@ -1036,6 +1050,7 @@ export function loadBundle(dir: string): LoadedBundle {
     blobHashes,
     files,
     unchanged,
+    ...(leftOut.size > 0 ? { leftOut } : {}),
     ...(manifest.people ? { people: { block: manifest.people, files: people } } : {}),
     ...(manifest.siteData ? { siteData: { block: manifest.siteData, files: siteData } } : {}),
     ...(manifest.content === 'sealed' ? { sealedValues: sealed } : {}),

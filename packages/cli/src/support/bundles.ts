@@ -32,6 +32,7 @@ export const cliActor = (): BundleActor => ({
   email: null,
   // Whoever runs the command line on the site's own machine holds the site.
   isAdmin: true,
+  mayChangeGroups: true,
   source: 'cli',
 })
 
@@ -110,6 +111,7 @@ export async function remoteBundles(remote: HostedSite) {
         message: string
         restartPending?: boolean
         dependency?: { version: string }
+        content?: { message: string }
         /** What the site's host has started (story 824); absent when it is done already. */
         job?: ExtensionJobView
         provenance?: ProvenanceResult

@@ -1826,6 +1826,8 @@ export function createRemote(options: RemoteOptions): Remote {
       // A remote reaches extensions only with "Install code on this site", which is the
       // grant itself: it counts as the administrator the back office asks for (story 324).
       isAdmin: true,
+      // Story 1372: that right changes no user group.
+      mayChangeGroups: mayChangeGroups(principal),
       source: 'request' as const,
       ipAddress: null,
       forwardedFor: request.headers.get('x-forwarded-for'),

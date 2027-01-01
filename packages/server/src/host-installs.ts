@@ -58,7 +58,12 @@ import {
   shippedPagesIn,
 } from './extension-root.ts'
 import { extensionPackageProblems } from './extension-shape.ts'
-import type { ContentOutcome, InstallOutcome, Marketplace } from './marketplace.ts'
+import type {
+  ApplyExtensionContent,
+  ContentOutcome,
+  InstallOutcome,
+  Marketplace,
+} from './marketplace.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
 import { keptLine, revertImport } from './revert-import.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
@@ -71,7 +76,7 @@ export interface HostOptions {
   /** Brings this server alone up to date with an extension's grant and files. */
   settle: (id: string) => Promise<unknown>
   /** Applies the content an extension that arrived carries. */
-  applyContent: (packageName: string) => Promise<ContentOutcome>
+  applyContent: ApplyExtensionContent
   tell: ExtensionJobsOptions['tell']
   changed: ExtensionJobsOptions['changed']
   asks?: ExtensionJobsOptions['asks']
@@ -116,7 +121,10 @@ interface AgreedRemoval {
   dropContent: boolean
   by: AgreedActor
 }
-type AgreedActor = Pick<BundleActor, 'isAdmin' | 'source' | 'ipAddress' | 'forwardedFor'>
+type AgreedActor = Pick<
+  BundleActor,
+  'isAdmin' | 'mayChangeGroups' | 'source' | 'ipAddress' | 'forwardedFor'
+>
 
 const BY_THE_HOST = 'carried out by the host'
 
@@ -142,6 +150,7 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
   })
   const agreedActor = (actor: BundleActor): AgreedActor => ({
     isAdmin: actor.isAdmin,
+    mayChangeGroups: actor.mayChangeGroups === true,
     source: actor.source,
     ipAddress: actor.ipAddress ?? null,
     forwardedFor: actor.forwardedFor ?? null,
@@ -283,13 +292,15 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
       const already =
         run?.packageVersion === pkg.version && run.startedAt.getTime() >= job.askedAt.getTime()
       if (!already) {
-        const content = config.applyBundleContentOnInstall
-          ? await options.applyContent(pkg.packageName).catch((error: unknown) => ({
+        const by = { mayChangeGroups: agreed.by.mayChangeGroups === true }
+        const content: ContentOutcome = config.applyBundleContentOnInstall
+          ? await options.applyContent(pkg.packageName, by).catch((error: unknown) => ({
               applied: false,
               message: `Its content could not be applied: ${error instanceof Error ? error.message : String(error)}`,
             }))
           : { applied: false, message: 'Its content was not applied.' }
         if (!content.applied) notes.push(content.message)
+        else if (content.leftOut) notes.push(content.leftOut)
       }
       carried = { ...carried, content: true, notes }
       if (!(await hold.change({ carried }))) return { lost: true }
