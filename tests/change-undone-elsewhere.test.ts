@@ -114,6 +114,19 @@ const brings = async (here: Site, there: Site) => {
   return done.applied
 }
 
+/** The same where an undo deletes something: that waits until somebody publishes it, and the rest is brought. */
+const bringsDeleting = async (here: Site, there: Site) => {
+  const io = { say: () => {} } as never
+  for (let n = 0; n < 5; n++) {
+    const lacked = await changesLacked(here.as, there.as)
+    const done = await bringChanges(io, here.as, there.as, lacked, { publish: true })
+    if (!done.stopped) return
+    expect(done.conflicts.map(({ says }) => says).join()).toContain('is moved to the recycle bin')
+    await here.s.publishing(done.workspace as string)
+  }
+  throw new Error('It never ends.')
+}
+
 describe(`a change undone on the other site (${dialectUnderTest}, story 1170)`, () => {
   test('one undone there at once is not brought; one that stands is', async () => {
     const { here, there } = await levelled()
@@ -136,7 +149,7 @@ describe(`a change undone on the other site (${dialectUnderTest}, story 1170)`, 
     const made = await there.published('Made')
     await there.undo(made.id)
     expect(named(await changesLacked(here.as, there.as))).toEqual(['Made', 'Undo Made'])
-    await brings(here, there)
+    await bringsDeleting(here, there)
     expect(await here.has(made.page)).toBe(false)
     const after = await changesLacked(here.as, there.as)
     expect(named(after)).toEqual([])
@@ -151,7 +164,7 @@ describe(`a change undone on the other site (${dialectUnderTest}, story 1170)`, 
     const lacked = await changesLacked(here.as, there.as)
     expect(named(lacked).slice(0, 2)).toEqual(['Undone twice', 'Undo Undone twice'])
     expect(lacked.changes).toHaveLength(3)
-    await brings(here, there)
+    await bringsDeleting(here, there)
     expect(await here.has(twice.page)).toBe(true)
     expect(named(await changesLacked(here.as, there.as))).toEqual([])
   })

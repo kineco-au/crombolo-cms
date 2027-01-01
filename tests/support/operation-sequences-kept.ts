@@ -1640,12 +1640,6 @@ export const KEPT: readonly Kept[] = [
     steps: ['Main: bin Before', 'Main: restore Before', 'Main: undo step 2'],
   },
   {
-    name: 'carried: a move undone beside a copy of one name',
-    trees: ['pages'],
-    carried: true,
-    steps: ['Main: move Below', 'Main: move Below', 'Main: copy Below', 'Main: undo step 2'],
-  },
-  {
     name: 'carried: a draft written over one both sites have, its page binned with a branch and that undone (1075)',
     trees: ['pages'],
     carried: true,
