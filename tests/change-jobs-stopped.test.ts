@@ -87,15 +87,48 @@ for (const beside of [false, true])
       })
       const made = await killed(publish, 'publish:to-place')
       expect(made).toMatchObject({ state: 'done', changes: before + 1 })
-      const undo = `changes/${made.change}/revert`
-      expect(await killed(undo, 'publish:all-written')).toMatchObject({
+      expect(await killed(`changes/${made.change}/revert`, 'staging:part-written')).toMatchObject({
         state: 'failed',
         title: STOPPED,
         changes: before + 1,
       })
-      expect(await killed(undo, 'publish:to-place')).toMatchObject({
+      expect(await s.started(openOnes)).toEqual([])
+    })
+
+    test('an undo done at once is failed before its commit, and asked for again is done', async () => {
+      const s = await stoppable(cleanup, beside)
+      const ok = async (method: string, path: string, body: unknown = {}) => {
+        const headers = { 'content-type': 'application/json' }
+        const init = { method, headers, body: JSON.stringify(body) }
+        const answer = await s.h.call(`${V1}/${path}`, init)
+        expect(answer.status, await answer.clone().text()).toBeLessThan(300)
+      }
+      // All its undo does is put a Library folder back in the recycle bin.
+      const id = crypto.randomUUID()
+      await ok('POST', 'element/folder', { id, name: 'Shelf', parent: null })
+      await ok('PUT', `element/folder/${id}/move-to-recycle-bin`)
+      await ok('PUT', `recycle-bin/element/folder/${id}/restore`, { target: null })
+      const all = await changesOf(s.h)
+      const change = all[0]?.id
+      const undone = async (job: string, point?: StopPoint) => {
+        const path = `${API}/changes/${change}/revert`
+        const requests = [{ method: 'POST', path, body: {}, job }]
+        const killed = await s.killed({ ...(point ? { point } : {}), requests })
+        expect(killed, s.answered()).toBe(point !== undefined)
+        return s.started(async (h) => {
+          const { state, problem } = await ended(h, job)
+          return { state, title: problem?.title, changes: (await changesOf(h)).length }
+        })
+      }
+      expect(await undone('undo-stopped-1', 'publish:all-written')).toEqual({
+        state: 'failed',
+        title: STOPPED,
+        changes: all.length,
+      })
+      expect(await undone('undo-stopped-2')).toEqual({
         state: 'done',
-        changes: before + 2,
+        title: undefined,
+        changes: all.length + 1,
       })
     })
 
