@@ -32,7 +32,7 @@ The remote takes a group's file today, from an administrator signed in as themse
 
 **A site where `schemaWritable` is false** refuses, as today. For the maintainer to approve: "This site takes its user groups from its own code. Change them there and release it."
 
-**To be decided by the maintainer:** whether a pipeline may move groups. "Never CI" above stands unless that answer changes it.
+**Decided by the maintainer, 2027-01-01:** a pipeline may not change groups. Only an administrator signed in as themselves does, as above. A site that keeps its groups in its own code still sets them by releasing it.
 
 **Built (2026-12-31).** What a change makes of a group is decided in `packages/server/src/group-definitions.ts` and `group-places.ts`, pure, for the folder and the hosted site alike. `hosted-groups.ts` reads, asks everything that can refuse, and writes the file with a schema edit, then what the database keeps. `remote-groups.ts` holds the requests. The commands say it through `packages/cli/src/support/hosted-groups.ts`.
 
