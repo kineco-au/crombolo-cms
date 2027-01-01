@@ -13,7 +13,9 @@ On SQLite a transaction has the connection alone since story 1263, which is new 
 
 On Postgres a transaction that runs no statement for 60 seconds is ended (story 559), and what it wrote is undone. Work whose files take longer than that could be undone each time it is tried.
 
-Whether a staging with slow files is undone on Postgres, in this release and in 0.117.1, is being tried. By the code 0.117.1 has 1, 2 and 3 of the list below.
+Tried on Postgres with a store that takes 5 seconds for each call, before the change: an import with eight media files into a workspace that is there was refused after 60 seconds, and again when tried again. Nothing of it was lost, and it can't go in while its files take so long. Three of its files stayed held for the workspace, named by nothing. Into a new workspace it went in, in 80 seconds.
+
+By the code 0.117.1 has 1, 2 and 3 of the list below. That a staging is undone there is still being tried.
 
 ## What waits
 
