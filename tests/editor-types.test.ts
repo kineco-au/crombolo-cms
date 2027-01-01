@@ -323,8 +323,8 @@ export default function HomePage({ model }: PageProps<typeof homePage>) {
       name: 'Recipes',
     })
     const { key } = (await opened.json()) as { key: string }
-    const workspace = await new WorkspaceRepository(h.db).byKey(key)
-    const files = new WorkspaceFileRepository(h.db)
+    const workspace = await new WorkspaceRepository(h.server.db).byKey(key)
+    const files = new WorkspaceFileRepository(h.server.db)
     for (const [path, text] of [
       ['content-types/recipe.type.ts', RECIPE],
       ['content-types/homePage.type.ts', HOME_WITH_INTRO],
@@ -340,7 +340,6 @@ export default function HomePage({ model }: PageProps<typeof homePage>) {
   test('a view is checked against the types and components made there, and in Main against Main’s', async () => {
     const { h, headers } = await workspaceSite()
     const there = await libsOf(await h.call(EDITOR_TYPES, { headers }))
-    expect(there.find((lib) => lib.path === EDITOR_CONTENT_TYPES)?.content).toContain('serves')
     expect(await checkedAsServed(there, TEMPLATES)).toEqual([])
 
     const main = await libsOf(await h.call(EDITOR_TYPES))

@@ -428,7 +428,6 @@ test('a type made in a workspace is known to its own template there (story 1357)
   // A mistake added shows that the file has been checked, and that it is the only one.
   await typeInEditor(page, '\nconst wrong: number = "one"\n')
   await expect
-    .poll(async () => (await underlined(page)).length, { timeout: 20_000 })
-    .toBeGreaterThan(0)
-  expect(await underlined(page)).toEqual(["Type 'string' is not assignable to type 'number'."])
+    .poll(() => underlined(page), { timeout: 20_000 })
+    .toEqual(["Type 'string' is not assignable to type 'number'."])
 })
