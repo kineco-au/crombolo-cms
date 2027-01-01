@@ -73,6 +73,59 @@ export function changeAmong(
   return { id: idOf(found), key: found.key, name: found.name }
 }
 
+/** A change as it is named: its id, and its name where it has one. */
+interface NamedChange {
+  id: string
+  name: string | null
+}
+
+/**
+ * The id of the change called `named`: the published one, or one not published yet, which the
+ * site then refuses in its own words. Pure.
+ */
+export function changeToRevert(
+  published: readonly NamedChange[],
+  open: readonly NamedChange[],
+  named: string,
+  where: string,
+): string {
+  const wanted = named.trim().toLowerCase()
+  const called = (list: readonly NamedChange[]) =>
+    list.filter((one) => one.name?.toLowerCase() === wanted)
+  const inMain = called(published)
+  const found = inMain.length > 0 ? inMain : called(open)
+  const [only, ...more] = found
+  if (!only)
+    throw new CliError('not_found', `There is no change "${named}" on ${where}.`, {
+      hint: '`crombolo changes` lists those there are.',
+    })
+  if (more.length > 0)
+    throw new CliError('usage', `${found.length} changes are called "${only.name}".`, {
+      hint: `Name one by its id: ${found.map((one) => one.id).join(', ')}.`,
+    })
+  return only.id
+}
+
+const ID_SHAPE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i
+const AT_ONCE = 200
+
+/** The id of the change to revert, given by its id or by a name only one has. */
+export async function idToRevert(site: WorkSite, named: string): Promise<string> {
+  if (ID_SHAPE.test(named.trim())) return named.trim()
+  const { openPlaces } = await import('./work-site.ts')
+  const published: NamedChange[] = []
+  for (let more = true; more; ) {
+    const { items } = await site.json<{ items: NamedChange[] }>(
+      'GET',
+      `changes?skip=${published.length}&take=${AT_ONCE}`,
+    )
+    published.push(...items)
+    more = items.length === AT_ONCE
+  }
+  const open = (await openPlaces(site)).map((one) => ({ id: idOf(one), name: one.name }))
+  return changeToRevert(published, open, named, site.where())
+}
+
 /** Opens the site, finds the change there, says where it is and runs `work`. */
 export async function onChange<T>(
   io: Io,

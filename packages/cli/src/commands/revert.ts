@@ -1,6 +1,7 @@
-import { Args, Flags } from '@oclif/core'
+import { Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { acceptItemsFlag, itemsAccepted } from '../support/accept.ts'
+import { changeArg, idToRevert } from '../support/change-commands.ts'
 import { jobTimeoutFlag } from '../support/change-jobs.ts'
 import { jsonOf } from '../support/work-site.ts'
 import { onSite, siteFlags, whereField } from '../support/workspace-commands.ts'
@@ -67,10 +68,11 @@ export default class Revert extends BaseCommand {
     'The revert is a change with no workspace: Main stays as it is until that is published, with `crombolo changes publish`. To adjust it first, `crombolo changes edit` makes it a workspace. To have the work back, revert the revert.',
     'A change with something no workspace holds, such as a member type, is reverted in Main at once, all of it, and only by an administrator.',
   ].join('\n\n')
-  static override examples = ['<%= config.bin %> revert 6f1c… --yes']
-  static override args = {
-    change: Args.string({ required: true, description: 'the change, by its id' }),
-  }
+  static override examples = [
+    '<%= config.bin %> revert "Spring sale"',
+    '<%= config.bin %> revert 6f1c… --yes',
+  ]
+  static override args = { change: changeArg }
   static override flags = {
     accept: acceptItemsFlag,
     ...siteFlags,
@@ -132,13 +134,15 @@ export default class Revert extends BaseCommand {
     const { args, flags } = await this.parse(Revert)
     const accept = itemsAccepted(flags.accept)
     return onSite(this, flags, undefined, async (site) => {
-      const path = `changes/${args.change}/revert`
+      const id = await idToRevert(site, args.change)
+      const path = `changes/${id}/revert`
       if (!flags.yes) {
         const answered = await site.call(
           'GET',
           flags['in-workspace'] ? `${path}?inWorkspace=true` : path,
         )
-        // A site from before 0.113.0 has no such route.
+        // A site from before 0.113.0 has no such route: one that has no such change refuses this.
+        if (answered.status === 404) await site.json('GET', `changes/${id}`)
         const preview = answered.status === 404 ? undefined : await jsonOf<Preview>(answered)
         if (preview) this.#would(preview, flags['in-workspace'])
         this.say('  Nothing was reverted: --yes reverts it.')
