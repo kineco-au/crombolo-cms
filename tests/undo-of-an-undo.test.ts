@@ -96,19 +96,24 @@ describe(`an undo undone (${dialectUnderTest}, story 1119)`, () => {
     expect(new Set(versions.map(({ text }) => text))).toEqual(new Set([was, is]))
   })
 
-  test('a media item deleted from the bin: in the bin again, and out of it', async () => {
-    const top = await s.make('media', s.fresh('Gone'), null)
-    const below = await s.make('media', s.fresh('Below'), top)
-    await new DocumentRepository(s.db, { kind: 'media' }).moveToRecycleBin(top)
-    await thereAndBack(
-      async () => {
-        const [a, b] = [await at(top), await at(below)]
-        return [a?.name, a?.trashed, b?.name, b?.trashed]
-      },
-      async () => {
-        await s.ok('DELETE', `/recycle-bin/media/${top}`)
-        return newest()
-      },
-    )
-  })
+  for (const [kind, called] of [
+    ['media', 'a media item'],
+    ['document', 'a page'],
+    ['element', 'a Library item'],
+  ] as const)
+    test(`${called} deleted from the bin: in the bin again, and out of it`, async () => {
+      const top = await s.make(kind, s.fresh('Gone'), null)
+      const below = kind === 'element' ? top : await s.make(kind, s.fresh('Below'), top)
+      await new DocumentRepository(s.db, { kind }).moveToRecycleBin(top)
+      await thereAndBack(
+        async () => {
+          const [a, b] = [await at(top), await at(below)]
+          return [a?.name, a?.trashed, b?.name, b?.trashed]
+        },
+        async () => {
+          await s.ok('DELETE', `/recycle-bin/${kind}/${top}`)
+          return newest()
+        },
+      )
+    })
 })
