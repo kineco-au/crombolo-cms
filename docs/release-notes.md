@@ -533,6 +533,10 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A change made before the upgrade still holds the first 10,000 alone.
 
+- **A field in a group or tab its type doesn't have is refused by name (1337).** Sent over the Management API, it was saved in no group, and nothing said so. Now nothing is saved, and the answer, a 400, names the field and the id. The back office and `crombolo types` never send one.
+
+  *Upgrading:* a program that changes types and is refused should read the type again and use an id it has, or send the group with the field. No migration.
+
 ### Content files and imports
 
 - **Replacing a site leaves its member types, and what members filled in, as they are (1222).** Since 0.14.0, putting one site in place of another took each member type, and each field of one, that the other site didn't have, and said nothing of it. What members had filled in there was no longer shown. That was so for a push of a whole site, a copy into a folder that has a site, `site import --replace` written straight to Main, and a host's `contentImport()` with `replace`. A replace of a site that has a member or a page now leaves its member types, workflows and user groups, and the file's don't come in. `crombolo push`, `pull` and `site import` name those that differ before they start, and `contentImport()` in its answer, all as `left`. Where one it leaves uses something the other site doesn't have, such as a workflow for a page type, the replace is refused, naming both, and nothing is changed. A site before 0.118.0 doesn't name them, as a push still replaces them there.
