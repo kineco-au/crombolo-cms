@@ -52,6 +52,8 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 **Decided by the maintainer, 2026-12-31,** for when an open workspace carries its orders: an order given by hand in a workspace, met by a staged change that orders the same items differently, is a conflict to settle, and is never written over. It can't come about before this story: a workspace holding a staged change takes no order by hand, one opened for editing can't be staged into (`into` answers 404), and an open workspace is sent without its orders. Staging the same source again has its own check (`ordersOf`, `staging-again.ts`), tried for pages and not for media.
 
+**From `1119` on,** the kept sequences *a draft written over one both sites have, its page binned with a branch and that undone* and *the bin of a page with a newer draft undone* pass, and are off the waiting list, kept as tests. By reading, what mended them is `7b8e5c29a`: an undo leaves no draft beside what is live. It was not run commit by commit.
+
 ## Acceptance criteria
 
 - [ ] An order given by hand in a linked workspace and one that arrives for the same items are a conflict, for pages and media, and each answer works; staging again over a hand order of media is tried as it is for pages.

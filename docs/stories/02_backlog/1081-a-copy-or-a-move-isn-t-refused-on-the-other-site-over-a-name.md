@@ -41,6 +41,8 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 **Size:** S.
 
+**From `1119` on,** the kept sequence *a move undone beside a copy of one name* is no longer refused over the name: by reading, since `7b8e5c29a`, as the undo's publish gives the page a free name. It was not run commit by commit. It still waits, for `1079`: what the undo puts back goes last on the other site.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.
