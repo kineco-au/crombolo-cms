@@ -20,9 +20,9 @@ const { config } = await loadCli()
 export const nameOf = (one: Command) => one.id.replaceAll(':', ' ')
 /** `components new` and `assets new` need no sign-in, so they are named; other such are a machine's own. */
 const MAKES_FILES = new Set(['components new', 'assets new'])
-export const changing = (config.commands as unknown as Command[]).filter(
+export const commands = (config.commands as unknown as Command[]).filter((one) => !one.hidden)
+export const changing = commands.filter(
   (one) =>
-    !one.hidden &&
     one.spec &&
     one.spec.effects !== 'read_only' &&
     (one.access !== 'none' || MAKES_FILES.has(nameOf(one))),
