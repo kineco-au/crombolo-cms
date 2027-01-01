@@ -200,7 +200,7 @@ Each row ends in one of three:
 | --- | --- | --- | --- | --- |
 | S1 | Made | — | Both stand: it comes straight after the nearest item that it comes after there, and the others keep their order | `content-locked.test.ts` “pages that arrive in another order end in the order they were made in, and a reorder follows” |
 | S2 | Made, renamed or moved | Another page has its name there | Asked: one of the two is given another name | `change-transfer.test.ts` “a new page arrives; one made separately at the same address is a conflict” |
-| S3 | Moved | Moved somewhere else since | Asked: a conflict | Not yet held |
+| S3 | Moved | Moved somewhere else since | Asked: a conflict, and it stays where it is here | `content-locked.test.ts` “a page moved there and moved somewhere else here since is a conflict, and stays” |
 | S4 | Moved into something | That is below it here | One stands: where it is here. It is said | `change-transfer.test.ts` “story 1039: a page the change moved into what is below it here is said, and stays” |
 | S5 | Put in order | Put in another order since | Asked: a conflict. Where the content here is locked, the order there stands | `content-locked.test.ts` “a reorder the serving copy made since is a conflict”, “where content is locked a reorder is applied over another order; a merge keeps the place of a page it made” |
 | S6 | Binned or deleted for good | As it was | One stands: it is in the recycle bin here, with what is below it here. Nothing is deleted for good by another site | `content-locked.test.ts` “one moved to the bin is binned with its history and branch, and the restore takes it out”, “one deleted for good is binned; one already in the bin needs nothing; its address is free” |
