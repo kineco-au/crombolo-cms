@@ -70,22 +70,23 @@ Number 6 of the table above is `1326`.
 - **The question of a deletion** is in `packages/content/src/deleted-after-a-move.ts`. Each reader is told the place by what they may open. Somebody who may no longer change the item where it is now is refused, 403, as for any other item, and is told no place.
 - **A folder's old name** is what was kept as its deletion was asked for (`nameThen`, `workspace_pending.name`), so there is no migration.
 - **Deleted from the bin.** Media deleted there by hand has a change of its own. A page or a Library item has one only as the days of the bin pass, where no change had binned it. That is how the tests delete those.
+- **Undone, undone back, and undone again.** The browser test found that *Undo* came back on the first change but was refused when pressed: “Nothing to undo: …”. It was so for anything that change had made or binned, and not for what it had changed or moved. What stood in the way was the pair that had cancelled each other out: an item in the bin was passed over, and one out of it again was read as moved. `standsAsLeft` (`later-runs.ts`) now decides it, with a table of cases in `tests/undo-of-an-undo.test.ts`. For media and Library items the audit's *Restore* counted as a move too (`checkRevert`, `packages/transfer/src/revert.ts`).
 - **Not in it:** a Library folder that went from the bin as its days passed, in no change before. Its undo puts it back in the bin, but undoing that undo is refused: “Something it changed was changed again since”, naming the folder. Nothing is lost (tried on SQLite).
 - An approver's list, and a publish at a set time, say “moved elsewhere” to everybody: neither is worked out for one reader.
 
 ## Acceptance criteria
 
-- [ ] What was in the recycle bin before a change is there after its undo, with all below it, for pages and media, and the answer names it. (`tests/workspace-branch-as-one.test.ts`)
-- [ ] What the change made is in the recycle bin after its undo, for pages and media, and the answer names it. (The same file, and the pairs “make”, “copy” and “import, then bin what it is in”.)
-- [ ] What comes back is where it was among the others, whether it was moved in this release or taken out of the bin by 0.117.0. (The same file, and the pairs “sort” and “delete, then bin what it is in”.)
-- [ ] An undo that only moves things within the recycle bin is done at once. (The sequences “binned in both, apart, then undone” and “binned by itself in what is then deleted from the bin, then undone”.)
-- [ ] Something deleted from the recycle bin, undone, and that undone, is gone: media, pages and Library items. (`tests/undo-of-an-undo.test.ts`)
-- [ ] The blueprints' folders a change made are gone after its undo. One with something else in it stays, and is named.
-- [ ] A refusal never asks for a change to be reverted that is undone already.
-- [ ] A change whose undo is published offers no *Undo*, and offers it again once that undo is undone, in the back office and from the command line, with a unit test of `mayUndo`. `tests/browser/change-undo.browser.ts` passes.
-- [ ] A change undone on both sites, here by a published undo, is not named as still here. (`tests/change-undone-elsewhere.test.ts`, “undone there at once and still here”.)
-- [ ] `docs/changes.md` says one thing of the folders a change made.
-- [ ] A workspace that bins or deletes what another has moved since is asked one question, which says where the item went: “Offers was moved to Shop. Delete it anyway?” (provisional). Yes bins it from where it is now. No keeps it there, as Main has it, and the workspace's deletion goes. Somebody who may not open *Shop* reads “moved elsewhere”. For pages, media and Library items, by `crombolo workspace publish`, in the back office and by the MCP tool. (`tests/deleted-after-a-move.test.ts`)
-- [ ] What was accepted before the item was moved, or for another place, is asked again. (The same file.)
-- [ ] A Library folder moved or renamed while its deletion waits goes, and the answer says what it is called and where it was moved to. One that something was put in since stays and is named. An item moved out of it is asked about. (`tests/library-folder-deleted.test.ts`)
-- [ ] Tested on SQLite and Postgres.
+- [x] What was in the recycle bin before a change is there after its undo, with all below it, for pages and media, and the answer names it. (`tests/workspace-branch-as-one.test.ts`)
+- [x] What the change made is in the recycle bin after its undo, for pages and media, and the answer names it. (The same file, and the pairs “make”, “copy” and “import, then bin what it is in”.)
+- [x] What comes back is where it was among the others, whether it was moved in this release or taken out of the bin by 0.117.0. (The same file, and the pairs “sort” and “delete, then bin what it is in”.)
+- [x] An undo that only moves things within the recycle bin is done at once. (The sequences “binned in both, apart, then undone” and “binned by itself in what is then deleted from the bin, then undone”.)
+- [x] Something deleted from the recycle bin, undone, and that undone, is gone: media, pages and Library items. (`tests/undo-of-an-undo.test.ts`)
+- [x] The blueprints' folders a change made are gone after its undo. One with something else in it stays, and is named.
+- [x] A refusal never asks for a change to be reverted that is undone already.
+- [x] A change whose undo is published offers no *Undo*, and offers it again once that undo is undone, in the back office and from the command line, with a unit test of `mayUndo`. `tests/browser/change-undo.browser.ts` passes, run once at bcab7caaf with that file as `story-1119-browser` has it. That it is offered again, and can be pressed, is held by `tests/browser/undo-offered-again.browser.ts` and `tests/undo-of-an-undo.test.ts`.
+- [x] A change undone on both sites, here by a published undo, is not named as still here. (`tests/change-undone-elsewhere.test.ts`, “undone there at once and still here”.)
+- [x] `docs/changes.md` says one thing of the folders a change made.
+- [x] A workspace that bins or deletes what another has moved since is asked one question, which says where the item went: “Offers was moved to Shop. Delete it anyway?” (provisional). Yes bins it from where it is now. No keeps it there, as Main has it, and the workspace's deletion goes. Somebody who may not open *Shop* reads “moved elsewhere”. For pages, media and Library items, by `crombolo workspace publish`, in the back office and by the MCP tool. (`tests/deleted-after-a-move.test.ts`)
+- [x] What was accepted before the item was moved, or for another place, is asked again. (The same file.)
+- [x] A Library folder moved or renamed while its deletion waits goes, and the answer says what it is called and where it was moved to. One that something was put in since stays and is named. An item moved out of it is asked about. (`tests/library-folder-deleted.test.ts`)
+- [x] Tested on SQLite and Postgres.
