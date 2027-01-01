@@ -104,6 +104,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `1269` | A save that went through is not reported as somebody else’s change (0.119.0) | should | S | backlog | 1263 |
 | `1321` | Health warnings are shown in the back office without being looked for (0.119.0) | should | M | backlog | 1285 |
+| `1346` | A banner doesn’t hide the row with Save (0.118.0) | must | S | in progress | — |
 | `826` | The preview follows as you type | should | L | ready | 582 |
 
 ### Epic D — Members and identity
@@ -433,6 +434,7 @@ it.
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | ready | — |
 | `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.119.0) | should | S | ready | — |
+| `1345` | A workspace’s page lists everything it changes (0.119.0) | should | M | ready | — |
 | `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
 
 ### Epic T — Types and templates
@@ -475,6 +477,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `761` | A component saved in Main is taken at once, on every server | should | S | ready | — |
+| `1344` | The code editor knows the types of the workspace it is in (0.119.0) | should | M | ready | — |
 
 ### Epic V — Commerce
 

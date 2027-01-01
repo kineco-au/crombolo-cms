@@ -550,6 +550,10 @@ point at `docs/stories/`.
 
   *Upgrading:* upgrade the site that holds the members to have a missing type or field named before anything is sent. Until then its refusals name what it may lack.
 
+### The back office
+
+- **A banner doesn’t hide the row with *Save* (1346).** While the site was short of memory, or editing was paused, the banner across the top pushed the last row of the back office below the window. An administrator of a site short of memory couldn’t press *Save* with the mouse. The same is mended while viewing the back office as somebody else. 0.117.1 has the same fault. No migration.
+
 ### Hosting and upgrades
 
 - **A command that can't be loaded says why (1317).** Where a file of the command line, or of a plugin of it, couldn't be read or parsed, as after an install that was cut short, `crombolo` ended with *Attempted to assign to readonly property* and nothing else. It now names the file, and the line where there is one, and says what is wrong: *A command can’t be loaded.* and the error. The JSON error has the same words, and the exit code is 1 as before. No migration and no new command.
