@@ -86,24 +86,30 @@ describe('what is tried one after another (story 938)', () => {
     for (const { story, why } of EXCEPTED) expect(story > 0 && why.length > 0).toBe(true)
   })
 
-  const steps = ['one workspace: bin Before', 'one workspace: go live', 'published: undo step 2']
-  const order = {
+  const steps = ['published: bin Above', 'published: the days pass', 'published: undo step 1']
+  const gone = { rule: 'carried' as const, says: 'Before is not there' }
+  const other = {
     rule: 'carried' as const,
     says: 'in Above the order is After, Before, not Before, After',
+    at: 'undo',
   }
-  const other = { rule: 'carried' as const, says: 'Before is not there', at: 'undo' }
   for (const [says, sequence, faults, found] of [
-    ['it', {}, [{ ...order, at: 'undo' }], 0],
-    ['it, at the publish of an undo left', {}, [{ ...order, at: 'publish the undo of' }], 0],
-    ['it, with another beside it', {}, [{ ...order, at: 'undo' }, other], 1],
-    ['at another step', {}, [{ ...order, at: 'move' }], 1],
-    ['once all is done', {}, [order], 1],
-    ['of pages', { tree: 'pages' }, [{ ...order, at: 'undo' }], 1],
-    ['taken once published', { ahead: false }, [{ ...order, at: 'undo' }], 1],
-    ['on the first site', {}, [{ ...order, rule: 'undone' as const, at: 'undo' }], 1],
+    ['it', {}, [{ ...gone, at: 'undo' }], 0],
+    ['it, at the publish of an undo left', {}, [{ ...gone, at: 'publish the undo of' }], 0],
+    ['it, with another beside it', {}, [{ ...gone, at: 'undo' }, other], 1],
+    ['at another step', {}, [{ ...gone, at: 'move' }], 1],
+    ['once all is done', {}, [gone], 1],
+    ['of pages', { tree: 'pages' }, [{ ...gone, at: 'undo' }], 1],
+    [
+      'before its days',
+      { steps: fromWords(['published: bin Above', 'published: undo step 1']) },
+      [{ ...gone, at: 'undo' }],
+      1,
+    ],
+    ['on the first site', {}, [{ ...gone, rule: 'undone' as const, at: 'undo' }], 1],
   ] as const)
-    test(`media in another order on the other site after an undo waits for 1079, and nothing else: ${says}`, () => {
-      const its = { tree: 'media' as const, ahead: true, steps: fromWords(steps), ...sequence }
+    test(`a Library folder gone for good on the other site waits for 1078 once its deletion is undone, and nothing else: ${says}`, () => {
+      const its = { tree: 'library' as const, steps: fromWords(steps), ...sequence }
       expect(newIn(its, faults)).toHaveLength(found)
     })
 })

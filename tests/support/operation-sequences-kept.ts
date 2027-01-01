@@ -1783,6 +1783,50 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'imported, and its folder binned while the undo of the import waits (1273)',
+    trees: ['library'],
+    steps: [
+      'published: import Item',
+      'published: ask to undo step 1',
+      'published: bin what step 1 made',
+      'published: publish the undo of step 1',
+    ],
+  },
+  {
+    name: 'a folder deleted from before a file, another come there while its undo waits, and that published (1302)',
+    trees: ['media'],
+    steps: [
+      'published: delete Below',
+      'published: ask to undo step 1',
+      'published: import Item',
+      'published: publish the undo of step 1',
+    ],
+  },
+  {
+    name: 'carried: moved and put first in a workspace, and moved there in Main meanwhile (1141)',
+    carried: true,
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Target',
+      'one workspace: sort Target',
+      'published: move Within',
+      'published: move Target',
+    ],
+  },
+  {
+    name: 'carried: moved and put first in a workspace, moved there in Main meanwhile, and that undone (1141)',
+    carried: true,
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Target',
+      'one workspace: sort Target',
+      'published: move Within',
+      'published: move Target',
+      'one workspace: go live',
+      'published: undo step 5',
+    ],
+  },
+  {
     name: 'carried: binned in a workspace taken while open, then what it is in, and that undone (1298)',
     carried: true,
     trees: ['media'],

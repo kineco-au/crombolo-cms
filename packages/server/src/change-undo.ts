@@ -1533,8 +1533,11 @@ async function backInPlace(own: DocumentRepository, pages: readonly UndoPage[]):
       at.get(normaliseUuid(item.key)) ?? item.sortOrder
     const wanted = [...now].sort((a, b) => placeOf(a) - placeOf(b))
     // Those below one made again are all the workspace's own: nothing of Main's is put in an order.
-    if (now.some((item) => !at.has(normaliseUuid(item.key))))
-      if (wanted.every((item, n) => item === now[n])) continue
+    if (now.some((item) => !at.has(normaliseUuid(item.key)))) {
+      // By number, as media folders are listed before files whatever theirs are.
+      const standing = [...now].sort((a, b) => a.sortOrder - b.sortOrder)
+      if (wanted.every((item, n) => item === standing[n])) continue
+    }
     await repo.sort(
       parentKey,
       wanted.map((item) => ({ key: item.key, sortOrder: placeOf(item) })),

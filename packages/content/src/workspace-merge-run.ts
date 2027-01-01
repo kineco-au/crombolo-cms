@@ -2377,6 +2377,12 @@ async function apply(
   /** What is directly below one, in order: in the bin where that is in the bin (story 1011). */
   const childKeys = (kind: ContentKind, parentKey: string | null) =>
     sharedAll.ofKind(kind).childOrder(parentKey, { inBin: true })
+  /** Keeps a parent's order as it is now, unless it is kept already. */
+  const orderedFrom = async (kind: ContentKind, parentKey: string | null) => {
+    const under = orderedUnder(kind, parentKey)
+    if (isOrdered(kind) && !orders.has(under))
+      orders.set(under, { kind, parentKey, before: await childKeys(kind, parentKey) })
+  }
   /** Puts pages in their new places, a parent's together, and records each. */
   const reorder = async (sorts: ReadonlyArray<MergePlan['pending'][number]['pending']>) => {
     const ahead = new ReadAhead()
@@ -2422,9 +2428,7 @@ async function apply(
     }
     for (const { parentKey, kind, places } of beneath.values()) {
       const shared = sharedAll.ofKind(kind)
-      const under = orderedUnder(kind, parentKey)
-      if (isOrdered(kind) && !orders.has(under))
-        orders.set(under, { kind, parentKey, before: await childKeys(kind, parentKey) })
+      await orderedFrom(kind, parentKey)
       // One that is not there any more keeps none of the others from its place.
       if ((await shared.sort(parentKey, places)) === 'notFound')
         for (const place of places) await shared.sort(parentKey, [place])
@@ -2494,13 +2498,13 @@ async function apply(
         ...(node?.trashed ? { binnedFrom: await shared.binnedFrom(key) } : {}),
         ...(node ? { sortOrder: node.sortOrder } : {}),
       }
+      const isThere =
+        !left && node !== undefined && !node.trashed && node.parentId === pending.targetParentId
       // Main has it there already: it keeps the place Main gave it (story 1141).
-      stays =
-        !left &&
-        node !== undefined &&
-        !node.trashed &&
-        node.parentId === pending.targetParentId &&
-        pending.sortOrder === null
+      stays = isThere && pending.sortOrder === null
+      // Given one by the workspace too, it is put in order and not moved.
+      if (isThere && !stays)
+        await orderedFrom(pending.objectKind ?? 'document', await keyOf(pending.targetParentId))
       const moved =
         left || stays ? { to: await keyOf(pending.targetParentId) } : await moveTo(pending)
       if (!moved) continue

@@ -547,7 +547,8 @@ export async function step(
       !either &&
       !isRefused(meant) &&
       whole.faults.length === 0 &&
-      !(RESTORES.has(operation) && RESTORED_ALREADY.test(whole.reason))
+      !(RESTORES.has(operation) && RESTORED_ALREADY.test(whole.reason)) &&
+      !(operation === 'bin' && DELETED_ALREADY.test(whole.reason))
     )
       faults.push({ rule: 'refused', says: `${operation} was refused: ${whole.reason}` })
   }
@@ -559,6 +560,8 @@ const NOTHING_LEFT = /^Nothing it changed is left to revert/
 const AN_IMPORT = /crombolo site revert/
 /** An open workspace has taken it out of Main's bin, and keeps it (story 1151). */
 const RESTORED_ALREADY = /^".*" is restored by .* already/
+/** A change that waits deletes the Library folder, so another may not (story 1273). */
+const DELETED_ALREADY = /^".*" is deleted by .* already/
 /** An undo may wait for a later change of the same things. */
 const LATER =
   /^Something changed later touches the same things|^A page it changed was edited since|touched the same content afterwards|(saved|moved) since the import/

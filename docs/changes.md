@@ -1186,7 +1186,8 @@ Management API's (above, "Moving a change without the remote").
 - **Opened to work in, a staged workspace publishes as a change of its own** (story `458`),
   under the workspace's key, with the changes staged in it recorded as applied; a locked
   one publishes under the staged change's key when it holds one.
-- **Applied** (`PUT changes`), it is staged and published at once. A conflict leaves the
+- **Applied** (`PUT changes`), it is staged and waits to be published (story `1119`). With
+  `?publish=true` it is published at once. A conflict leaves the
   workspace holding the change, staged and locked as any staged workspace is (story `457`),
   and changes nothing in Main; a finding
   (`382`) is counted against the target and refused until accepted there (`?accept=`), saying how many of the

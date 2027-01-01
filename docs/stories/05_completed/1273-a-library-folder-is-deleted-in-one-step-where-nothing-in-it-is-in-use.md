@@ -69,5 +69,6 @@ Decided by the maintainer, 2026-12-31. Asked whether a Library folder with items
 - **A waiting deletion sent to another site** names its folders in `foldersBinned` of its bundle.
 - **The pairs:** `bin` in `tests/support/operations.ts` said already that a folder goes with all in it, and its pairs and sequences now go through the change. The folder in use is in a file of its own, `tests/library-folder-in-use.test.ts`, held to the same rules: another item in the tree every pair starts from
   would change what each kept seed does. A deletion that waits for a workflow is neither refused nor done, which the pairs have no word for, and is in `tests/library-folder-deleted.test.ts`.
+- **The random sequences know the refusal** of a second deletion while a change that deletes the folder waits. A revert of an import that made the folder is such a change too (seed 254961265, 2027-01-01).
 
 **The first test,** before the change: both cases were refused with *This folder has items in it. Delete them first, in a workspace.*
