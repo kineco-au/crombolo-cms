@@ -987,6 +987,8 @@ does that too, before it looks for a run to undo.
   - **Whoever is still installing its code** is waited for, outside the lock and as long as a write waits for one. After that the undo is answered as busy, with nothing undone. A process of another host is taken to be at it for an hour, as above, where its folder is on both.
   - **Undoing that undo** brings the content back and not the files, as they are gone by then. Its answer says so (`filesMissing`), and importing the package again puts them in.
   - **One that 0.117 undid** is ended by the next start. It is told by its run, which says in the undo's own transaction whether the import stands. One whose undo was undone since stands, and is finished.
+- **Another site can take one that was ended so as a change** (story `1322`), and it names only the files that it put in: one the later import put in is the later one's. How far it got is told by the
+  site's list of its files and by the import's folder. Where that folder is gone and only some of the code may have been in, each code file that the site has is named, to be moved with the site's files.
 - **Until then `crombolo health` says so,** under “Work cut short”, for an import and for a revert, and names the folder that a server needs to finish it.
 
 ### A revert is itself a run

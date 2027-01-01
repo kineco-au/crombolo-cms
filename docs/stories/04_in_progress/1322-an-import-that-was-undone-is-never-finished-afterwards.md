@@ -45,6 +45,8 @@ The undo put the content back each time, and its answer said nothing of the file
 - A finish that failed in a running server kept its mark on the import, so nobody else could take the import up until that server ended. It lets go now.
 - An import that 0.117 undid while its note stood is ended by the next start, and puts nothing in. 0.117 set the run's state in the undo's own transaction, as now, so it is told from one that stands for certain.
 
+- An import that ended before its files were in, undone or cleared by a later one (1295), had no list of files, so a site that takes each change in turn was refused it as one from before files were recorded, and stopped there. It is given now, and names only the files that it put in. One still to finish is refused as not finished yet.
+
 ## Acceptance criteria
 
 - [ ] An import is killed once its content is in, its folder gone, and undone: `crombolo health` no longer names it. The test fails first.
@@ -58,5 +60,6 @@ The undo put the content back each time, and its answer said nothing of the file
 - [ ] An import stopped at any step of its files is undone whole.
 - [ ] `crombolo site revert` and `crombolo health` show it, here and on a hosted site.
 - [ ] An undo of an import that was cut short is among the sequences of operations.
+- [ ] Another site can take an import that was undone or cleared before its files were in, stopped at any step and with its folder there or gone, and its change names only files that went in. One still to finish is refused, saying that it isn't finished yet. The test fails first.
 - [ ] `docs/content-transfer.md`, "Cut short", says so. The release notes name the fault and its releases.
 - [ ] SQLite and Postgres.

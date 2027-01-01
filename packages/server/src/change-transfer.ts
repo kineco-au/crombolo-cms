@@ -210,6 +210,7 @@ import {
   type FileToDelete,
   weighDeletes,
 } from './import-deletes.ts'
+import { isToFinish } from './import-notes.ts'
 import { logger } from './logging.ts'
 import { atMainsVersion, versionNotTaken } from './mains-version.ts'
 import type { MediaFileStore } from './media-files.ts'
@@ -1268,7 +1269,7 @@ export const carriedKey = (media: MediaFileStore, url: string) =>
 /** Why a change cannot be exported, as the remote says it. */
 export class ChangeExportRefused extends Error {
   constructor(
-    readonly code: 'bundle-before-files' | 'undo-not-finished',
+    readonly code: 'bundle-before-files' | 'undo-not-finished' | 'import-not-finished',
     readonly title: string,
     readonly detail: string,
   ) {
@@ -1961,11 +1962,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         'This undo is still being finished, so it cannot be moved yet',
         'Its pages are back and its files are not all back yet. Try again once it is done. If it was cut short, the next start-up of the site finishes it.',
       )
-    // Story 492: a bundle applied before the site's files were listed recorded none of its own.
-    if (
+    const unlisted =
       (change.kind === 'bundle' || change.kind === 'replace') &&
       !(await new SiteFileRepository(db).treeOf(change.id))
-    )
+    if (unlisted && (await isToFinish(db, change.id)))
+      throw new ChangeExportRefused(
+        'import-not-finished',
+        'This import is still being finished, so it cannot be moved yet',
+        'Its pages are in and its files are not all in yet. Try again once it is done. If it was cut short, the next start-up of the site finishes it.',
+      )
+    // Story 492: a bundle applied before the site's files were listed recorded none of its own.
+    if (unlisted)
       throw new ChangeExportRefused(
         'bundle-before-files',
         'This change was applied from a site file before the files it wrote were recorded, so it cannot be moved as a change',

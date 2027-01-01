@@ -558,6 +558,7 @@ point at `docs/stories/`.
   - The undo ends the import. None of its files come after it, though its folder comes back. Those already in are taken out.
   - An undo that meets a server still installing the import's code waits for it, and after the usual time answers that someone else is changing the content. Nothing is undone then.
   - Undoing such an undo brings the content back, and says that not all files of the import went in and to import the package again. With `-o json` it is `filesMissing`, in `files`.
+  - A site that takes each change of another in turn can take an import that was undone or cleared before its files were in. It was refused, as one from before files were recorded. Such a change names only the files that went in. One that is still being finished is refused until it is whole, and the answer says so (`import-not-finished`).
 
   **Affected:** 0.117.0 and later. No migration and no new command. `docs/content-transfer.md`, "Cut short".
 

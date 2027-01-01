@@ -31,3 +31,24 @@ export const leftOut = (
     | { swaps: boolean; swapped: boolean; code: boolean; coded: boolean; siteData: boolean }
     | undefined,
 ): boolean => !of || (of.swaps && !of.swapped) || (of.code && !of.coded) || of.siteData
+
+export interface NamedFile {
+  part: 'files' | 'code'
+  /** Whether the import's folder is here, and says how far it got. */
+  folder: boolean
+  /** Whether the site listed the import's files as in, which is before any of its code. */
+  listed: boolean
+  /** Whether the import was through with this part. */
+  done: boolean
+  /** The file as the import would leave it, where it got so far as to note that, and as it is. */
+  left: string | null | undefined
+  now: string | null
+}
+
+/** Whether a file that an import's change names did go in, where the import ended unfinished. Pure. */
+export function wentIn({ part, folder, listed, done, left, now }: NamedFile): boolean {
+  if (done || (part === 'files' && listed)) return true
+  if (folder) return left !== undefined && now === left
+  // Nothing says how far its code got: one that isn't here isn't named.
+  return listed && now !== null
+}
