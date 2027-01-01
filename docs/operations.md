@@ -855,7 +855,7 @@ counts each as an error, so it ends with 20.
 | The e-mail key | No e-mail is sent, and each send says why | Enter it again in Settings → E-mail |
 | A sign-in provider's client secret | The provider can't be used, or uses the config's | Enter it again |
 | Two-factor sign-in | The app's codes are refused; recovery codes still work | `crombolo users reset-2fa` or `members reset-2fa`, then they set it up again |
-| A customer's sign-in to the shop | They are signed out of the shop at their next visit | They sign in again |
+| A customer's sign-in to the shop | They are signed out of the shop at their next visit | They need to sign in again |
 
 What is short-lived is left out: a waiting job, a send, a half-filled form. A site with no
 `CROMBOLO_SECRET_KEY` at all has nothing to try, so nothing is listed.
