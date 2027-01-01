@@ -117,6 +117,7 @@ approval, where a workflow covered it.
 **A publish says what a direct change says** (story 1171): each page, media item and Library item a
 workspace's publish makes, changes, moves, bins or deletes raises the event of its own kind, with the same
 fields as one changed straight in Main. A revert held in a workspace is a publish too.
+A blueprint has no events: nothing is raised when one is made, changed or deleted (story 1311).
 
 **Every event is `Crombolo.` and Umbraco's word for it** (story 440), whatever names it: a
 webhook, the site's `events` in `crombolo.config.ts`, an extension's handlers. An old name,

@@ -7,6 +7,9 @@
 
 [Workspaces](workspaces.md) are described on their own. What is published in Main is recorded here, whether it came from a workspace or not.
 
+**One that takes long** is waited for as a job (story `1257`): the page may be left, and the command asks on until it has ended. See
+[operations](operations.md) and, for a client of one's own, "Jobs for changes" in [the remote protocol](remote-protocol.md).
+
 ## From begun to reverted (story 1147)
 
 | State | |
@@ -45,7 +48,7 @@ stored as a workspace is, marked `change_only` in `workspace`, or read as one wh
 - **Made by one function,** `inOneStep` (`packages/server/src/change-only.ts`). It opens a workspace, does the work in it and marks it last, so one that is marked holds all of its step. Refused, failed or with
   nothing changed, it leaves nothing. Stopped partway, it stays as a workspace of whoever began it.
 - **Known by its id.** Several may have one name, and none takes a name from a workspace.
-- **Read only.** It can be renamed, has no colour, members or comments, and nothing more goes into it: anyone who tries is told to make it a workspace first (`CHANGE_READ_ONLY`).
+- **Read only.** It can be renamed, has no colour, members or comments, and nothing more goes into it: anyone who tries is told to use *Edit in workspace* (`CHANGE_READ_ONLY`).
 - **Published, scheduled, sent for approval, withdrawn and discarded** as a workspace is, by the same routes. Workflows cover it, a release may hold it, and it is handed over when its
   owner leaves. One from another site is applied or rejected as before.
 - ***Edit in workspace*** makes it a workspace, with a number after its name where that is taken, and whoever pressed it in it. Scheduled, sent or in a release, it is refused, saying what to
@@ -645,6 +648,7 @@ the recycle bin, and has to come out first, or has been deleted, and that deleti
 - what was changed there has that reverted there, unless it was changed again since;
 - what a publish moved within the bin, or changed there, goes back to where it was in it, as it was. A workspace doesn't move what is in the bin, so a revert in one names it in `left`;
 - what a publish took out of something in the bin goes back to the bin by itself (story `935`), and `left` names it;
+- a page that its restore named anew, as another had its name by then, goes back to the bin under the name it had, and `left` says so (story `1312`). Changed again since, it is in the way as any later change is, and keeps its name;
 - what was restored and has gone to the bin again since, with what it is in, can't go there by itself: reverting the restore is refused and names it, for pages, media and Library items (story `1060`).
 
 A Library item keeps its own row in the change that binned its folder, so one moved out or binned by itself since is a later change to the same item. That revert is refused, where a page's

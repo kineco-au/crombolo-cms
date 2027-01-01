@@ -262,7 +262,7 @@ export interface SeoHostOptions {
 
 export interface SeoHost {
   settings(): Promise<SeoSettingsState>
-  /** The settings were saved elsewhere in this process: read again when next asked for. */
+  /** The settings or the types changed elsewhere in this process: read again when next asked for. */
   changed(): void
   /** As a language has them (null: the default): a media item's address is each language's own. */
   siteDefaults(culture?: string | null): Promise<SeoSiteDefaults>
@@ -815,6 +815,7 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
     settings,
     changed: () => {
       memo = undefined
+      typesMemo = undefined
     },
     siteDefaults,
     sitemap,

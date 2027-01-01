@@ -72,7 +72,7 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   'packages/content/src/operations.ts': { count: 1, why: 'a content type, never workspace-made' },
   'packages/data/src/audit.ts': {
     count: 1,
-    why: 'names an audit subject; either copy has the name',
+    why: "the name a workspace has for an item: that workspace's versions only, whichever row under the key they are of",
   },
   'packages/data/src/content-query.ts': { count: 1, why: "Main's object types only" },
   'packages/data/src/overview.ts': { count: 1, why: "Main's document type only" },

@@ -56,4 +56,4 @@ Stories 899, 926, 969, 981, 1044, 1061 and 1075 each mended a meeting of a draft
 - [ ] Tested on SQLite and Postgres.
 - [ ] No new `crombolo` command: it takes rules away. No operation added, so nothing joins the pairs and sequences of `938` beyond what `1124` moves.
 - [ ] Release notes.
-- [ ] No test of this story's is left that has a server write to Main: `aboutMain('1123')` and `writesMain: '1123'` are used nowhere, the rows of `docs/testing.md` under this number are gone, and the number in `tests/main-writes.test.ts` falls with them. With the last of `1123` and `1124`, the option (`mainWritten`) is gone too.
+- [ ] No test of this story's is left that has a server write to Main: `aboutMain('1123')` and `writesMain: '1123'` are used nowhere, the rows of `docs/testing.md` under this number are gone, and the number in `tests/main-writes.test.ts` falls with them. As the last of them it takes the option away too: `packages/server/src/main-written.ts`, and what reads it.

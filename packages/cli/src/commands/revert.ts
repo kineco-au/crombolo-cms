@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { acceptItemsFlag, itemsAccepted } from '../support/accept.ts'
+import { jobTimeoutFlag } from '../support/change-jobs.ts'
 import { jsonOf } from '../support/work-site.ts'
 import { onSite, siteFlags, whereField } from '../support/workspace-commands.ts'
 
@@ -73,6 +74,7 @@ export default class Revert extends BaseCommand {
   static override flags = {
     accept: acceptItemsFlag,
     ...siteFlags,
+    ...jobTimeoutFlag,
     'in-workspace': Flags.boolean({
       summary: 'as it always is: Main changes only once the revert is published',
       hidden: true,
@@ -115,7 +117,15 @@ export default class Revert extends BaseCommand {
         description: 'the pages the change made that were unpublished and stay as drafts',
       },
     ],
-    errors: ['usage', 'auth', 'not_found', 'conflict', 'confirmation_required'],
+    errors: [
+      'usage',
+      'auth',
+      'not_found',
+      'conflict',
+      'confirmation_required',
+      'timeout',
+      'unavailable',
+    ],
   } as const
 
   async run() {
