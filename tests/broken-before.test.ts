@@ -114,11 +114,11 @@ describe('what a publish breaks, beside what was broken (story 1283)', () => {
   test('who can fix the file in what they publish', () => {
     const person = (...allowedSections: string[]) =>
       ({ isAdmin: false, allowedSections, permissions: [] }) as unknown as Principal
-    const developer = person('Umb.Section.Settings')
+    const developer = person('Crombolo.Section.Code')
     expect(fixesCodeIn(developer, { changeOnly: false })).toBe(true)
     expect(fixesCodeIn(developer, { changeOnly: true })).toBe(false)
     expect(fixesCodeIn(developer, undefined)).toBe(false)
-    expect(fixesCodeIn(person(), { changeOnly: false })).toBe(false)
+    expect(fixesCodeIn(person('Umb.Section.Settings'), { changeOnly: false })).toBe(false)
     // One that goes live by itself has nobody to tell.
     expect(fixesCodeIn(null, { changeOnly: false })).toBe(false)
   })
