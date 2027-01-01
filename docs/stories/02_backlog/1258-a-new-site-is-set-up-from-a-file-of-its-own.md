@@ -1,6 +1,6 @@
 # 1258 — A new site is set up from a file of its own
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.119.0
 **Depends on:** 1098, 1255, 1256
 
 ## Story

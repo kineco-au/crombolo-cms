@@ -270,7 +270,11 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     )
   for (const held of report.unopened) io.say(`  secrets  ${unopenedSays(held)}`)
   if (report.recycleBin) {
-    const { items, from } = report.recycleBin
+    const { items, changed, from } = report.recycleBin
+    if (changed > 0)
+      io.say(
+        `  bin      ${changed === 1 ? '1 item was' : `${changed} items were`} changed in the recycle bin: ${changed === 1 ? 'it is' : 'they are'} restored with the newest text`,
+      )
     io.say(
       `  bin      ${items === 1 ? '1 item is in the recycle bin, and goes' : `${items} items are in the recycle bin, and go`} by ${items === 1 ? 'itself' : 'themselves'} from ${from.slice(0, 10)}: restore what you want to keep, or set CROMBOLO_RECYCLE_BIN_DAYS`,
     )

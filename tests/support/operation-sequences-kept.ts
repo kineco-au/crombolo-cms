@@ -1724,5 +1724,28 @@ export const KEPT: readonly Kept[] = [
     once: true,
     steps: ['one workspace: sort Before', 'one workspace: bin Before', 'one workspace: undo Item'],
   },
+  {
+    name: 'carried: published, moved, and that undone (1119)',
+    trees: ['library'],
+    carried: true,
+    steps: [
+      'one workspace: publish Never',
+      'one workspace: move Never',
+      'one workspace: go live',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'carried: published, moved, and that undone, taken while open (1119)',
+    trees: ['library'],
+    carried: true,
+    ahead: true,
+    steps: [
+      'one workspace: publish Never',
+      'one workspace: move Never',
+      'one workspace: go live',
+      'Main: undo step 3',
+    ],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

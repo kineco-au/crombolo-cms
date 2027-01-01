@@ -389,7 +389,7 @@ describe('a copy of a site that has undone a change it took from elsewhere (stor
     const code = taken('Code', 'components', 'new', 'actions/gift')
     const undo = (change: string, ...accept: string[]) =>
       undoneByCommand((args) => cli(at('a'), [...args]), change, accept)
-    await undo(code)
+    await undo(code, 'file-removed:components/actions/gift.ts')
     await undo(words)
 
     const copied = () => {

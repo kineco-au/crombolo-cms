@@ -4,7 +4,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { saidOnce } from '@crombolo/core'
 import { CODE_IN_SITE_REFUSED } from '../packages/server/src/change-transfer.ts'
-import { CHANGE_READ_ONLY } from '../packages/server/src/workspaces.ts'
+import {
+  CHANGE_READ_ONLY,
+  STAGED_WHOLE,
+  takenWholeByCommand,
+} from '../packages/server/src/workspaces.ts'
 
 describe('a title and its detail', () => {
   for (const [title, detail, says] of [
@@ -35,13 +39,21 @@ describe('a title and its detail', () => {
 
 test('a change made in one step names the button that is there', () => {
   expect(CHANGE_READ_ONLY).toBe(
-    'This change was made in one step, so it can’t be edited as it is. Use "Edit in workspace" to go on with it.',
+    'This change can’t be edited as it is. Use "Edit in workspace" to go on with it.',
   )
+})
+
+test('the command line is told the command for it', () => {
+  const change = { name: 'Unpublish Offers', stagedChanges: null }
+  expect(takenWholeByCommand(change)).toBe(
+    'This change can’t be edited as it is. Run `crombolo changes edit "Unpublish Offers"` to make it a workspace.',
+  )
+  expect(takenWholeByCommand({ ...change, stagedChanges: [] })).toBe(STAGED_WHOLE)
 })
 
 test('a site’s own code is refused by the permission’s name and who gives it', () => {
   expect(CODE_IN_SITE_REFUSED).toBe(
-    'It has templates or code of the site\'s own in it. To bring it in you need the permission "Install code on this site", which an administrator gives to a group.',
+    'It contains templates or site code. You need the permission "Install code on this site" to bring it in. Ask an administrator.',
   )
 })
 

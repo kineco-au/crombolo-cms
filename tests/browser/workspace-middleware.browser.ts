@@ -4,6 +4,8 @@
  */
 import { expect, publishNow, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const FILES = '/crombolo/management/api/v1/partial-view'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 const SWITCH = '/crombolo/crombolo/api/middleware/switch'

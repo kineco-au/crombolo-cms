@@ -88,7 +88,8 @@ export async function changesLacked(here: WorkSite, there: WorkSite): Promise<La
   const undone = candidates.filter((c) => c.status === 'reverted')
   const standing = candidates.filter((c) => c.status !== 'reverted')
   const undoneThere: UndoneThere[] = []
-  for (const { key, name } of undone.filter((c) => held.includes(c.key))) {
+  const undoneToo = new Set(undoneHere.map(({ key }) => key))
+  for (const { key, name } of undone.filter((c) => held.includes(c.key) && !undoneToo.has(c.key))) {
     const answered = await here.call('GET', `changes/${key}`)
     const mine = answered.ok
       ? ((await answered.json()) as { id: string; kind: string; status?: string })

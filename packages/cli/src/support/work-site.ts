@@ -281,8 +281,8 @@ export async function workSite(
     throw new CliError('auth', `${options.needsPerson} Sign in first.`, { hint: 'crombolo login' })
   const config = await siteConfig()
   if (await neverStarted(config))
-    throw new CliError('not_found', "This site hasn't been started yet.", {
-      hint: 'Start it with `crombolo start`.',
+    throw new CliError('not_found', 'This site has no database yet.', {
+      hint: 'Run `crombolo start` once to create it.',
     })
   const database = databaseNamed(config)
   const server = await createServer(

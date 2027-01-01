@@ -1,6 +1,6 @@
 # 1219 — Whether an agent may publish is the site’s choice, and then the person’s
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.119.0
 **Depends on:** 1120
 
 ## Story

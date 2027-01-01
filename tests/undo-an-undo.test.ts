@@ -271,6 +271,30 @@ describe(`undoing an undo (${dialectUnderTest}, story 957)`, () => {
     expect(await s.read(`${CHANGES}/${id}`)).toHaveProperty('undoneBy')
   })
 
+  test('a page beneath one an import moved to the bin comes and goes with it', async () => {
+    const [top, other] = [await page('Top'), await page('Other')]
+    const below = await page('Below', top)
+    const here = await s.opened()
+    await s.ok('PUT', `/document/${top}/move-to-recycle-bin`, undefined, here)
+    await s.publishing(here)
+    const id = (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
+    const served = async () =>
+      (await new DocumentRepository(s.db).loadPublished()).map((one) => one.key)
+    let last = id
+    for (const back of [true, false, true, false, true]) {
+      last = await asSiteRevert(last)
+      const keys = await served()
+      expect([keys.includes(top), keys.includes(below), keys.includes(other)]).toEqual([
+        back,
+        back,
+        true,
+      ])
+    }
+  })
+})
+
+// Apart, as on Postgres two sites of its own are made in the database of the one above.
+describe(`an undo on two sites (${dialectUnderTest}, story 957)`, () => {
   test('taken by another site, neither says the other there', async () => {
     const copies = await twoCopies('pages')
     try {
@@ -298,27 +322,6 @@ describe(`undoing an undo (${dialectUnderTest}, story 957)`, () => {
       ])
     } finally {
       await copies.close()
-    }
-  })
-
-  test('a page beneath one an import moved to the bin comes and goes with it', async () => {
-    const [top, other] = [await page('Top'), await page('Other')]
-    const below = await page('Below', top)
-    const here = await s.opened()
-    await s.ok('PUT', `/document/${top}/move-to-recycle-bin`, undefined, here)
-    await s.publishing(here)
-    const id = (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
-    const served = async () =>
-      (await new DocumentRepository(s.db).loadPublished()).map((one) => one.key)
-    let last = id
-    for (const back of [true, false, true, false, true]) {
-      last = await asSiteRevert(last)
-      const keys = await served()
-      expect([keys.includes(top), keys.includes(below), keys.includes(other)]).toEqual([
-        back,
-        back,
-        true,
-      ])
     }
   })
 })

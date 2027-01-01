@@ -4,6 +4,8 @@
  */
 import { expect, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 const partial = (path: string) => `${API}/partial-view/${encodeURIComponent(path)}`

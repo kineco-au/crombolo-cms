@@ -101,7 +101,7 @@ export function fieldsLackingAt(
 ): string {
   const [those, them] = fields.length === 1 ? ['that field', 'it'] : ['those fields', 'them']
   const on = type ? ` on "${type.name}"` : ''
-  return `${listed(namesOf(type, fields))} can't be filled in yet: ${source}, where members are kept, doesn't have ${those}${on}. Add ${them} there first, or leave ${them} empty.`
+  return `${listed(namesOf(type, fields))} can't be filled in yet: ${source}, where members are kept, doesn't have ${those}${on}. Add ${them} there first.`
 }
 
 /** What is said where a site that can't be asked what it has fails on a save. Pure. */
@@ -110,12 +110,12 @@ export const maybeLackingAt = (
   type: MemberTypeHere | undefined,
   fields: readonly string[],
 ) =>
-  `${source}, where members are kept, wouldn't save this member. It runs an earlier release of crombolo, which doesn't say why. It may not have a field you filled in: ${namesOf(
+  `${source}, where members are kept, couldn't save this member. It may not have a field you filled in: ${namesOf(
     type,
     fields,
   )
     .map((name) => `"${name}"`)
-    .join(', ')}.`
+    .join(', ')}. Upgrading it would tell you more.`
 
 /** What is said of each type's fields that aren't there, by the type's key. Pure. */
 export function lackingFields(

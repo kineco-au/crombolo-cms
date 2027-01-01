@@ -134,7 +134,7 @@ keeps its id, its versions, the order of what is below it and its comments, and 
 
 Content, Media and the Library each have one *Recycle bin* in their tree. It opens a list, newest first, and nothing opens out below it.
 
-- **A row** says what the item is, where it was, how many went with it, who deleted it and when, and when it goes (story 1152). It is tagged where an open change restores it, where its place is gone, and where its type is.
+- **A row** says what the item is, where it was, how many went with it, who deleted it and when, and when it goes (story 1152). It is tagged where an open change restores it, where an open workspace has edited it or something below it (story 1329), so that it doesn't go by itself, where its place is gone, and where its type is.
 - **Only what its reader may open is named.** The rest is counted. A place in the way down that they may not open is *…*. A search says nothing of what it left out. Somebody who doesn't start at the top of a section has no recycle bin there, as before.
 - **An item** opens in its own editor, read only, with the same facts at its top, the change that deleted it, and what went with it below. Its bar has *Restore*, *Delete* and *Back to Recycle bin*. What went with something else has a link to that, and neither button.
 - **Restore** offers the place it was in, where it is still there and the person may restore to it, and *Another place*. It says that the item comes back unpublished, and who will see it: the rule it had, or else that of the place. Media has no draft, so it comes back live, and the dialog says that.
@@ -2062,6 +2062,29 @@ A note 0.117.0 or before left in `.crombolo/publishing` is finished after the up
 
 The media files a published change brings are finished the same way, from a note of their own (story 960,
 [changes.md](changes.md), "A change's media").
+
+### Once it is published (story 1330)
+
+A workspace that has been published takes nothing more. Every request that names one looks at it as it begins, and a publish can
+be made between that look and the write. So it is looked at again where it writes, in one place:
+
+- **The request names it.** `WorkspaceRepository.asked(key)` finds a workspace a request names, and notes it for the rest of the
+  request; `namesWorkspace(id)` does the same for one found another way. A new route finds its workspace so.
+- **The database looks.** Before the first statement of a transaction that writes to what workspaces are or hold
+  (`OF_WORKSPACES`, `packages/data/src/workspace-open.ts`), the row of each one noted is held. Published, the write is refused with
+  "This workspace was published already." (409), and its transaction goes: nothing is written, recorded or sent. A statement
+  outside any transaction is given one.
+- **Deleting one** looks too, whoever asks (`WorkspaceRepository.discard`).
+
+The row is held shared (`FOR KEY SHARE`), so people write to one workspace side by side as before. A publish and a deletion hold
+it alone. While a publish runs, a save waits for it as it does for a lock, `CROMBOLO_LOCK_TIMEOUT_SECONDS` (15s), and then is
+answered 503 "Someone else is changing this content right now. Try again in a moment." On SQLite the one queue does both.
+
+Two things are still done to a published one: the other site of a linked pair says that the link is over, and a person clears
+their own temporary records. What a server does by itself, as its timer does, names none: it looks under the row's lock.
+
+`tests/workspace-while-published.test.ts` publishes a workspace just after each route has read it, and compares every row. It
+fails for a route on a workspace that it doesn't list.
 
 ### All live or not at all (story 1000)
 

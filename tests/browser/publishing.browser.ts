@@ -81,7 +81,10 @@ const later = () => {
 
 test('a page is saved into a workspace, which is then published; Main itself takes none', async ({
   page,
+  diagnostics,
 }) => {
+  // *Schedule* is answered 409, which the browser logs.
+  diagnostics.allowed.push('publishing/schedule')
   await signIn(page)
   const word = Math.random().toString(36).slice(2, 7)
   const key = await madePage(page, `Hours ${word}`)
@@ -175,7 +178,7 @@ test('a change a site’s button leaves in a workspace says which, with a way to
     await settle(page)
     const panel = await openPanel(page)
     await panel.fill('Page key', key)
-    await panel.fill('Title', name)
+    await panel.fill('Title', `${name} at noon`)
     await panel.fill('Workspace key', name)
     const held = await panel.run('Save aside')
     expect(held).toMatchObject({ outcome: 'done', route: 'workspace', workspace: { name } })
