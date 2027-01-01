@@ -167,7 +167,7 @@ export interface ContentOutcome {
   /** Set when it was applied: the transfer run that can revert it. */
   runId?: string
   message: string
-  /** Story 1372: the user groups and languages left out of it, which `message` says too. */
+  /** Story 1372: the user groups, languages and workflows left out of it, which `message` says too. */
   leftOut?: string
 }
 

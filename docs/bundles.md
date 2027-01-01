@@ -244,9 +244,9 @@ which the site that takes it installs as code. The Forms tab offers the site's f
 bundle.", and one picked before the bundle was made an extension is left out of it, its type carried;
 a brought document type goes through the same path as a picked one. Installing
 copies them into `schema/` and syncs them, as any schema file. **An extension's user
-groups and languages are left out and named** (story 1372, [`extensions.md`](extensions.md),
-"What it can't bring"): the tab may offer a group, and the site that installs the extension
-makes it. A site-directory
+groups, languages and approval workflows are left out and named** (story 1372, [`extensions.md`](extensions.md),
+"What it can't bring"): the tabs may offer them, and the site that installs the extension
+makes its own. A site-directory
 bundle (`crombolo site build`) carries every file under `schema/` anyway.
 
 The npm *identifier* keeps the name npm gives it — the Installed table's column

@@ -90,14 +90,15 @@ is. The rule is the same for a bundle ([`bundles.md`](bundles.md)).
 
 - **Member types** (`schema/member-types/`) are the site's own: an extension with one is
   refused.
-- **User groups** (`schema/user-groups/`) **and languages** (`schema/languages.ts`) are left
-  out, and the rest of it is installed. `extension check` and each install, an upgrade too,
-  name them: *Left out, as an extension brings no user group or language: …* Say in its README
-  which groups and languages it needs, for the site to add. Content in a language the site
+- **User groups** (`schema/user-groups/`), **languages** (`schema/languages.ts`) **and
+  approval workflows** (`components/workflows/`) are left out, and the rest of it is installed.
+  `extension check` and each install, an upgrade too, name them: *Left out, as an extension
+  brings no user group, language or approval workflow: …* Say in its README which groups,
+  languages and workflows it needs, for the site to add. Content in a language the site
   doesn't have isn't applied until the language is added, and the install says so.
 
-The casing of a folder makes no difference. An approval workflow does come. Where the group of
-its approvers isn't on the site, nobody can approve until somebody makes that group.
+The casing of a folder makes no difference. An upgrade leaves in place a workflow, group or
+language that the extension brought before 0.118.0.
 
 ## A root of its own, and every node (story 459)
 

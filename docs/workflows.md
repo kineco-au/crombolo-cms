@@ -1038,5 +1038,5 @@ its alias the export's name.
 | The section's API | `packages/server/src/approvals-api.ts`, at `<backoffice>/crombolo/api/approvals/` |
 | The screens | `packages/backoffice-host/plugin/workflow-*.js` |
 
-A bundle that carries `components/workflows/` installs them with its other definitions;
-requests never travel.
+A site package that carries `components/workflows/` installs them with its other definitions.
+An extension's are left out and named (story 1372). Requests never travel.
