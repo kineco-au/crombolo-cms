@@ -49,10 +49,15 @@ describe(`what is different where a change can’t be reverted (${dialectUnderTe
   const undoneWith = async (
     kind: Kind,
     more: (key: string, here: string) => Promise<unknown>,
+    /** What the first change does beside its new name. */
+    left: (key: string, here: string) => Promise<unknown> = async () => {},
   ): Promise<{ key: string; first: string; name: string }> => {
     const key = await s.make(kind, s.fresh('Was'), null)
     const name = s.fresh('Offers')
-    const first = await changed((here) => s.change(kind, key, name, here))
+    const first = await changed(async (here) => {
+      await s.change(kind, key, name, here)
+      await left(key, here)
+    })
     const second = await changed((here) => s.change(kind, key, s.fresh('Then'), here))
     const { change } = await undo(s.h, second)
     await s.ok('POST', `${BACKOFFICE}/crombolo/api/workspaces/${change?.key}/editable`, {})
@@ -107,6 +112,37 @@ describe(`what is different where a change can’t be reverted (${dialectUnderTe
         `Can't be reverted: "${name}" has changed since. Put it back first, then revert.`,
       )
     })
+
+  for (const kind of ['document', 'element'] as const) {
+    const down = (key: string, here: string) =>
+      s.ok('PUT', `/${kind}/${key}/unpublish`, { cultures: null }, here)
+    const again = (sentence: string) => `${sentence}, then revert.`
+
+    test(`a ${kind} only unpublished since`, async () => {
+      const { first, name } = await undoneWith(kind, down)
+      expect(await said(first)).toBe(
+        again(`Can't be reverted: "${name}" has been unpublished since. Publish it again first`),
+      )
+    })
+
+    test(`a ${kind} moved to the recycle bin since is moved, and not unpublished`, async () => {
+      const { first, name } = await undoneWith(kind, (key, here) =>
+        s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`, undefined, here),
+      )
+      expect(await said(first)).toBe(
+        again(`Can't be reverted: "${name}" has been moved since. Move it back first`),
+      )
+    })
+
+    test(`a ${kind} published since, where the change had unpublished it`, async () => {
+      const up = (key: string, here: string) =>
+        s.ok('PUT', `/${kind}/${key}/publish`, { publishSchedules: [{ culture: null }] }, here)
+      const { first, name } = await undoneWith(kind, up, down)
+      expect(await said(first)).toBe(
+        again(`Can't be reverted: "${name}" has been published since. Unpublish it first`),
+      )
+    })
+  }
 
   test('more than one of them has a sentence for each', async () => {
     const into = await s.make('document', s.fresh('Into'), null)
