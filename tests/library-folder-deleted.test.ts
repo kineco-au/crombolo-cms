@@ -487,12 +487,13 @@ describe(`what is in the recycle bin doesn't hold it (${dialectUnderTest}, story
   test('a page, a media item and a Library item, each of which holds it until it is there', async () => {
     const s = await binning()
     const { box, winter, all } = await s.stocked()
-    const users: Array<[Kind, string, string]> = [
-      ['document', 'Contact', await s.page('Contact', winter)],
-      ['media', 'Harbour', await s.photo('Harbour', winter)],
-      ['element', 'Footer', await s.item('Footer', null, { uses: winter })],
+    const users: Array<[Kind, string, () => Promise<string>]> = [
+      ['document', 'Contact', () => s.page('Contact', winter)],
+      ['media', 'Harbour', () => s.photo('Harbour', winter)],
+      ['element', 'Footer', () => s.item('Footer', null, { uses: winter })],
     ]
-    for (const [kind, name, key] of users) {
+    for (const [kind, name, make] of users) {
+      const key = await make()
       expect(await s.refused(await s.bin(box))).toContain(`used by "${name}"`)
       await s.binOne(kind, key)
     }
