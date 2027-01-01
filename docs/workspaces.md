@@ -2473,6 +2473,7 @@ once that it is no longer read.
 | Languages | Yes | Until story `946`, 0.120.0 |
 | The dictionary | Yes | Until story `918`, 0.120.0 |
 | Hostnames, notifications, webhooks, workflows, users and groups | Yes | The site's own |
+| A redirect the site recorded as a page moved, deleted | Yes | The site's own. One added by hand is a settings value |
 | *Restore* in the recycle bin | No | A change with no workspace, published ([changes.md](changes.md#restoring-is-a-change-story-1151)) |
 | *Delete permanently* and *Empty* in the recycle bin | Yes | At once |
 | A new site's first content; the site's own files, read from disk or pushed as code | Yes | |

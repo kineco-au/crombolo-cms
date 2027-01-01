@@ -43,6 +43,7 @@ import {
 import { inMain as throughWorkspace } from './support/in-main.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { cliLive } from './support/published.ts'
+import { redirectByHand } from './support/redirects.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
@@ -529,10 +530,15 @@ describe(`Main takes changes only from a workspace (${dialectUnderTest})`, () =>
         !MAIN_TAKES.test(o.operationId),
     )
     expect(operations.length).toBeGreaterThan(20)
+    // One added by hand, which a workspace holds: those the site recorded are its own.
+    const redirect = await redirectByHand(s.admin.server.db)
     for (const operation of operations) {
       const path = operation.path
         .replace('/umbraco/management/api/v1', V1)
-        .replace(/\{id\}/g, crypto.randomUUID())
+        .replace(
+          /\{id\}/g,
+          operation.operationId.includes('Redirect') ? redirect : crypto.randomUUID(),
+        )
         .replace(/\{[^}]+\}/g, encodeURIComponent('/site.css'))
       await refusedAsMergeOnly(
         await s.call(s.admin, operation.method.toUpperCase(), path, { name: 'x' }),
