@@ -185,7 +185,7 @@ point at `docs/stories/`.
 
   *Upgrading:* where an import that changed an extension was undone in an earlier release, run `bun install --frozen-lockfile` in `extensions/<id>/` and restart the site.
 - **A type changed in a workspace from the command line is in the audit log (1252).** `crombolo types new`, `types update`, `types rename`, `types remove`, `types property …`, `types tab …` and `forms remove` with a workspace left no entry. Each file they change there has one now, in the person's name.
-- **The audit log names what is changed in a workspace (1276).** Since 0.70.0, a type, data type, language or dictionary item made in a workspace was in the log by its key alone, and one renamed there by the name it had in Main, as a page, media, a Library item or a blueprint was too. Each has the name it had there now, and a language made is named wherever it was made. A template, which was never named, has its page type's. A blueprint is logged as a blueprint, where it was logged as a page, and a Library folder deleted for good as a folder, where it was logged as an item. Entries already written stay as they are.
+- **The audit log names what is changed in a workspace (1276).** Since 0.70.0, a type, data type, language or dictionary item made in a workspace was in the log by its key alone, and one renamed there by the name it had in Main, as a page, media, a Library item or a blueprint was too. Each has the name it had there now, and a language made is named wherever it was made. A template, which was never named, has its page type's. A blueprint is logged as a blueprint, where it was logged as a page, and a Library folder deleted for good as a folder, where it was logged as an item. Since 0.81.0, by the code, an item that two workspaces had each made under one id, as a change brought into both does, could be in the log by the name the other workspace gave it. It has its own now. Entries already written stay as they are.
   **Affected:** nothing to do. No migration and no new command.
 
 - **A component or an asset made in a workspace says who made it (1227).** `crombolo components new` and `crombolo assets new` need the sign-in and the Code section that `crombolo forms new` does, where the site's commands need a sign-in. A file any of the three makes in a workspace is in the audit log, in the person's name.
@@ -639,6 +639,9 @@ point at `docs/stories/`.
   The audit log names media changed in a workspace, or by its publish, as media, and a published Library item as a Library item, where both were named as pages. No migration and no new command. `docs/audit-log.md`.
 
   *Upgrading:* entries already in the audit log stay as they are. To find media changes made in a workspace before this release, look under the category `content`.
+
+- **A published blueprint is no longer announced as a page (1311).** Since 0.70.0, a blueprint published from a workspace sent webhooks `Crombolo.ContentSaved` or `Crombolo.ContentDelete` with its own key, and ran the site's own handlers for them, though no page has that key. It now raises nothing. An open back office also shows a blueprint's new name once it is published, where it kept the old one until reloaded.
+  *Upgrading:* a webhook or handler that was used to hear of blueprints no longer does.
 
 - **Media and Library items published from a workspace are announced as what they are (1171).** Webhooks and the site's own handlers heard a publish of media as `Crombolo.ContentSaved`, `Crombolo.ContentMoved` and so on, the events of a page, and nothing as media. A Library item was announced as a page too. Each now raises
   the event a direct change of it raises: `Crombolo.MediaSave`, `Crombolo.ElementPublish` and the others.

@@ -54,3 +54,7 @@ Built as A, and put to the maintainer as a ruling they can overturn.
 - **Not covered by this:** the entries that commands write for files in a workspace, which name the file (`1252`).
 
 **One key in two workspaces** (found as it landed, by `tests/keys-per-workspace.test.ts`): an item can be made under the same key in two workspaces, or stand in Main and in a workspace that made its own. The log looked its name up by the key alone, so an entry could name another workspace's item. `AuditLog.describe` now answers Main's alone and `describeIn` the workspace's own, then Main's; neither answers another workspace's. The test failed for media, Library items and blueprints as a workspace was published; a page was named right already, and a Library folder is made in Main alone.
+
+Since 0.81.0, by the code, the release in which two workspaces could first hold one key (`436`). Up to 0.101.0 it was every entry of an item changed in a workspace, in Main or by a publish; from 0.101.1 to 0.117.1 a publish named it right, and a change made in a workspace or straight in Main didn't always.
+
+**The wrong name told nobody what they are refused,** by the code. The log is read with the *Settings* section, and whoever has it reads every workspace's entries with their names. An item's own history, which an editor may open, leaves the name out, and the dashboard's recent activity names a page as it is now. So it is no security fix.
