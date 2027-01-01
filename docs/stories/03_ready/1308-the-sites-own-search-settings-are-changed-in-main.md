@@ -1,6 +1,6 @@
-# 1308 — Search settings saved in a workspace change nothing on the site until it is published
+# 1308 — The site's own search settings are changed in Main
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S to M, by the option · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S to M, by the option · **Release:** 0.118.0
 **Depends on:** 1119
 
 ## Story
@@ -32,7 +32,9 @@ As someone who changes search settings in a workspace, I want the site to stay a
 
 ## To be decided by the maintainer
 
-- **A. They are the site's own, changed in Main (recommended).** In Main the screen lets these three be changed, and the other five stay read only. In a workspace the three are read only, and a save of one there is refused: it is a setting of the whole site, changed in Main. *For:* it keeps `544`, and treats them as e-mail and hostnames are. What a workspace holds and what a change brings to another site stay the same list. Small. *Against:* one screen has two kinds of value, so it is drawn as two boxes, and a change of `robots.txt` can't wait for the work that needs it.
+Nothing is built before the answer. The story's name is that of option A.
+
+- **A. They are the site's own, changed in Main (recommended).** In Main the screen lets these three be changed, and the other five stay read only. In a workspace the three are read only, and a save of one there is refused: it is a setting of the whole site, changed in Main. *For:* it keeps `544`, and treats them as e-mail and hostnames are. What a workspace holds and what a change brings to another site stay the same list. Small. It is also the maintainer's own rule (2026-12-31) that what belongs to the whole site isn't edited in a workspace. *Against:* one screen has two kinds of value, so it is drawn as two boxes, and a change of `robots.txt` can't wait for the work that needs it.
 - **B. They wait in the workspace, and are never taken to another site.** *For:* everything on the screen does the same. *Against:* the first thing that a workspace holds and a change leaves behind, so every way out of a site has to leave them out and say so: a package, a push, a change sent or taken. A locked site needs a way of its own. The largest.
 - **C. They wait in the workspace, and go wherever the change goes.** *Against:* the very thing `544` prevents. A staging copy's "don't list this site" would reach the live site.
 

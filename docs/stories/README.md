@@ -390,8 +390,7 @@ it.
 | `1273` | A Library folder is deleted in one step where nothing in it is in use (0.118.0) | must | M | in progress | 1119 |
 | `1293` | An import brings the folders that hold nothing (0.118.0) | must | M | in progress | 1119 |
 | `1291` | A deletion for good is not offered to another site (0.120.0) | could | S | ready | — |
-| `1308` | Search settings saved in a workspace change nothing on the site until it is published (0.118.0) | must | S | ready | 1119 |
-| `1310` | A file made in a workspace goes in a folder that is there (0.118.0) | should | S | ready | 1119 |
+| `1308` | The site's own search settings are changed in Main (0.118.0) | should | S | ready | 1119 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
 | `1123` | The rules for a draft in Main are taken out (0.118.0) | must | L | backlog | 1119, 1121, 1122 |
 | `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
