@@ -34,12 +34,12 @@ The back office asks for the name of what a picker holds by its id. The lookups 
 
 ## Acceptance criteria
 
-- [ ] For a page, a media item and a Library item outside a person's start folders, the lookup answers with the words and a lock, in Main and in a workspace, and the same for one that is gone.
-- [ ] Its address, its picture's address and what it is under are answered as for one that is gone.
-- [ ] It goes by where the workspace has the item.
-- [ ] Somebody who starts at the top is told what they were.
-- [ ] A page inside the start folders with *Read* refused is named.
-- [ ] With a picker of its kind that ignores start folders, an item is named; with one of another kind it isn't.
-- [ ] The words are in the picker and in the question when the link is removed, and removing it works.
-- [ ] The same tests pass on Postgres.
-- [ ] The release notes have it under `### Security`.
+- [x] For a page, a media item and a Library item outside a person's start folders, the lookup answers with the words and a lock, in Main and in a workspace, and the same for one that is gone. `tests/picked-outside-the-start.test.ts`, “is said to be one they may not open, with a lock, as one that is gone is”, for each kind, and a Library folder.
+- [x] Its address, its picture's address and what it is under are answered as for one that is gone. “nor is its address told, or what it is under”.
+- [x] It goes by where the workspace has the item. “is asked of where the workspace has it”.
+- [x] Somebody who starts at the top is told what they were. The first of these asks somebody who starts at the top too.
+- [x] A page inside the start folders with *Read* refused is named. “a page inside them with Read refused is named, as its tree names it”.
+- [x] With a picker of its kind that ignores start folders, an item is named; with one of another kind it isn't. “is named where a picker of its kind ignores start folders, and of no other”.
+- [x] The words are in the picker and in the question when the link is removed, and removing it works. `tests/browser/picked-outside-start.browser.ts`, for a page, in a workspace.
+- [x] The same tests pass on Postgres.
+- [x] The release notes have it under `### Security`.
