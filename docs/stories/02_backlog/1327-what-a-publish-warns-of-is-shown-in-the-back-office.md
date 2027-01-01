@@ -31,6 +31,8 @@ Each publish on a person's word, on an approval or at its time also writes its w
 | *The folder "…" is now called "…", and was moved to "…".* (`1302`) | No | *To know*, before the publish |
 | *<File> is already gone from Main.* (`workspace-schema.ts`) | No | No |
 
+**The first two meet.** Where the packages couldn't be installed, *Health Check* and *Bundles* still say that the code runs once the site restarts, and nothing in the back office says not to restart it yet. `crombolo start` tries to install them again before it starts the site.
+
 Of several workspaces published together, each sentence says which one it is of.
 
 ## For the maintainer to choose: where it is shown
