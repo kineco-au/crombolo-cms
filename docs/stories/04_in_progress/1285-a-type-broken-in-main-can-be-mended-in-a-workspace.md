@@ -24,7 +24,7 @@ It is of a kind with `1283`: what was broken before stops work that brings nothi
 
 ## Plan
 
-Each of these four was decided by the coordinator on 2027-01-01. The second changes what the story first promised, and the maintainer has been asked about it.
+Each of these four was decided by the coordinator on 2027-01-01. The second changes what the story first promised, and the maintainer confirmed it the same day.
 
 1. **What Main alone has broken is left out of a workspace's build.** The type keeps the row Main has, as `1166` does for a type whose alias can't name a file, and the answer names the file left out. A problem in a file the workspace changed, or one that its change causes in another file, is refused as now; so is a change that makes Main's broken file worse.
    *Not taken:* laying the save's own file over the workspace's before the build. That mends the broken type, but every other type stays shut until somebody does.
@@ -34,6 +34,7 @@ Each of these four was decided by the coordinator on 2027-01-01. The second chan
    *Not taken:* writing the file as the site starts. A missing file is also how a deployment deletes a type, so a start could bring back one that was taken away.
 4. **The rule of 1 holds at a publish too.** A publish takes all of Main's definitions in again, so a sound type is published beside a broken one, and a type with no file is not retired by somebody else's publish. `1283` has the same rule for components and routes.
    *Not taken:* leaving this to `1283`, as a type could then be saved in a workspace and never published.
+5. **`crombolo health` names a type file that would stop the next start, while the site runs** (added by the maintainer, 2027-01-01). It is a warning, by the start's own check, and changes nothing. `/health` stays as it is, so that no host restarts a running site because of a file that would then keep it down.
 
 **To be tried first, each with a failing test** (told by `1119`'s builder):
 
@@ -51,6 +52,8 @@ Each of these four was decided by the coordinator on 2027-01-01. The second chan
 - [ ] A type taken away by a deployment is not brought back by a start.
 - [ ] `upgrade check --fix` writes the file of a type that has none only where files and database are otherwise in step.
 - [ ] A `crombolo` command for each: `crombolo types` commands with `--workspace`, and `upgrade check`, with tests.
+- [ ] `crombolo health`, `-o json` too, and *Settings → Health Check* name a file that would stop the next start, with its problem and what to do, as a warning, and change nothing. The command exits 0 and `/health` answers 200. Tried on a hosted site, and on one with `CROMBOLO_SYNC_SCHEMA_AT_BOOT=false`, where such a file stops nothing and isn't named.
+- [ ] A save that writes over a file that can't be read says that its comments are lost.
 - [ ] The upgrade notes say what a site with such a type sees and does.
 
 **As first written,** the first two criteria were: "A site as an earlier release could leave it, with each of the two cases, starts on this release, and a type can be saved in a workspace there", and "Each broken type is mended by the upgrade, or named by `crombolo upgrade check` with what to do, and then mended in a workspace and published". They were changed because a problem in the definitions stops a start on purpose, and because a file written at a start could bring back a type that was deleted (2 and 3 above).
@@ -60,9 +63,10 @@ Each of these four was decided by the coordinator on 2027-01-01. The second chan
 - **The rule** is `besideBroken` (`packages/server/src/definitions-beside.ts`), which uses `1283`'s `brokenBefore`. `beside` (`workspace-schema.ts`) reads for it, and is asked by a workspace's build, a publish's plan and the publish itself.
 - **Left out** means that the type is taken as the database has it. Leaving it out altogether would have broken every type composed of it. Only types and data types are left out: a broken file of languages, settings, user groups or workflows refuses as before, since leaving one out could take away what it says.
 - **A workspace opened before the mend** kept its own copy of the broken file. A file that it hasn't changed is now read as Main has it.
-- **Mending** needs only a save of the broken type, in the back office too. A file that can't be read is written afresh in the same folder, as the kind of type its text says it is. Comments in it are lost.
+- **Mending** needs only a save of the broken type, in the back office too. A file that can't be read is written afresh in the same folder, as the kind of type its text says it is. Comments in it are lost, and the save says so (`writtenAfresh`, in `Umb-Notifications`, which the back office shows). A file that can be read, such as the form's type, is changed in place and keeps them.
 - **A type with no file** that is deleted in a workspace is noted by its key, as `1166` does for one whose alias can't name a file.
-- **The start** is unchanged: `SchemaBootError` in `schema.ts` is the one place that decides it.
+- **The start** is unchanged: `takenAtStart` in `schema.ts` is the one place that decides it.
+- **Health** asks `nextStart`, which runs `takenAtStart` without writing: the check *Type files*, in the group *Site*. `docs/diagnostics.md` has its words, its exit code and its cost.
 - **The command line** reads the site's files as a start does, so a command in the site's folder is refused while a file is broken, naming it. With a type that has no file, its commands work.
 
 **The pairs of `938`:** none is added, for the reason `1283` gives.
