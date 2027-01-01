@@ -41,7 +41,7 @@ Until this release: run a command in the folder of the site it is meant for. To 
 
 **A database or a secret key that the shell itself sets** (the maintainer, 2027-01-01, in place of a refusal, which was never released): `CROMBOLO_DB`, `CROMBOLO_POSTGRES_URL`, `DATABASE_URL`, `CROMBOLO_SQLITE_FILE` and `CROMBOLO_SECRET_KEY` are for the site whose folder the command is run in. Another site's folder named in the command uses its own `.env` and defaults. Any other variable of the shell's holds for both sites.
 
-Where the command is run in no site's folder (`DATABASE_URL=… crombolo content find --profile site` in a deploy script), nothing but the named site can be meant, so the shell's are for it, and win over its `.env` as they would in its own folder. Where two site folders are named there, each one's `.env` wins, and the shell's fills in what it doesn't say. Left out there, the command would open or make an empty SQLite file.
+Where the command is run in no site's folder (`DATABASE_URL=… crombolo content find --profile site` in a deploy script), nothing but the named site can be meant, so the shell's are for it, and win over its `.env` as they would in its own folder. Left out there, the command would open or make an empty SQLite file. Where two site folders are named there, each one's `.env` wins, and the shell's fills in what it doesn't say.
 
 With nothing in the shell the named site's `.env` decides. Where that says nothing either, it is as in its own folder: its SQLite file is found there, a Postgres site with no address fails, and a site with no secret key says so to what needs one.
 
