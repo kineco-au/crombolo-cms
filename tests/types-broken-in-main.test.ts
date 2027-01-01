@@ -4,9 +4,10 @@
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
+import { besideBroken, keyedProblems } from '../packages/server/src/definitions-beside.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -210,6 +211,47 @@ describe(`a type broken in Main (${dialectUnderTest}, story 1285)`, () => {
     expect((await cards.publish()).status).toBe(200)
     expect((await s.types.byAlias('asked'))?.compositions).toEqual([])
   })
+})
+
+test('what is taken in beside a type that was broken, and what stops it (story 1285)', () => {
+  const root = mkdtempSync(join(process.cwd(), 'output', 'types-beside-'))
+  made.push(root)
+  const loadedWith = (files: Record<string, string>) => {
+    rmSync(join(root, 'components'), { recursive: true, force: true })
+    writeFiles(root, { ...FILES, ...files })
+    const loaded = loadSchemaDirectory(join(root, 'schema'), {
+      componentsDir: join(root, 'components'),
+    })
+    return { loaded, keyOf: (file: string) => relative(root, file) }
+  }
+  const stored = loadedWith({}).loaded.set
+  const asked = { [fileOf('asked')]: BROKEN.asked as string }
+  const was = keyedProblems(loadedWith(asked))
+  const beside = (files: Record<string, string>, written: string[]) => {
+    const found = besideBroken(loadedWith(files), was, new Set(written.map(fileOf)), stored)
+    return {
+      stops: [...new Set(found.stops.map(({ file }) => file))],
+      left: [...new Set(found.left.map(({ file }) => file))],
+      asked: found.loaded.set.contentTypes.find((t) => t.alias === 'asked')?.compositions ?? [],
+    }
+  }
+  const sound = { ...asked, ...type('card', 'blockType') }
+  expect(beside(sound, ['card'])).toEqual({ stops: [], left: [fileOf('asked')], asked: [] })
+  // One more problem in the broken file, which the change doesn't write.
+  const worse = {
+    [fileOf('asked')]: (BROKEN.asked as string)
+      .replace('[story]', '[story, news]')
+      .replace('import { story }', "import { news } from './news.type.ts'\nimport { story }"),
+  }
+  expect(beside(worse, ['card'])).toMatchObject({ stops: [fileOf('asked')], left: [] })
+  const breaks = type(
+    'card',
+    'blockType',
+    '\n  compositions: [story],',
+    "import { story } from './story.type.ts'\n",
+  )
+  expect(beside({ ...asked, ...breaks }, ['card'])).toMatchObject({ stops: [fileOf('card')] })
+  expect(beside(asked, ['asked'])).toMatchObject({ stops: [fileOf('asked')] })
 })
 
 describe(`a type with no file (${dialectUnderTest}, story 1285)`, () => {
