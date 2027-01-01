@@ -3,6 +3,7 @@ import { BaseCommand } from '../base.ts'
 import { acceptItemsFlag, itemsAccepted } from '../support/accept.ts'
 import { changeArg, idToRevert } from '../support/change-commands.ts'
 import { jobTimeoutFlag } from '../support/change-jobs.ts'
+import { SAYS_PUBLISH } from '../support/names-before.ts'
 import { jsonOf } from '../support/work-site.ts'
 import { onSite, siteFlags, whereField } from '../support/workspace-commands.ts'
 
@@ -141,9 +142,9 @@ export default class Revert extends BaseCommand {
           'GET',
           flags['in-workspace'] ? `${path}?inWorkspace=true` : path,
         )
-        // A site from before 0.113.0 has no such route: one that has no such change refuses this.
-        if (answered.status === 404) await site.json('GET', `changes/${id}`)
-        const preview = answered.status === 404 ? undefined : await jsonOf<Preview>(answered)
+        // A site from before 0.112.0 has no such route, and is not refused for it.
+        const noRoute = answered.status === 404 && !site.offers(SAYS_PUBLISH)
+        const preview = noRoute ? undefined : await jsonOf<Preview>(answered)
         if (preview) this.#would(preview, flags['in-workspace'])
         this.say('  Nothing was reverted: --yes reverts it.')
         this.changedNothing = true

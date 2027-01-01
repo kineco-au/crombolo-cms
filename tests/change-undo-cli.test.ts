@@ -265,6 +265,15 @@ describe('crombolo revert in a site folder', () => {
     })
     const last = twice[1] as string
     await keepSignIn(here, await sessionFor(here, EDITOR))
+    for (const how of [[], ['--yes']])
+      expect(run('revert', crypto.randomUUID(), ...how).code).toBe(ERROR_KINDS.not_found.exitCode)
+    // Who may not list the changes is told to give the id, which is enough.
+    const unlisted = run('revert', 'Autumn hours')
+    expect(unlisted.code, unlisted.out).toBe(ERROR_KINDS.auth.exitCode)
+    expect(unlisted.err).toContain('give its id')
+    expect(run('revert', mine).code).toBe(0)
+
+    await keepSignIn(here, await sessionFor(here, 'admin@crombolo.local'))
     for (const how of [[], ['--yes']]) {
       for (const none of [crypto.randomUUID(), 'No such hours']) {
         const refused = run('revert', none, ...how)
@@ -287,7 +296,6 @@ describe('crombolo revert in a site folder', () => {
     expect(named.items).toMatchObject([{ name: 'Home', becomes: 'back' }])
     const byName = json<Reverted>(run('revert', 'revert of twice', '--yes', '-o', 'json'))
     expect(byName.undoWorkspace).toMatch(/^[0-9a-f-]{36}$/)
-    expect(run('revert', 'Autumn hours').code).toBe(run('revert', mine).code)
   }, 120_000)
 
   test('a page it made stays as a draft for someone who may not delete, and what is lost is named', async () => {
@@ -376,7 +384,7 @@ describe('crombolo revert with --profile', () => {
     const editor = await as(await signInAsGroup(site.h, 'editor', EDITOR))
 
     // By its name, and one that is not there, there too (story 1343).
-    const named = json<Reverted>(await editor('revert', 'Spring sale', '-o', 'json'))
+    const named = json<Reverted>(await (await as(site.h))('revert', 'Spring sale', '-o', 'json'))
     expect(named.items).toMatchObject([{ name: 'Home', becomes: 'back' }])
     for (const how of [[], ['--yes']])
       expect((await editor('revert', crypto.randomUUID(), ...how)).code, String(how)).toBe(

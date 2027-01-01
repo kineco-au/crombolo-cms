@@ -115,10 +115,16 @@ export async function idToRevert(site: WorkSite, named: string): Promise<string>
   const { openPlaces } = await import('./work-site.ts')
   const published: NamedChange[] = []
   for (let more = true; more; ) {
-    const { items } = await site.json<{ items: NamedChange[] }>(
-      'GET',
-      `changes?skip=${published.length}&take=${AT_ONCE}`,
-    )
+    const { items } = await site
+      .json<{ items: NamedChange[] }>('GET', `changes?skip=${published.length}&take=${AT_ONCE}`)
+      .catch((error: unknown) => {
+        if (error instanceof CliError && error.kind === 'auth')
+          throw new CliError(
+            'auth',
+            'You may not list the changes there: give its id, not its name.',
+          )
+        throw error
+      })
     published.push(...items)
     more = items.length === AT_ONCE
   }
