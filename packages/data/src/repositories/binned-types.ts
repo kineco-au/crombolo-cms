@@ -16,6 +16,7 @@ type InBin = Pick<NodeRow, 'id' | 'path' | 'text'>
 interface Missing {
   type: string
   item: string | null
+  key: string
 }
 
 /** The keys of Main's types, those deleted left out. */
@@ -47,7 +48,7 @@ async function typesMissing(
         .onRef('own.origin_key', '=', 't.unique_id')
         .on('own.workspace_id', '=', workspace ?? null),
     )
-    .select(['n.id', 'n.text', 't.text as type', 't.unique_id as type_key'])
+    .select(['n.id', 'n.text', 'n.unique_id', 't.text as type', 't.unique_id as type_key'])
     .where((eb) => eb.or([eb('n.id', '=', node.id), eb('n.path', 'like', `${node.path},%`)]))
     .$if(there === undefined, (q) =>
       q.where((eb) =>
@@ -67,6 +68,7 @@ async function typesMissing(
     out.set(key, {
       type: row.type ?? '',
       item: Number(row.id) === node.id ? null : (row.text ?? ''),
+      key: normaliseUuid(String(row.unique_id)),
     })
   }
   return [...out.values()]
@@ -82,11 +84,28 @@ export async function whyNotOutOfBin(
   there?: ReadonlySet<string>,
 ): Promise<string | undefined> {
   const missing = await typesMissing(db, node, workspace, there)
+  return missing.length > 0 ? waitsForTypes(node, missing) : undefined
+}
+
+/** The same, with the items below it that it names, and how it is said without them. */
+export async function whyNotOutOfBinTold(
+  db: Db,
+  node: InBin,
+): Promise<{ says: string; tells?: { keys: string[]; untold: string } } | undefined> {
+  const missing = await typesMissing(db, node)
   if (missing.length === 0) return undefined
+  const says = waitsForTypes(node, missing)
+  const keys = missing.flatMap(({ item, key }) => (item === null ? [] : [key]))
+  return keys.length > 0
+    ? { says, tells: { keys, untold: waitsForTypes(node, missing, false) } }
+    : { says }
+}
+
+function waitsForTypes(node: InBin, missing: readonly Missing[], named = true): string {
   const why = missing.map(({ type, item }) =>
     item === null
       ? `its type "${type}" has been deleted`
-      : `"${item}" in it is of the type "${type}", which has been deleted`,
+      : `${named ? `"${item}"` : 'an item'} in it is of the type "${type}", which has been deleted`,
   )
   const last = why.pop()
   const said = why.length > 0 ? `${why.join(', ')}, and ${last}` : last

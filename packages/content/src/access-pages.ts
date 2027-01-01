@@ -20,6 +20,7 @@ import {
   usingOf,
 } from '@crombolo/data'
 import type { Actor, MediaActor } from './actor.ts'
+import { ofPage } from './blockers-told.ts'
 import { mayAt, mayChangeMedia, opensAt } from './policy.ts'
 import type { MergeFinding, MergePlan } from './workspace-merge.ts'
 
@@ -151,6 +152,7 @@ export async function accessFindings(
         name: page.name,
         blocking: true,
         says: missingWords(page.name, which, key, use),
+        tells: ofPage(page.key, page.name),
       })
   }
   for (const [nodeId, pages] of using)
