@@ -135,8 +135,9 @@ describe(`what is different where a change can’t be reverted (${dialectUnderTe
     })
 
     test(`a ${kind} published since, where the change had unpublished it`, async () => {
-      const up = (key: string, here: string) =>
-        s.ok('PUT', `/${kind}/${key}/publish`, { publishSchedules: [{ culture: null }] }, here)
+      // What is saved in a workspace is published with it.
+      const up = async (key: string, here: string) =>
+        s.ok('PUT', `/${kind}/${key}`, await s.read(`/${kind}/${key}`, here), here)
       const { first, name } = await undoneWith(kind, up, down)
       expect(await said(first)).toBe(
         again(`Can't be reverted: "${name}" has been published since. Unpublish it first`),
