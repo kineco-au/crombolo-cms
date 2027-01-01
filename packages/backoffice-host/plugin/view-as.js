@@ -39,7 +39,7 @@ async function showBanner(viewing) {
   document.body.prepend(banner)
   const style = document.createElement('style')
   style.id = 'crombolo-view-as-room'
-  style.textContent = `umb-app { display: block; position: fixed; inset: var(--crombolo-view-as-height, 40px) 0 0 0; }`
+  style.textContent = `umb-app { display: block; position: fixed; inset: var(--crombolo-view-as-height, 40px) 0 0 0; height: auto; }`
   document.head.append(style)
 }
 

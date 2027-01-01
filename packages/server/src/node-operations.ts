@@ -33,8 +33,10 @@ import {
   MISPLACED_PAGES,
   mayOpenPage,
   mayOpenParent,
+  movesTold,
   notesTold,
   type ProtectedAction,
+  personOpens,
   previewWorkspaceMerge,
   type RestoreAsChange,
   runWorkspaceMerge,
@@ -855,8 +857,12 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   ): Promise<MergePlan> => ({
     ...plan,
     findings: await findingsFor(
-      await folderUsesTold(await openFindings(plan, workspace, principal, seesAll), async (ids) =>
-        principal ? readableIds(db, principal, ids) : new Set(),
+      await folderUsesTold(
+        await movesTold(
+          await openFindings(plan, workspace, principal, seesAll),
+          principal ? personOpens(db, userActor(principal)) : async () => false,
+        ),
+        async (ids) => (principal ? readableIds(db, principal, ids) : new Set()),
       ),
       principal ? mayOpenPage(db, userActor(principal)) : async () => false,
     ),
@@ -865,6 +871,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           notes: await notesTold(
             plan.notes,
             principal ? mayOpenParent(db, userActor(principal)) : async () => false,
+            principal ? personOpens(db, userActor(principal)) : async () => false,
           ),
         }
       : {}),

@@ -16,7 +16,7 @@ import {
 } from './support/content-files-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { deployment } from './support/deploying-site.ts'
-import { BACKOFFICE } from './support/harness.ts'
+import { BACKOFFICE, V1 } from './support/harness.ts'
 import { importPublished } from './support/import-published.ts'
 import { changesOf } from './support/operation-site.ts'
 import { twoCopies } from './support/two-copies.ts'
@@ -134,6 +134,36 @@ describe(`an import with folders that hold nothing (${dialectUnderTest}, story 1
     expect((await to.listed(LIBRARY)).map(([name]) => name).sort()).toEqual(['Attic', 'Shelf'])
     expect(await stands(to, box)).toBe('Shelf')
     expect(await stands(to, attic)).toBe('at the top')
+  })
+
+  test('deleted since, and that undone, it can still be undone (story 1302)', async () => {
+    const { to, workspace, shelf, box, attic } = await applied()
+    await to.h.post(`${API}/workspaces/${workspace}/publish`, {})
+    const imported = await publishedAs(to.h, workspace)
+    const put = async (path: string, body: object) => {
+      const done = await to.h.call(`${V1}/element/folder/${path}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      expect(done.status, await done.clone().text()).toBe(200)
+    }
+    const deletedAndBack = async () => {
+      await put(`${attic}/move-to-recycle-bin`, {})
+      const { items } = await to.h.json<{ items: Array<{ id: string }> }>(`${API}/changes?take=1`)
+      await undone(to.h, items[0]?.id as string)
+      expect(await stands(to, attic)).toBe('at the top')
+    }
+    await deletedAndBack()
+    await put(attic, { name: 'Loft' })
+    expect((await to.h.post(`${API}/changes/${imported}/revert`, {})).status).toBe(409)
+    await put(attic, { name: 'Attic' })
+    await undone(to.h, imported)
+    expect([await stands(to, shelf), await stands(to, box), await stands(to, attic)]).toEqual([
+      'in the bin',
+      'in the bin',
+      'in the bin',
+    ])
   })
 
   test('one with something put in it since stays, and is named', async () => {

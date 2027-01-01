@@ -750,6 +750,24 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
     expect(await childrenOf(served, HOME)).toEqual([BETA, ALPHA, GAMMA])
   }, 60_000)
 
+  test('a page moved there and moved somewhere else here since is a conflict, and stays', async () => {
+    const source = await site()
+    await threePages(source)
+    const told = announcements(source)
+    await told.fresh()
+    await source.send('PUT', `${V1}/document/${BETA}/move`, { target: { id: ALPHA } })
+    const [moved] = await told.fresh()
+    const id = (await source.changes()).find((c) => c.key === moved?.key)?.id
+    const bundle = await source.take(`changes/${id}/bundle`)
+    await source.close()
+    const served = await site()
+    await threePages(served)
+    await served.send('PUT', `${V1}/document/${BETA}/move`, { target: { id: GAMMA } })
+    const applied = await served.put(bundle)
+    expect(await applied.text()).toContain('was moved here since')
+    expect(await parentOf(served, BETA)).toBe(GAMMA)
+  }, 60_000)
+
   test('a workspace that does several is announced once, naming each page', async () => {
     const s = await site()
     await threePages(s)

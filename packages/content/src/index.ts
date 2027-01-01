@@ -1,6 +1,13 @@
-export { accessFindings, findingsFor, mayOpenPage, mayOpenParent } from './access-pages.ts'
+export {
+  accessFindings,
+  findingsFor,
+  mayOpenPage,
+  mayOpenParent,
+  personOpens,
+} from './access-pages.ts'
 export { branchKeys } from './bin-keys.ts'
 export { blockersTold, findingsTold, type TellingBlocker } from './blockers-told.ts'
+export { KEEP_IT_THERE, movesTold } from './deleted-after-a-move.ts'
 export * from './element-operations.ts'
 export * from './folder-in-use.ts'
 export * from './folders-binned.ts'
