@@ -31,6 +31,6 @@ A page restored to a place where its name is taken is given another: *Members* b
 - [x] A page restored under another name, and that restore undone, has the name it had, in the bin and once it is restored again. `tests/undo-of-a-restore-name.test.ts`.
 - [x] A name changed since the restore is left, and the undo's answer says so: it is refused and names the page.
 - [x] It is tried for what is restored so: a page, a media item, a Library item and a Library folder. The same test, for each. Only a page is given another name.
-- [ ] The command line's undo says the same of the name as the back office. No new command.
+- [x] The command line's undo says the same of the name as the back office. No new command. `tests/restore-is-a-change-cli.test.ts`, in a site's folder and with `--profile`.
 - [x] The kept sequence *restored under another name, and that undone* passes, and its entry is off the waiting list (`tests/support/operation-pairs-waiting.ts`).
 - [ ] The same tests pass on Postgres.
