@@ -1,5 +1,5 @@
 import { UserGroupRepository, UserRepository } from '@crombolo/data'
-import { groupToRemove } from '@crombolo/server'
+import { groupToRemove, refuseGroupWhereLocked } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { sayEdited } from '../../../support/hosted-groups.ts'
 import { rehearseGroupChange } from '../../../support/people.ts'
@@ -60,6 +60,7 @@ export default class UsersGroupsRemove extends UserCommand {
     })
     if (onSite) return onSite
     const { config, loaded } = await siteDefinitions()
+    refuseGroupWhereLocked(config)
     const here = await groupsHere(config, loaded)
     const { group, users } = decided(() => groupToRemove(here, args.alias, target))
     // Story 682: what its people may do in the group they move to is asked first.

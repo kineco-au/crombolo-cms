@@ -146,6 +146,7 @@ A replace written to Main of a site that has a member or a page leaves its membe
 
 - [ ] `crombolo push --to <site> --workspace <name>` stages everything that differs, files included, and changes nothing live; publishing it makes the receiving site's content and files the same as the sender's.
 - [ ] `crombolo pull` does the same into a workspace here; into an empty folder it starts a site, as now.
+- [ ] A pull into a site whose content is locked does as the maintainer decides. Today `crombolo pull --from b --yes` in such a site's own folder replaces the whole site: tried for `1277`, its only page went to the recycle bin and b's was live. Sent over the remote the same is refused, as the protocol classes a push into a site (`pushes`) as a change to its content (409 `content-locked`). **The question for the maintainer:** (a) refuse it once the site has content, and allow it into an empty one; (b) refuse it always, and fill such a site with `site apply`; or (c) leave it.
 - [ ] `crombolo site deploy` publishes one change holding content, code, packages and public files, then restarts.
 - [ ] `site import` and `site apply` leave out only what stays outside a change by rule, and say so once.
 - [ ] One `crombolo revert` undoes all that such a change published.
