@@ -1,5 +1,5 @@
 /**
- * Story 1307: a field sent in a group or tab that its type doesn't have is refused by name, and
+ * Story 1337: a field sent in a group or tab that its type doesn't have is refused by name, and
  * what the back office's type screen sends is taken.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -10,7 +10,7 @@ import { type OperationsSite, operationsSite } from './support/workspace-operati
 
 const KINDS: Record<string, TypeKind> = {
   page: PAGE,
-  block: { ...PAGE, element: true },
+  'block or Library': { ...PAGE, element: true },
   media: {
     ...PAGE,
     path: 'media-type',
@@ -50,9 +50,18 @@ beforeAll(async () => {
 })
 afterAll(() => s.close())
 
-for (const [kind, of] of Object.entries(KINDS))
-  describe(`a ${kind} type's field and its group (${dialectUnderTest}, story 1307)`, () => {
-    const place = async () => (kind === 'member' ? undefined : await s.opened())
+const PLACES = ['made in a workspace', 'of Main’s, in a workspace', 'in Main'] as const
+
+const TRIED = Object.entries(KINDS).flatMap(([kind, of]) =>
+  // No workspace holds member types.
+  (kind === 'member' ? (['in Main'] as const) : PLACES).map((where) => ({ kind, of, where })),
+)
+
+for (const { kind, of, where } of TRIED)
+  describe(`the group of a field of a ${kind} type ${where} (${dialectUnderTest}, story 1337)`, () => {
+    const place = async () => (where === 'in Main' ? undefined : await s.opened())
+    const made = (here?: string, more?: Record<string, unknown>) =>
+      makeType(s, of, where === 'made in a workspace' ? here : undefined, more)
     const readAt = (key: string, here?: string) => s.read<Type>(`/${of.path}/${key}`, here)
     const put = (key: string, type: Type, here?: string) =>
       s.send('PUT', `/${of.path}/${key}`, type, here)
@@ -75,7 +84,7 @@ for (const [kind, of] of Object.entries(KINDS))
 
     test('a group it does not have is refused, naming both, and nothing is saved', async () => {
       const here = await place()
-      const key = await makeType(s, of, here)
+      const key = await made(here)
       const was = await readAt(key, here)
       const gone = crypto.randomUUID()
       const properties = [...was.properties, field('Extra', gone)]
@@ -85,12 +94,18 @@ for (const [kind, of] of Object.entries(KINDS))
 
     test('and so is a new type with one', async () => {
       const here = await place()
-      const like = await readAt(await makeType(s, of, here), here)
+      const like = await readAt(await made(here), here)
       const [id, gone] = [crypto.randomUUID(), crypto.randomUUID()]
       const answer = await s.send(
         'POST',
         `/${of.path}`,
-        { ...like, id, alias: `new${kind}`, name: 'New', properties: [field('Extra', gone)] },
+        {
+          ...like,
+          id,
+          alias: `new${id.slice(0, 8)}`,
+          name: 'New',
+          properties: [field('Extra', gone)],
+        },
         here,
       )
       await refused(answer, 'Extra', gone)
@@ -99,9 +114,25 @@ for (const [kind, of] of Object.entries(KINDS))
       expect(read.status).toBe(404)
     })
 
+    test('a tab it had, and a group of that tab, are refused once they are gone', async () => {
+      const here = await place()
+      const tab = group('Tab', null, 'Tab')
+      const inner = group('Inner', tab.id)
+      const key = await made(here, { containers: [tab, inner] })
+      const had = await readAt(key, here)
+      await taken(await put(key, { ...had, containers: [] }, here))
+      const was = await readAt(key, here)
+      expect([had.containers.length, was.containers.length]).toEqual([2, 0])
+      for (const { id, type } of had.containers) {
+        const properties = [...was.properties, field(type, id)]
+        await refused(await put(key, { ...was, properties }, here), type, id)
+      }
+      expect(await readAt(key, here)).toEqual(was)
+    })
+
     test('a new tab, its group and a field in each are taken in one save, and one in none', async () => {
       const here = await place()
-      const key = await makeType(s, of, here)
+      const key = await made(here)
       const was = await readAt(key, here)
       const tab = group('Tab', null, 'Tab')
       const inner = group('Inner', tab.id)
@@ -118,7 +149,7 @@ for (const [kind, of] of Object.entries(KINDS))
       const here = await place()
       const [one, two] = [group('One', null, 'Tab'), group('Two', null, 'Tab')]
       const inner = group('Inner', one.id)
-      const key = await makeType(s, of, here, {
+      const key = await made(here, {
         containers: [one, two, inner],
         properties: [field('Extra', inner.id)],
       })
@@ -136,7 +167,7 @@ for (const [kind, of] of Object.entries(KINDS))
     test('a group of its own left out with its field still in it is taken, as before', async () => {
       const here = await place()
       const inner = group('Inner')
-      const key = await makeType(s, of, here, {
+      const key = await made(here, {
         containers: [inner],
         properties: [field('Extra', inner.id)],
       })
@@ -147,11 +178,11 @@ for (const [kind, of] of Object.entries(KINDS))
     test('a field in a composition’s group is taken with a copy of the group, as the type screen sends it', async () => {
       const here = await place()
       const theirs = group('Shared')
-      const part = await makeType(s, of, here, {
+      const part = await made(here, {
         containers: [theirs],
         properties: [field('Lent', theirs.id)],
       })
-      const key = await makeType(s, of, here, {
+      const key = await made(here, {
         compositions: [{ [of.ref]: { id: part }, compositionType: 'Composition' }],
       })
       const was = await readAt(key, here)
