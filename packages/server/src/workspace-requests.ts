@@ -41,6 +41,7 @@ import {
   keptText,
   mainWriter,
   NodeRepository,
+  namesWorkspace,
   PublishRequestRepository,
   readWorkflows,
   requestOpen,
@@ -1903,6 +1904,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     (await new WorkspaceReleaseRepository(tx).openFor([workspaceId])).get(workspaceId)
 
   const waitingOf = async (workspace: Workspace): Promise<WorkspaceRequest> => {
+    namesWorkspace(workspace.id)
     const request = await records().openFor(workspace.id)
     if (request?.state !== 'waiting')
       throw new ApprovalRefused(request ? SAID.approved : SAID.notWaiting, 409)

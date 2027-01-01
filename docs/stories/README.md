@@ -437,6 +437,7 @@ it.
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | ready | — |
 | `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.119.0) | should | S | ready | — |
+| `1330` | A workspace that has been published takes nothing more (0.118.0) | must | S | in progress | — |
 | `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
 
 ### Epic T — Types and templates

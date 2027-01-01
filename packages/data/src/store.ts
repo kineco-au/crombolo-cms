@@ -196,3 +196,12 @@ export * from './url-options.ts'
 export * from './workflow-store.ts'
 export { heldIn, notHeld, pageTogether } from './workspace-held.ts'
 export * from './workspace-keys.ts'
+export {
+  evenPublished,
+  namesWorkspace,
+  namingWorkspaces,
+  OF_WORKSPACES,
+  PUBLISHED_ALREADY,
+  WorkspacePublishedError,
+  writesToWorkspaces,
+} from './workspace-open.ts'

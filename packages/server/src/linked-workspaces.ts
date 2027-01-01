@@ -248,7 +248,7 @@ export function createLinkedWorkspaces(options: {
 
   /** The workspace here a change is for: this person's, open, linked to the one that sends it. */
   async function linkedHere(asked: LinkAsked, principal: Principal) {
-    const found = await workspaces.byKey(asked.to as string)
+    const found = await workspaces.asked(asked.to as string)
     if (
       found?.state !== 'open' ||
       !isWorkspaceMember(found, principal.id, principal.groupKeys ?? [])

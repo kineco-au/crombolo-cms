@@ -15,6 +15,7 @@ import { deleteKeyValue } from '../migrations.ts'
 import { type MovedFromMain, movedFromMainOf } from '../moved-from-main.ts'
 import { nowLiveOf } from '../now-live.ts'
 import { inChunks } from '../read-ahead.ts'
+import { assertOpen, namesNoLonger, namesWorkspace } from '../workspace-open.ts'
 import { ApprovalNoticeRepository } from './approval-notices.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
 import type { Change, ChangeApproval } from './changes.ts'
@@ -404,6 +405,13 @@ export class WorkspaceRepository {
       .where('key', '=', normaliseUuid(key))
       .execute()
     return (await this.#withMembers(rows))[0]
+  }
+
+  /** One that a request names: what it then writes to workspaces is written while this is open (story 1330). */
+  async asked(key: string): Promise<Workspace | undefined> {
+    const found = await this.byKey(key)
+    if (found) namesWorkspace(found.id)
+    return found
   }
 
   /** Those a person owns or is a member of, themselves or by one of `groupKeys`, newest first. */
@@ -814,6 +822,8 @@ export class WorkspaceRepository {
   async #discard(id: number, by: string | null | undefined, quiet: boolean): Promise<void> {
     await this.#db.locks.withLock(Locks.ContentTree, () =>
       this.#db.transaction(async (tx) => {
+        await assertOpen(tx, [id], 'update')
+        namesNoLonger(id)
         const gone = await new WorkspaceRepository(tx).byId(id)
         if (gone && !quiet)
           await recordWorkspaceEvent(tx, WORKSPACE_DISCARDED, factsOf(gone), { by })
@@ -1372,6 +1382,7 @@ export class WorkspaceRepository {
    * when. Called inside the merge's transaction, holding the tree's lock.
    */
   async closeMerged(id: number, by: string): Promise<void> {
+    namesNoLonger(id)
     const timed = await this.#db.q
       .selectFrom('workspace')
       .select(['go_live_state', 'release_id'])

@@ -84,6 +84,7 @@ import {
   NodeRepository,
   type NodeRow,
   nameIn,
+  namesWorkspace,
   nameTakenWords,
   ORDER_PREFIX,
   orderedUnder,
@@ -2603,6 +2604,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
    */
   async function stage(...asked: Parameters<Stages['stage']>): Promise<StageOutcome> {
     const [bundles, , into, , , , linking] = asked
+    if (into) namesWorkspace(into.id)
     if (into && !options.within && linking !== 'again')
       return wholly((transfer) => transfer.stage(...asked), {
         into,
