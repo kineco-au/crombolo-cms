@@ -1047,6 +1047,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1293` | An import brings the folders that hold nothing (0.118.0) | must | M | done | 1119 |
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | done | — |
 | `1302` | An undo made in a workspace leaves the bin, what the change made and the order as they were (0.118.0) | must | M | done | 1119 |
+| `1333` | A change with no workspace has its conflicts settled on its own page (0.118.0) | must | S | done | 1148, 1149, 1302 |
 
 ### Epic T — Types and templates
 
@@ -1102,6 +1103,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1242` | A field renamed in a workspace is told as a rename (0.118.0) | should | S | done | — |
 | `1251` | A type takes the name another leaves in the same publish (0.118.0) | must | S | done | 1242 |
 | `1261` | A site taken to an earlier version keeps drawing what it has (0.118.0) | must | S | done | — |
+| `1337` | A field in a group or tab its type doesn’t have is refused by name (0.118.0) | must | S | done | — |
 
 
 ### Epic U — The Components tab

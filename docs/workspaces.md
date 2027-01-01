@@ -2929,7 +2929,7 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
   and sent again with the answer (`scheduled-prompt.js`, on `fetch` itself, so every screen and
   extension has it): *Publish anyway* or *Save anyway*, asked once for one save. Publishing or scheduling a workspace or a
   release is left to *Scheduling*, which asks *Publish anyway* or *Schedule anyway* there, and settles its conflicts with one
-  scheduled before it there, its own value chosen first; *Settle* on one that can't be published asks again.
+  scheduled before it there, its own value chosen first; *Resolve* on one that can't be published asks again.
 - **View all changes** (`view=changes`) has a box for each page, move, delete and file, opened to see each field before, in
   Main, and after, from the workspace, or said in words where a value is more than a line can show.
 - **Every tree marks what the workspace holds** (`item-marks.js`, one element in all of

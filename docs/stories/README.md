@@ -105,6 +105,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1269` | A save that went through is not reported as somebody else’s change (0.119.0) | should | S | backlog | 1263 |
 | `1321` | Health warnings are shown in the back office without being looked for (0.119.0) | should | M | backlog | 1285 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
+| `1351` | The guides of the back office are followed by a test (0.119.0) | should | L | backlog | 1125, 1349 |
 
 ### Epic D — Members and identity
 
@@ -315,6 +316,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1263` | On SQLite, a transaction is alone: no other request’s statement runs inside it (0.118.0) | must | L | in progress | — |
 | `1099` | Every note of work cut short is in the journal (0.119.0) | should | L | backlog | 1097 |
 | `1157` | Every server has a publish's files before it draws by them (0.119.0) | should | L | backlog | 1097, 1098, 1099 |
+| `1350` | An import straight into Main is all or nothing (0.119.0) | should | L | backlog | 1099, 1157, 1284 |
 | `1104` | What each operation records is listed (0.119.0) | should | S | backlog | 1093 |
 | `1105` | An operation says once what it did, and every record is written from that (0.119.0) | should | L | backlog | 1104 |
 | `1106` | A dry run is the thing itself, not written (0.119.0) | should | M | backlog | 1088 |
@@ -407,6 +409,7 @@ it.
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | in progress | 1114, 1120, 1121, 1122, 1126, 1149, 1151, 1222 |
 | `1273` | A Library folder is deleted in one step where nothing in it is in use (0.118.0) | must | M | in progress | 1119 |
 | `1327` | What a publish warns of is shown in the back office (0.119.0) | should | S | ready | 1302 |
+| `1341` | Conflicts are resolved, and not settled, wherever people read of them (0.119.0) | should | S | ready | 1333 |
 | `1291` | A deletion for good is not offered to another site (0.120.0) | could | S | ready | — |
 | `1308` | The site's own search settings are changed in Main (0.119.0) | should | S | ready | 1119 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
@@ -478,7 +481,6 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1231` | A field’s editor and settings are a value in its type’s file, not a thing of their own (0.119.0) | should | L | backlog | 1119, 1142, 1183, 1190 |
 | `1307` | A type’s groups keep the ids they were made with when the workspace is published (0.120.0) | should | M | ready | — |
 | `1285` | A type that is broken in Main can be mended, and stops no other type being saved (0.118.0) | must | M | in progress | 1119 |
-| `1337` | A field in a group or tab its type doesn’t have is refused by name (0.118.0) | must | S | in progress | — |
 
 ### Epic U — The Components tab
 

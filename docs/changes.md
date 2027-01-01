@@ -49,6 +49,8 @@ stored as a workspace is, marked `change_only` in `workspace`, or read as one wh
   nothing changed, it leaves nothing. Stopped partway, it stays as a workspace of whoever began it.
 - **Known by its id.** Several may have one name, and none takes a name from a workspace.
 - **Read only.** It can be renamed, has no colour, members or comments, and nothing more goes into it: anyone who tries is told to use *Edit in workspace* (`CHANGE_READ_ONLY`).
+- **Its conflicts with Main are settled on it** (story `1333`), on its page and by `crombolo workspace conflicts` and `workspace resolve`, which take its name or id. It stays a change with no workspace. Whoever may act on it may choose, field by field, what they may change
+  (`settling` and `settleRefused`, `workspaces.ts`). Scheduled, sent or in a release it is refused, so that nothing approved changes after its approval. Its page shows the conflict then too, with what to do first (`resolvedAfter`).
 - **Published, scheduled, sent for approval, withdrawn and discarded** as a workspace is, by the same routes. Workflows cover it, a release may hold it, and it is handed over when its
   owner leaves. One from another site is applied or rejected as before.
 - ***Edit in workspace*** makes it a workspace, with a number after its name where that is taken, and whoever pressed it in it. Scheduled, sent or in a release, it is refused, saying what to
@@ -134,6 +136,7 @@ A page taken down in one language is unpublished, and one to be put up again is 
 - **Not published yet:** what it changes, then *Scheduling* ([workspaces](workspaces.md)), then *Edit in workspace* and *Discard* for whoever may act on it. *Discard* asks first, naming all it holds. A scheduled one has no *Edit in workspace* until it is unscheduled,
   and one sent for approval has *View request* and neither of them until it is withdrawn. *Edit in workspace* puts the tab in the workspace it became and shows that.
 - **For someone who may not publish it:** *Notifications* and *Request to publish* below *Scheduling* ([workspaces](workspaces.md#request-to-publish-story-1138)). Requested, it says so in the list and on its page.
+- **Conflicts with Main** are in *Scheduling*, with both sides of each to choose from, and it is published once they are settled.
 - **From another site:** its conflicts first, each answered there by whoever may apply it, then *Apply*, off until they are settled, *Reject*, and *Reject and send back* while there is a conflict.
 - **Published:** when, by whom, what it changed, and *Undo* for whoever may. An item in the recycle bin links there, one that has left it is its name alone, and one deleted permanently says so. Undone, it says when and by whom.
   *Scheduling* stays on one published at a time, one with a time to unpublish, which it says, and one that passed pages over, which it names (`publishedTimes`).

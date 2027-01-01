@@ -142,7 +142,7 @@ export function mergeRows(workspaces) {
                     : { icon: 'icon-check', tone: 'positive', label: 'Ready to publish' }
       const merge =
         w.conflicts > 0 && !w.approvedAt && !w.goLive
-          ? { enabled: false, why: 'Settle its conflicts in the workspace first.' }
+          ? { enabled: false, why: 'Resolve its conflicts in the workspace first.' }
           : !w.mayPublish
             ? { enabled: false, why: heldWords(w) }
             : w.goLive && w.goLive.state !== 'not-published'
