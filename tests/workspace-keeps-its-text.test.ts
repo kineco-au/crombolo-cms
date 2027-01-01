@@ -27,10 +27,12 @@ describe(`a workspace keeps the text it has (${dialectUnderTest}, story 1051)`, 
             const was = (await stateOf(s, here)).get(key) as Item
             await s.ok('PUT', `/${kind}/${key}/unpublish`, { cultures: null }, here)
             await s.change(kind, key, 'Main’s own')
+            const inMain = (await stateOf(s)).get(key)?.live
             expect(await goLive(key)).toBe('done')
             const { name: is, title, live } = (await stateOf(s, here)).get(key) as Item
             expect([is, title]).toEqual([was.name, was.title] as never)
-            expect(live).not.toMatchObject({ name: 'Main’s own' })
+            // What Main has live stays so, as the workspace changed none of it.
+            expect(live).toEqual(inMain ?? { name: was.name, title: was.title })
           }))
 
       test('one Main changed and published since is live there with its own name and text', () =>
@@ -54,8 +56,8 @@ describe(`a workspace keeps the text it has (${dialectUnderTest}, story 1051)`, 
             return [...conflicts.map((c) => c.field), ...findings.map((f) => f.id.split(':')[0])]
           }
           expect(await asked()).toEqual([])
-          await s.change(kind, key, 'Main’s draft')
-          expect(await asked()).toEqual(['publishes-shared-draft'])
+          await s.change(kind, key, 'Main’s since')
+          expect(await asked()).toEqual([])
           await s.change(kind, key, 'The workspace’s', here)
           expect(await asked()).toContain('@name')
         }))

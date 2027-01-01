@@ -555,7 +555,7 @@ export async function step(
 }
 
 /** Main has it so already: nothing would be in the change an undo makes. */
-const NOTHING_LEFT = /^Nothing it changed is left to undo/
+const NOTHING_LEFT = /^Nothing it changed is left to revert/
 const AN_IMPORT = /crombolo site revert/
 /** An open workspace has taken it out of Main's bin, and keeps it (story 1151). */
 const RESTORED_ALREADY = /^".*" is restored by .* already/

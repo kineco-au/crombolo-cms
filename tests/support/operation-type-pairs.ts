@@ -845,7 +845,7 @@ async function publishUndone(t: TypeSite, before: Lines, had: readonly string[])
   await closeChanges(t.s)
   t.steps.push(`publish the undo: ${reason === undefined ? 'done' : `refused: ${reason}`}`)
   const none =
-    /^Nothing it changed is left to undo/.test(reason ?? '') && differ(before, now).length === 0
+    /^Nothing it changed is left to revert/.test(reason ?? '') && differ(before, now).length === 0
   if (none) return
   if (reason !== undefined) flag(t, 'refused', [`undoing the publish was refused: ${reason}`])
   else flag(t, 'undone', differ(before, await linesOf(t)))
