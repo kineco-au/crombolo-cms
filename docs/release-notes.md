@@ -422,6 +422,10 @@ point at `docs/stories/`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
   - An agent allowed the *content* tools changes things in a workspace and sends it for approval. Publishing it is among *all*.
   - Commands of 0.117.0 against a site of this release change Main as they did, but for `site import --to-main`, which is refused.
+- **A new site says where a change is made (1125).** The README and `AGENTS.md` that `crombolo init` writes say that Main is read only and that a change is made in a workspace. `docs/workspaces.md` opens with the rule, and the other docs say the same. No migration and no new command.
+
+  *Upgrading:* `crombolo agents refresh` brings a site's `AGENTS.md` up to date.
+
 - **Dictionary words published in a workspace are shown by every server (1286).** Where a site runs on more than one server and a workspace changed only dictionary words, the server that published it showed the new words and the others kept the old ones until another page was published. All of them now show the new words within moments, and so does an undo. It was so in 0.117.1 and before. No migration and no new command.
 
   *Upgrading:* nothing to do.

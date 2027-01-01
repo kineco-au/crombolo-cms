@@ -46,3 +46,22 @@ It takes things away, so it is said first and plainly. The words of guides and w
 - [ ] People who host are told when the release is announced, ahead of upgrading: what changes for their sites' editors and for scripts that call `crombolo`.
 - [ ] The quick fix, start to finish, is counted in clicks and written in the story. If it is more than five, what would shorten it is put to the maintainer.
 - [ ] No new `crombolo` command and no operation added: it is words.
+
+## Implementation
+
+Built on `story-1119` (6a33515fa), before `1123`, which has moved to 0.119.0.
+
+**Without `1123`.** Nothing here needs its code. Its rules for a draft in Main are still there, for a site that comes from 0.117 and for a server of 0.117 beside this one, so `docs/workspaces.md` and `docs/changes.md` still say what they do. They are `1123`'s to take out. What is said to people, that Main has no drafts, rests on `1119`, `1121` and `1122`.
+
+**Built:**
+
+- `docs/workspaces.md` opens with the rule and how a change is made, then “Which place takes what”.
+- The other docs at the root no longer say that Main is read only by a setting, and name no button that is gone. Much of `docs/changes.md`, “Direct edits”, is about what no person does any more. It now says at its start who still writes to Main.
+- `AGENTS.md` and the README of a new site, and the demo sites' READMEs, say that Main is read only and where a change is made. The words are provisional.
+- `tests/main-is-read-only-told.test.ts` holds the docs at the root, the guides, the walkthroughs and the scaffolds to it. It lists the 18 walkthrough files that wait for their words, and fails once one no longer needs to be listed.
+
+**Waiting for the maintainer,** sent as drafts and in no file: the opening of the release notes with its *Upgrading*, the note to people who host, the guides and walkthroughs, English and Spanish, and two pictures, `covered-prompt.jpg` and `publish-options.jpg`.
+
+**The quick fix.** Five presses beside the change: *Edit in workspace*, *New workspace*, *Save*, *Publish…*, *Publish*. `tests/browser/edit-in-workspace.browser.ts` goes through them on a live page.
+
+**Operations.** None is added or changed, so the pairs and sequences of `938` stay as they are.
