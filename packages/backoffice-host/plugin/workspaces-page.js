@@ -562,7 +562,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 ? html`<button
                     type="button"
                     class="status danger link"
-                    title=${`Open ${row.name} to settle them`}
+                    title=${`Open ${row.name} to resolve them`}
                     @click=${() => showWorkspace(row.key)}
                   >
                     <uui-icon name=${row.status.icon}></uui-icon>${row.status.label}
@@ -713,7 +713,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         view.conflicts > 0 && !view.approvedAt && !view.goLive
           ? html`<div class="conflict" role="status">
               <strong>${view.conflicts} conflict${view.conflicts === 1 ? '' : 's'} with Main</strong>
-              ${view.member ? html`<button type="button" class="link" @click=${() => showWorkspace(view.key, 'publish')}>Settle</button>` : nothing}
+              ${view.member ? html`<button type="button" class="link" @click=${() => showWorkspace(view.key, 'publish')}>Resolve</button>` : nothing}
               ${viewAll}
             </div>`
           : nothing
@@ -722,7 +722,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         link?.conflicts > 0
           ? html`<div class="conflict" role="status">
               <strong>${link.conflicts} conflict${link.conflicts === 1 ? '' : 's'} with ${link.site.name}</strong>
-              ${view.member ? html`<button type="button" class="link" @click=${() => showWorkspace(view.key, 'publish')}>Settle</button>` : nothing}
+              ${view.member ? html`<button type="button" class="link" @click=${() => showWorkspace(view.key, 'publish')}>Resolve</button>` : nothing}
             </div>`
           : nothing
       }

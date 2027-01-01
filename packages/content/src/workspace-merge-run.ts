@@ -1117,7 +1117,7 @@ function betweenThem(
         if (both !== undefined) taken.set(id, { workspace: workspace.name, value: both })
         else
           out.push(
-            `"${page.name}": ${fieldWords(field.field)} is changed differently in "${before.workspace}" and "${workspace.name}"; settle it in one of them.`,
+            `"${page.name}": ${fieldWords(field.field)} is changed differently in "${before.workspace}" and "${workspace.name}"; resolve it in one of them.`,
           )
       }
   return out

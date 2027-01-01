@@ -41,12 +41,14 @@ async function publishedPage(page: Page, name: string): Promise<string> {
   return made.headers()['umb-generated-resource'] as string
 }
 
-async function publishWorkspace(page: Page, workspace: string) {
+async function publishWorkspace(page: Page, workspace: string, more: string[] = []) {
   const at = `/crombolo/crombolo/api/workspaces/${workspace}/publish`
   const { findings } = (await (await page.request.get(at)).json()) as {
     findings: Array<{ id: string }>
   }
-  const done = await page.request.post(at, { data: { accept: findings.map((f) => f.id) } })
+  const done = await page.request.post(at, {
+    data: { accept: [...findings.map((f) => f.id), ...more] },
+  })
   expect(done.status(), await done.text()).toBe(200)
 }
 
@@ -162,10 +164,10 @@ test('a change from another site is applied from its page, its conflict settled 
   await expect(rowOf(page, name)).toContainText('staging.example')
   await openChange(page, name)
   const apply = scheduling(page).getByRole('button', { name: 'Apply', exact: true })
-  await expect(scheduling(page)).toContainText('Settle 1 conflict first.', { timeout: 20_000 })
+  await expect(scheduling(page)).toContainText('Resolve 1 conflict first.', { timeout: 20_000 })
   await expect(apply).toBeDisabled()
   await section(page, 'Conflicts').getByRole('button', { name: "Keep the change's" }).click()
-  await expect(section(page, 'Conflicts')).toContainText("Settled: kept the change's.", {
+  await expect(section(page, 'Conflicts')).toContainText("Resolved: kept the change's.", {
     timeout: 20_000,
   })
   await expect(apply).toBeEnabled()
@@ -199,8 +201,42 @@ test('a change made here keeps its conflict with Main on its own page, and is pu
   await expect(scheduling(page)).toContainText('Main title')
   await expect(page.getByRole('button', { name: 'Edit in workspace' })).toBeVisible()
   await scheduling(page).getByRole('button', { name: "Keep the change's" }).click()
-  await expect(scheduling(page)).toContainText("Settled: kept the change's.", { timeout: 20_000 })
+  await expect(scheduling(page)).toContainText("Resolved: kept the change's.", { timeout: 20_000 })
   await publishNow(page)
   await expect(section(page, 'What it changed')).toContainText(`Page ${name}`, { timeout: 20_000 })
   expect(await titleOf(page, key)).toBe('Our title')
+})
+
+test('a scheduled change shows its conflict, and what to do first', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push('Tree context is not set', 'repository is missing')
+  const word = Math.random().toString(36).slice(2, 7)
+  const [name, mains] = [`Timed ${word}`, `Mains ${word}`]
+  await signIn(page)
+  const key = await publishedPage(page, `Page ${name}`)
+  await change(page, { name, page: key, title: 'Our title' })
+  await change(page, { name: mains, page: key, title: 'Main title' })
+  const { items } = (await (
+    await page.request.get('/crombolo/crombolo/api/workspaces')
+  ).json()) as { items: Array<{ key: string; name: string }> }
+  const keyed = (called: string) => items.find((one) => one.name === called)?.key as string
+  const timed = await page.request.post(
+    `/crombolo/crombolo/api/workspaces/${keyed(name)}/publish`,
+    { data: { at: new Date(Date.now() + 86_400_000).toISOString() } },
+  )
+  expect(timed.status(), await timed.text()).toBe(200)
+  await publishWorkspace(page, keyed(mains), ['scheduled'])
+
+  await page.goto('/crombolo/section/content/changes')
+  await settle(page)
+  await openChange(page, name)
+  await expect(scheduling(page)).toContainText('Main title', { timeout: 20_000 })
+  await expect(scheduling(page)).toContainText('Scheduled. Unschedule it to resolve this.')
+  const keep = scheduling(page).getByRole('button', { name: "Keep the change's" })
+  await expect(keep).toHaveCount(0)
+  await scheduling(page).getByRole('button', { name: 'Unschedule' }).click()
+  await keep.click({ timeout: 20_000 })
+  await expect(scheduling(page)).toContainText("Resolved: kept the change's.", { timeout: 20_000 })
 })

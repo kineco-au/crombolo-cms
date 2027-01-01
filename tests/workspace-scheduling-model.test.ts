@@ -7,6 +7,7 @@ import {
   formButton,
   passedOverWords,
   publishingDoes,
+  resolvedAfter,
   SCHEDULING_WORDS,
   schedulingButtons,
   schedulingLines,
@@ -239,7 +240,7 @@ describe('where it stands (story 1116)', () => {
     })
     expect(labels(timed('scheduled'))).toEqual(['Change times', 'Unschedule'])
     expect(labels(timed('cannot-publish', { settle: true }))).toEqual([
-      'Settle',
+      'Resolve',
       'Change times',
       'Unschedule',
     ])
@@ -373,5 +374,44 @@ describe('who settles a conflict', () => {
     ['and nobody else', { staged: true, member: true }, false],
   ] as const)('%s', (_, workspace, may) => {
     expect(settlesConflicts(workspace)).toBe(may)
+  })
+})
+
+describe('why its conflicts wait (story 1333)', () => {
+  const can = (withdraw: boolean) => ({ can: { withdraw } })
+  const release = { key: 'r', name: 'May' }
+  test.each([
+    ['open', {}, undefined, ''],
+    [
+      'waiting, to its sender',
+      { sent: true },
+      can(true),
+      'Waiting for approval. Withdraw it to resolve this.',
+    ],
+    ['waiting, to another', { sent: true }, can(false), 'Waiting for approval.'],
+    ['waiting, before its request is read', { sent: true }, undefined, 'Waiting for approval.'],
+    [
+      'scheduled',
+      { sent: true, goLive: goLive('scheduled') },
+      undefined,
+      'Scheduled. Unschedule it to resolve this.',
+    ],
+    [
+      'scheduled, to one who may not take its time off',
+      { sent: true, goLive: goLive('cannot-publish', null, { mayUnschedule: false }) },
+      undefined,
+      'Scheduled.',
+    ],
+    ['approved', { sent: true, approvedAt: AT }, undefined, "Approved, so it can't be changed."],
+    ['requested', { sent: true, asks: {} }, undefined, "Requested, so it can't be changed."],
+    [
+      'a change in a release',
+      { changeOnly: true, release },
+      undefined,
+      'It is in the release “May”: take it out first.',
+    ],
+    ['a workspace in a release', { release }, undefined, ''],
+  ])('%s', (_, workspace, request, says) => {
+    expect(resolvedAfter({ workspace } as never, request)).toBe(says)
   })
 })

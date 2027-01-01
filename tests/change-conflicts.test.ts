@@ -154,7 +154,12 @@ describe(`conflicts of a change with no workspace (${dialectUnderTest}, story 13
     await s.ok(await settle(s, editor, key, note, 'mine'))
     await s.send(key)
     await mainChanges(s, note, 'Note of Main again')
-    expect(await refused()).toEqual([409, "Waiting for approval, so it can't be changed."])
+    expect(await refused()).toEqual([409, 'Waiting for approval. Withdraw it to resolve this.'])
+    await s.share(key, s.people.other)
+    expect(await said(await settle(s, s.people.other, key, note, 'mine'))).toEqual([
+      409,
+      'Waiting for approval.',
+    ])
   })
 
   test('are refused while it is scheduled', async () => {
@@ -163,8 +168,10 @@ describe(`conflicts of a change with no workspace (${dialectUnderTest}, story 13
     const key = await inOne(s, 'Spring', [[note, 'Note changed']])
     await s.ok(await s.merge(s.people.editor, key, { at: TOMORROW() }))
     await mainChanges(s, note, 'Note of Main')
-    const [status, message] = await said(await settle(s, s.people.editor, key, note, 'mine'))
-    expect([status, message]).toEqual([409, expect.stringContaining('cheduled')])
+    expect(await said(await settle(s, s.people.editor, key, note, 'mine'))).toEqual([
+      409,
+      'Scheduled. Unschedule it to resolve this.',
+    ])
   })
 
   test.each([

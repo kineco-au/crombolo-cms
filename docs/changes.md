@@ -50,7 +50,7 @@ stored as a workspace is, marked `change_only` in `workspace`, or read as one wh
 - **Known by its id.** Several may have one name, and none takes a name from a workspace.
 - **Read only.** It can be renamed, has no colour, members or comments, and nothing more goes into it: anyone who tries is told to use *Edit in workspace* (`CHANGE_READ_ONLY`).
 - **Its conflicts with Main are settled on it** (story `1333`), on its page and by `crombolo workspace conflicts` and `workspace resolve`, which take its name or id. It stays a change with no workspace. Whoever may act on it may choose, field by field, what they may change
-  (`settling` and `settleRefused`, `workspaces.ts`). Scheduled, sent or in a release it is refused, so that nothing approved changes after its approval.
+  (`settling` and `settleRefused`, `workspaces.ts`). Scheduled, sent or in a release it is refused, so that nothing approved changes after its approval. Its page shows the conflict then too, with what to do first (`resolvedAfter`).
 - **Published, scheduled, sent for approval, withdrawn and discarded** as a workspace is, by the same routes. Workflows cover it, a release may hold it, and it is handed over when its
   owner leaves. One from another site is applied or rejected as before.
 - ***Edit in workspace*** makes it a workspace, with a number after its name where that is taken, and whoever pressed it in it. Scheduled, sent or in a release, it is refused, saying what to

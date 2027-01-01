@@ -862,6 +862,17 @@ export const notEditable = (
         ? `It is ${sentState(workspace)}: withdraw its request first.`
         : undefined
 
+/**
+ * Story 1333: why the conflicts of one that is sent can't be answered, and what to do first where
+ * this person `may` take its time off, or withdraw it. Pure.
+ */
+export const resolvedAfter = (workspace: SentWorkspace, may: boolean): string =>
+  workspace.goLive
+    ? `Scheduled.${may ? ' Unschedule it to resolve this.' : ''}`
+    : workspace.approvedAt || workspace.asks
+      ? sentReadOnly(workspace)
+      : `Waiting for approval.${may ? ' Withdraw it to resolve this.' : ''}`
+
 /** Story 664: what is still done to a workspace waiting for approval: looking, sharing, its request. */
 const OPEN_WHILE_SENT = new Set([
   // Story 793: that its people have seen what goes live with it now.
@@ -914,7 +925,7 @@ export const COVERED = 'A workflow covers this workspace: send it for approval.'
 
 /** Story 457: what a staged workspace offers instead of being settled where it is staged. */
 export const STAGED_WHOLE =
-  'A staged change is applied whole or rejected whole: reject it, send it back to where it was made, or open it to work in to settle it here.'
+  'A staged change is applied whole or rejected whole: reject it, send it back to where it was made, or open it to work in to resolve it here.'
 
 /** Why one that is read only as it was made is not settled a part at a time. Pure. */
 export const takenWhole = (workspace: Pick<Workspace, 'stagedChanges'>): string =>
@@ -2139,6 +2150,10 @@ export function createWorkspacesApi(
   const mayApply = options.mayApplyChanges
   const NOBODY_ASKING: Client = { ipAddress: null, forwardedFor: null, source: 'job' }
 
+  /** Whether this person may take the time off one that has one. */
+  const mayUnschedule = (workspace: Workspace, principal: Principal): boolean =>
+    !workspace.release && (principal.isAdmin || mayMergeOpen(workspace, principal, mayApply))
+
   const audit = (
     by: Principal,
     action: string,
@@ -3131,8 +3146,7 @@ export function createWorkspacesApi(
                   : 'scheduled',
             reason: reasons.get(w.id) ?? null,
             ...(toSettle.has(w.id) ? { settle: true as const } : {}),
-            mayUnschedule:
-              !w.release && (principal.isAdmin || mayMergeOpen(w, principal, mayApply)),
+            mayUnschedule: mayUnschedule(w, principal),
           },
         ]
       }),
@@ -3599,9 +3613,28 @@ export function createWorkspacesApi(
             w.found.asks !== undefined,
         )
       )
-        return refused(sentReadOnly(w.found), 409)
+        return refused(
+          answersConflict(sub, member)
+            ? await whyNotResolved(w.found, call.principal)
+            : sentReadOnly(w.found),
+          409,
+        )
       return handle(call, w, sub, member)
     })
+
+  /** Whether it is a conflict answered, of an item or a file. */
+  const answersConflict = (sub: string | undefined, member: string | undefined) =>
+    (sub === 'conflicts' && !member) || (sub === 'files' && member === 'resolve')
+
+  const whyNotResolved = async (found: Workspace, principal: Principal): Promise<string> =>
+    found.release
+      ? (notEditable(found) as string)
+      : resolvedAfter(
+          found,
+          found.goLive
+            ? mayUnschedule(found, principal)
+            : (await requests.ofWorkspace(principal, found)).request?.can.withdraw === true,
+        )
 
   /**
    * Stories 1149 and 1333: a change with no workspace as its conflicts are answered while it is
@@ -5751,7 +5784,7 @@ export function createWorkspacesApi(
         if (!found.stagedChanges)
           return refused('It holds no staged change: there is nothing to send back.', 409)
         if (!found.stagedReadOnly)
-          return refused('It was opened to work in: its conflicts are settled here.', 409)
+          return refused('It was opened to work in: its conflicts are resolved here.', 409)
         if (!mayApply(principal)) return refused(APPLY_REFUSED, 403)
         if (options.mayPull && !options.mayPull(principal))
           return refused('Sending changes back takes them from this site, which needs Pull.', 403)
