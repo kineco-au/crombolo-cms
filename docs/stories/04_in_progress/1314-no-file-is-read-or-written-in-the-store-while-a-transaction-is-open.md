@@ -92,4 +92,4 @@ An extension's own transaction is held open from the extension's process, so it 
 - **Nothing left behind, and what changed meanwhile:** `tests/store-outside-transactions.test.ts`, `tests/type-refused-whole.test.ts`, `tests/server-stopped-halfway.test.ts`.
 - **A staging that fails:** `tests/staging-files.test.ts`, `tests/site-staging-again.test.ts`.
 - **A store asked inside a transaction** fails any test (`tests/store-in-transaction.test.ts`, `docs/testing.md`). It names the call and who opened the transaction. The two left to story 1315 are listed there.
-- **An extension's own transaction:** `docs/operations.md`.
+- **An extension's own transaction:** `docs/extensions.md`.
