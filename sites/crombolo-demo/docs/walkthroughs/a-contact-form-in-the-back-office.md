@@ -48,7 +48,7 @@ bun start
 
 ### Say what it asks
 
-Open **Site**, then **Components**. From the actions beside **Content types**, choose **New content type…**, then **Form**, and name it *Contact message*.
+Open **Site**. At the end of the menu under it, choose the plus, **New workspace**. Name it *Contact form* and choose **Create**. Then open **Components**. From the actions beside **Content types**, choose **New content type…**, then **Form**, and name it *Contact message*.
 
 Choose **Add a field** for each question: *Name*, with the data type **Textstring**; *Email*, with **Email address**; and *Message*, with **Textarea**. Tick **Mandatory** on each, and choose **Submit**. Then choose **Save**.
 
@@ -64,13 +64,13 @@ From the actions beside **Forms**, choose **New form**. Name it *Contact us*, ch
 
 In the code, change *Thank you.* to *Thank you. We'll write back once the bread is out.*, and choose **Save**.
 
-> You'll see *Saved*. A field you take out of the code is marked *Not placed* in the panel.
+> You'll see *Saved to Contact form*. A field you take out of the code is marked *Not placed* in the panel.
 
 ## Show it
 
 ### Put it on the page
 
-Open **Content**, then **Home**. Under **Contact form**, choose *Contact us*, and choose **Save and publish**.
+Open **Content**, then **Home**. Under **Contact form**, choose *Contact us*, and choose **Save**. Choose **Publish** beside the workspace's name, then **Publish** on the page that opens: the form and the page go live together.
 
 > You'll see the form at <http://localhost:8080/>. Fill it in and send it, and the page says your thank-you.
 

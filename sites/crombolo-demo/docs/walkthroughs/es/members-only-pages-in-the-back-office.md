@@ -58,13 +58,13 @@ Abre **Members**, luego **Member Groups**, y elige **Create**. Llámalo *Custome
 
 ### Añade las páginas
 
-Abre **Site** y después **Content**. Debajo de **Home**, crea una **Sign-in page** llamada *Sign in* y una **Page** llamada *Members*, cada una con su título, y elige **Save and publish** en cada una.
+Abre **Site**. Al final del menú que hay debajo, elige el signo más, **New workspace**. Llámalo *Members* y elige **Create**. Después, en **Content**, crea debajo de **Home** una **Sign-in page** llamada *Sign in* y una **Page** llamada *Members*, cada una con su título, y elige **Save** en cada una.
 
 > Verás *Sign in* y *Members* debajo de **Home**.
 
 ### Reserva la página para los miembros
 
-Abre *Members* y, en sus acciones, elige **Public Access**. Elige **Group based protection**, luego **Next**, y elige el grupo **Customers**. En **Login Page** elige *Sign in*, en **Error Page** elige *Home*, y elige **Setup**.
+Abre *Members* y, en sus acciones, elige **Public Access**. Elige **Group based protection**, luego **Next**, y elige el grupo **Customers**. En **Login Page** elige *Sign in*, en **Error Page** elige *Home*, y elige **Setup**. Después elige **Publish** junto al nombre del espacio de trabajo y **Publish** en la página que se abre.
 
 > Verás *Public access setting created*. A quien no haya iniciado sesión se le muestra la página de inicio de sesión, y a un miembro de fuera del grupo, la página de inicio.
 

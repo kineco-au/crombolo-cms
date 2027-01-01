@@ -1,5 +1,5 @@
 ---
-title: Undo a published workspace
+title: Revert a published workspace
 summary: Take back everything a workspace published, in one step.
 order: 29
 start: your-first-site
@@ -31,7 +31,7 @@ bunx crombolo changes
 
 > You'll see what was published, newest first, each with its id. *Winter hours* is at the top.
 
-### See what undoing it would do
+### See what reverting it would do
 
 ```sh
 bunx crombolo revert <the id>
@@ -39,25 +39,23 @@ bunx crombolo revert <the id>
 
 > You'll see `Home  goes back`, then `Nothing was reverted: --yes reverts it.`
 
-### Undo it
+### Revert it
 
 ```sh
 bunx crombolo revert <the id> --yes
 ```
 
-> You'll see `made the change "Undo Winter hours"`, and the command that publishes it. The home page is as it was until then.
+> You'll see `made the change "Revert of Winter hours"`, and the command that publishes it. The home page is as it was until then.
 
-### Publish the undo
+### Publish the revert
 
 ```sh
-bunx crombolo changes publish "Undo Winter hours" --yes
+bunx crombolo changes publish "Revert of Winter hours" --yes
 ```
 
 > The home page reads as it did before.
 
-> **Changed again since?** If someone has changed one of the same pages after the workspace was published, nothing is undone and the page is named. Go back on that page alone with `content rollback`.
-
-> **Want the work back?** Undo the undo: it is in `crombolo changes` too, as *Undo Winter hours*. To carry on with it before it goes live, make that undo a workspace with `crombolo changes edit`, and publish the workspace when it is ready.
+> **Want the work back?** Revert the revert, by its id: it is in `crombolo changes` too, as *Revert of Winter hours*. To carry on with it before it goes live, make that change a workspace with `crombolo changes edit`, and publish the workspace when it is ready.
 
 ### Where next
 

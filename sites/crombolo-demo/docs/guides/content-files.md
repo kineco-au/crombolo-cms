@@ -66,7 +66,7 @@ A Library folder can have a `.folder.ts` to name it, and `content/dictionary.ts`
 ```bash
 crombolo site build --check            # every problem, with its file and line
 crombolo site apply --dry-run          # what applying would change
-crombolo site apply          # apply it, and publish it
+crombolo site apply          # apply it, as a change to publish
 crombolo content export --all    # content files from everything already in a site
 crombolo start --bundle .                # apply it before serving, once for each change
 ```
@@ -100,7 +100,7 @@ Applying unchanged files changes nothing. Change a file and apply again, and tha
 
 An edit made in the back office since the last apply is kept, not overwritten. Only when the same thing changed in both places does `site apply` stop and ask, and `--resolve` answers it.
 
-Every apply is a run that `crombolo site revert <run>` undoes. `crombolo site runs` lists them.
+Every apply is a change that `crombolo revert <change>` takes back. `crombolo changes` lists them.
 
 ## A whole site as one bundle
 

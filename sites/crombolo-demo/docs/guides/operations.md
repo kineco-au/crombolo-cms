@@ -131,16 +131,16 @@ bunx crombolo recycle-bin empty --older-than 30
 
 Deletes what has been in the recycle bin for more than the given number of days, media files included. It asks first unless you pass `--yes`, and `--dry-run` lists what would go. `--content` or `--media` limits it to one bin.
 
-## Undoing a change
+## Going back to an earlier version
 
 A page's history, rolling it back, and what is in the recycle bin, without opening the back office:
 
 ```sh
 bunx crombolo content history /Home                       # its versions, newest first, and what each changed
 bunx crombolo content history /Home --culture fr-FR       # only what touched French
-bunx crombolo content history compare /Home previous      # that version against the draft
+bunx crombolo content history compare /Home previous      # that version against the one now
 bunx crombolo content history show /Home previous --diff  # what that version would change
-bunx crombolo content rollback /Home previous --workspace "My changes" --new   # make it the draft, and publish it
+bunx crombolo content rollback /Home previous --workspace "My changes" --new   # bring it back, in a workspace
 bunx crombolo content rollback /Home 1040 --culture fr-FR --workspace "My changes" --new # bring back French alone
 bunx crombolo content rollback /Home 1040 --property hero --workspace "My changes" --new # bring back one property
 bunx crombolo workspace publish "My changes" --yes
@@ -149,7 +149,7 @@ bunx crombolo recycle-bin list                            # what is in the bin, 
 bunx crombolo recycle-bin restore "/Home/Visit us"        # put it back, with what was below it
 ```
 
-A version is named by the key `content history` prints, or by `previous` or `latest-published`. A Library item has a history too: name it `library:/Menus/Main`. Rolling back makes a draft and publishes nothing unless you say `--publish`; it goes through the same checks as the back office, approvals included, and each language it brings back must be one you may edit. In the back office the same is the History tab of a page or Library item. If the place an item came from has gone, restoring it asks for another with `--to`. Each takes `--profile` to act on a hosted site, as the person signed in to it.
+A version is named by the key `content history` prints, or by `previous` or `latest-published`. A Library item has a history too: name it `library:/Menus/Main`. Rolling back changes the page in the workspace, and nothing is live until that is published. It goes through the same checks as the back office, approvals included, and each language it brings back must be one you may edit. In the back office the same is the History tab of a page or Library item. If the place an item came from has gone, restoring it asks for another with `--to`. Each takes `--profile` to act on a hosted site, as the person signed in to it.
 
 ## Members
 

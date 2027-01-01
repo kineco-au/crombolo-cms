@@ -72,7 +72,7 @@ CROMBOLO_REMOTE_PROTECTED=false         # true by default: a push needs extra pe
 </tr>
 <tr>
 <td><code>content</code></td>
-<td>also bundles of content and media, applied and undone</td>
+<td>also bundles of content and media, applied and reverted</td>
 </tr>
 <tr>
 <td><code>all</code></td>
@@ -238,7 +238,7 @@ git commit -am &quot;Add the CRM bundle&quot;
 bunx crombolo site deploy --profile production
 </code></pre>
 <p>A bundle you have as a file goes the same way: <code>bunx crombolo extension install ./acme-crm-1.2.0.tgz</code> copies it into <code>bundles/</code> and installs it from there. Commit <code>bundles/</code> with <code>package.json</code> and <code>bun.lock</code>, and the deploy carries it.</p>
-<p>It needs the remote at <code>all</code>, <strong>Change a site&#39;s structure and code</strong> and <strong>Install code on this site</strong>. The code it installs runs once the remote restarts; <code>--no-restart</code> leaves that to <code>crombolo restart --profile production</code>. If the new server does not start, the old one keeps serving and the deploy prints the <code>site revert</code> that undoes it.</p>
+<p>It needs the remote at <code>all</code>, <strong>Change a site&#39;s structure and code</strong> and <strong>Install code on this site</strong>. The code it installs runs once the remote restarts; <code>--no-restart</code> leaves that to <code>crombolo restart --profile production</code>. If the new server does not start, the old one keeps serving and the deploy prints the <code>revert</code> that takes it back.</p>
 <h2 id="long-transfers">Long transfers</h2>
 <p>Each pull and push runs as a job at the remote, so a site behind a load balancer needs nothing special. The command line waits for up to 30 minutes by default (<code>--timeout</code>, in seconds). If it gives up, the job carries on at the remote, and you can pick it up again with the id it printed:</p>
 <pre><code class="language-sh">bunx crombolo remote job 7c0e2d4a-… --profile staging
@@ -347,7 +347,7 @@ CROMBOLO_REMOTE_PROTECTED=false         # true by default: a push needs extra pe
 </tr>
 <tr>
 <td><code>content</code></td>
-<td>also bundles of content and media, applied and undone</td>
+<td>also bundles of content and media, applied and reverted</td>
 </tr>
 <tr>
 <td><code>all</code></td>
@@ -513,7 +513,7 @@ git commit -am &quot;Add the CRM bundle&quot;
 bunx crombolo site deploy --profile production
 </code></pre>
 <p>A bundle you have as a file goes the same way: <code>bunx crombolo extension install ./acme-crm-1.2.0.tgz</code> copies it into <code>bundles/</code> and installs it from there. Commit <code>bundles/</code> with <code>package.json</code> and <code>bun.lock</code>, and the deploy carries it.</p>
-<p>It needs the remote at <code>all</code>, <strong>Change a site&#39;s structure and code</strong> and <strong>Install code on this site</strong>. The code it installs runs once the remote restarts; <code>--no-restart</code> leaves that to <code>crombolo restart --profile production</code>. If the new server does not start, the old one keeps serving and the deploy prints the <code>site revert</code> that undoes it.</p>
+<p>It needs the remote at <code>all</code>, <strong>Change a site&#39;s structure and code</strong> and <strong>Install code on this site</strong>. The code it installs runs once the remote restarts; <code>--no-restart</code> leaves that to <code>crombolo restart --profile production</code>. If the new server does not start, the old one keeps serving and the deploy prints the <code>revert</code> that takes it back.</p>
 <h2 id="long-transfers">Long transfers</h2>
 <p>Each pull and push runs as a job at the remote, so a site behind a load balancer needs nothing special. The command line waits for up to 30 minutes by default (<code>--timeout</code>, in seconds). If it gives up, the job carries on at the remote, and you can pick it up again with the id it printed:</p>
 <pre><code class="language-sh">bunx crombolo remote job 7c0e2d4a-… --profile staging

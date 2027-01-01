@@ -21,7 +21,7 @@ Elige **Found nothing**.
 
 ### Añade un sinónimo
 
-Junto a una búsqueda, elige **Add synonym**. Añade las palabras que usan tus páginas para lo mismo y elige **Save**.
+Junto a una búsqueda, elige **Add synonym** y después **Edit in workspace**. Añade las palabras que usan tus páginas para lo mismo y elige **Save**. Abre **Site**, elige **Publish** junto al nombre del espacio de trabajo y después **Publish** en la página que se abre.
 
 > Verás las palabras en **Synonyms**. En **Site searches**, **Edit synonyms** está en su lugar. Una búsqueda de una palabra encuentra ahora las páginas que tienen las otras.
 
@@ -31,4 +31,4 @@ Junto a una búsqueda, elige **Add synonym**. Añade las palabras que usan tus p
 
 Abre **Settings**, después **Search** y después **Synonyms**.
 
-> Verás todos los grupos de palabras, para editarlos o eliminarlos.
+> Verás todos los grupos de palabras. Elige **Edit in workspace** para cambiar o eliminar uno.

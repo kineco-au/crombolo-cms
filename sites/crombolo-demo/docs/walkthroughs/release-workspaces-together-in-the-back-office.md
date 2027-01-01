@@ -14,9 +14,9 @@ A release is a set of workspaces that go live together. Everything here is done 
 
 ### Let pages go under Home
 
-Let a page sit beneath another. Open **Site**, then **Components**, and choose **Page** under **Content types**. On **Settings**, choose **Choose** under **Allowed child node types**, pick **Page**, and choose **Choose** again. Then choose **Save**.
+Let a page sit beneath another. Open **Site**, then **Components**, and choose **Page** under **Content types**. Choose **Edit in workspace**. On **Settings**, choose **Choose** under **Allowed child node types**, pick **Page**, and choose **Choose** again. Choose **Save**. Choose **Publish** beside the workspace's name, then **Publish** on the page that opens.
 
-> You'll see **Page** in the list.
+> You'll see it's *Published*. A page can now go under another.
 
 ### Make the first
 
@@ -40,13 +40,13 @@ Open **Releases**, the last tab at the top, and choose **New release**. Name it 
 
 > **Does a workspace need approval?** The release waits for it, and says which workspace it is waiting for.
 
-## Settle a conflict
+## Resolve a conflict
 
 ### Pick a title
 
 A conflict is when two workspaces change the same thing in different ways, such as the title of one page. It can happen when you put them in a release, or later if someone changes one of them. Changes to different parts of a page don't conflict.
 
-Both workspaces change the home page's title, so the release says **1 conflict**. Choose **Settle**, and pick the title from *Spring menu*.
+Both workspaces change the home page's title, so the release says **1 conflict**. Choose **Resolve**, pick the title from *Spring menu*, and choose **Resolve**.
 
 > You'll see the release is **Ready**. *Opening hours* now has the title you picked. If it had been approved, it would need approval again.
 
@@ -54,13 +54,13 @@ Both workspaces change the home page's title, so the release says **1 conflict**
 
 ### Schedule it
 
-Choose **Schedule**, pick a date and time, and choose **Schedule** again.
+Select **At a time**, give a date and time, and choose **Schedule**.
 
 > You'll see **Scheduled**, and when it goes live. Neither workspace can be changed while it waits.
 
 ### Publish it now instead
 
-Choose **Unschedule**. Then choose **Publish**, leave **Now** selected, and choose **Publish** again.
+Choose **Unschedule**. Then leave **Now** selected and choose **Publish**.
 
 > You'll see the new title and the *Opening hours* page on the site, live together. The release is under **Published**.
 

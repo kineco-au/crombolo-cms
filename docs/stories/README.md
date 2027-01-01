@@ -407,7 +407,6 @@ it.
 | `1088` | A workspace reads an item’s place from one module (0.119.0) | must | L | ready | 1087, 1141 |
 | `1089` | An undo puts an item back by the same rules (0.119.0) | should | M | backlog | 1088, 1119 |
 | `1347` | A revert with later changes opens a workspace to resolve them in (0.119.0) | should | L | backlog | 1119, 1302, 1325, 1333 |
-| `1349` | Edit in workspace is one click, and a workspace is renamed from the bar (0.118.0) | must | M | in progress | 1119 |
 | `1357` | The code editor knows the workspace's types (0.118.0) | must | S | in progress | 392, 747, 1114 |
 | `1324` | What is done in a workspace is undone and redone one step at a time (0.119.0) | should | L | backlog | 1087, 1325 |
 | `1323` | A workspace has one Delete, and no recycle bin (0.119.0) | should | L | backlog | 1087, 1324 |
@@ -455,6 +454,8 @@ it.
 | `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
 | `1352` | A page brought back from the recycle bin isn't shown as live in its history (0.119.0) | should | S | ready | 1151 |
 | `1356` | Save waits for any file that is on its way (0.119.0) | should | S | ready | 1355 |
+| `1359` | The bar shows Publish as soon as something is restored (0.119.0) | should | S | ready | — |
+| `1360` | Six small things that the guides' walk found are put right (0.119.0) | should | S | ready | — |
 
 ### Epic T — Types and templates
 
