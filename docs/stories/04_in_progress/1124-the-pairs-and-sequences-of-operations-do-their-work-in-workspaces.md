@@ -35,15 +35,15 @@ The pairs and sequences of `938`, with the second site of `1049`, do many of the
 
 ## Acceptance criteria
 
-- [ ] Each operation that was done in Main is done in a workspace that is then published, by the same commands and requests a person would use.
-- [ ] What a person does in one step is done as a change with no workspace (`1148`), and is tried against a workspace that changes the same thing, both ways round and with the second site.
-- [ ] Two workspaces that change the same thing and are published one after the other take the place of Main and a workspace changing it, so that nothing that was tried goes untried. The story says what, if anything, can no longer happen and is dropped.
-- [ ] Each kept sequence in `tests/support/operation-sequences-kept.ts` is rewritten the same way and still fails without its fix, shown for five of them, or is dropped with why.
-- [ ] The number of pairs and of sequences tried is said before and after, in `docs/testing.md`.
-- [ ] A random run of ten minutes on SQLite and five on Postgres, with the second site, finds nothing or each thing found is in a story.
-- [ ] The nightly run (`1033`) and `1100` use these, with no sequence of the old places left.
-- [ ] No new `crombolo` command and no operation added: it moves those there are.
-- [ ] No test of this story's is left that has a server write to Main: `aboutMain('1124')` and `writesMain: '1124'` are used nowhere, the rows of `docs/testing.md` under this number are gone, and the number in `tests/main-writes.test.ts` falls with them.
+- [x] Each operation that was done in Main is done in a workspace that is then published, by the same commands and requests a person would use.
+- [x] What a person does in one step is done as a change with no workspace (`1148`), and is tried against a workspace that changes the same thing, both ways round and with the second site.
+- [x] Two workspaces that change the same thing and are published one after the other take the place of Main and a workspace changing it, so that nothing that was tried goes untried. The story says what, if anything, can no longer happen and is dropped.
+- [x] Each kept sequence in `tests/support/operation-sequences-kept.ts` is rewritten the same way and still fails without its fix, shown for five of them, or is dropped with why.
+- [x] The number of pairs and of sequences tried is said before and after, in `docs/testing.md`.
+- [x] A random run of ten minutes on SQLite and five on Postgres, with the second site, finds nothing or each thing found is in a story.
+- [x] The nightly run (`1033`) and `1100` use these, with no sequence of the old places left.
+- [x] No new `crombolo` command and no operation added: it moves those there are.
+- [x] No test of this story's is left that has a server write to Main: `aboutMain('1124')` and `writesMain: '1124'` are used nowhere, the rows of `docs/testing.md` under this number are gone, and the number in `tests/main-writes.test.ts` falls with them.
 
 ## Implementation
 
@@ -69,3 +69,15 @@ A site that an earlier release left with drafts is still tried, in `tests/change
 | `kept-at-the-top`, `workspace-nothing-lost` (4) | As before | What Main has in its bin is deleted there by the bin's own request |
 
 **Found by the random runs, 2027-01-01.** Ten minutes on SQLite (1,382 sequences) and five on Postgres (97), with the second site. One fault was new: media stand in another order on the other site after an undo. It waits for `1079`, where it is written down, and the random runs know it by where it comes.
+
+**Five fixes, each taken out by itself,** and the kept sequences that fail without it:
+
+| Fix | What fails |
+|---|---|
+| `1051`, a workspace has its own text where it took the item down | “down, taken down there, changed in Main, then set to go live” and two like it, of a page and a Library item |
+| `1150`, what is in the recycle bin is changed only by what may change it | “binned with what it is in, moved out, then the first undone” and nine more |
+| `1159`, undoing one of a sort puts each item back where it was | “put in order in a workspace, and one of them undone”, the same carried, “and another beside it undone” (pages and media), and “put in order and binned, and another undone” |
+| `1247`, a move into what Main has since binned counts for nothing | “deleted in a workspace, what it was moved into deleted in Main”, “made and deleted in Main with what it was in, then deleted in a workspace”, and “put in order in what was moved to what Main bins” (pages and media) |
+| `1265`, a copy takes what is below an item where the workspace has it | “copied in a workspace that moved it, once Main has binned it” and “copied in what a workspace moved, once Main has binned that” |
+
+**Both fixes of `1141`** pass every kept sequence when taken out, as they did before this story for the first of them. They are held by `workspace-same-move.test.ts`: without the first, five of its tests fail; without the second, the two written here, “binned with what they are in, none is put in order there, nor said to be”.
