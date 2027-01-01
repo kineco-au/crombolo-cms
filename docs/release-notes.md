@@ -529,6 +529,11 @@ point at `docs/stories/`.
 
   *Upgrading:* on such a site, delete the `crombolo.sqlite` that was made in its folder, once you have made sure that the site is on Postgres. Then run `crombolo upgrade` and look at what it applies.
 - **`crombolo workspace publish` ends once it has published an extension's setting, on Postgres too (1287).** It published, and then went on for five minutes, or for as long as it was left where the extension has routes of its own, so a script waited. Since 0.112.0, on Postgres only. No setting was lost by stopping it.
+- **A large upload holds nobody else up (1314).** While a page, a media item or a Library item was saved with an uploaded file, others who saved one of the same kind waited until the file was copied to where files are stored. On Postgres a copy of over a minute was undone. The file is now copied first, and what the person may do and where the item goes are asked again after it. A save that is refused or fails leaves no file behind. Putting back media that an undo restores, and publishing, no longer ask the store for files in the middle of their work either.
+
+  **If you read the file store directly:** a page's uploaded file is now kept under `files/<item>/<number>/<name>` with a random number for each upload, where it was the number of the version. Files stored before keep their address. Read a file's address from the value that holds it, and don't work it out from the version.
+
+  No migration and no new command. `docs/operations.md`, "Media storage".
 - **On SQLite, one person's work is not undone with another's (1263).** While one person tried a publish out, or had one refused, what somebody else did in the same moment was done inside it, and undone with it. A workspace they had opened or a page's old address was gone, though the site had said it was done.
   - What is asked while a publish, an undo or an import writes now waits until that has ended, and is then done. Behind a very long one a save can wait as long as that takes; it isn't refused for it.
   - A workspace lost as it was opened left its files, and the next to be opened could answer a server error. They are cleared as a workspace opens, and `crombolo content check` and `crombolo upgrade check` name what is left.

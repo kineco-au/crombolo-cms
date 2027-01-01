@@ -556,7 +556,11 @@ handle, on the connection that reaches only its tables (Part 4 of
 reads or writes rows (`extension-sql.ts`). That refuses `ATTACH`, `PRAGMA`,
 `RESET ROLE`, `SET ROLE`, `set_config`, `COPY` and a second statement. The
 extension never holds a connection or a credential. Transactions are held open
-in the CMS between `begin` and `commit`.
+in the CMS between `begin` and `commit`, for as long as the extension takes: what
+it waits for inside one, such as another service, its own tables wait for too. On
+Postgres one that runs no statement for 60 seconds is ended, and what it wrote is
+undone. Ask another service before `begin`. Nothing of the site waits for it, as
+these tables have a connection of their own.
 
 On Postgres the connection is the CMS's, confined with `SET LOCAL ROLE` to the
 extension's role, which owns its schema and nothing else. The statement check

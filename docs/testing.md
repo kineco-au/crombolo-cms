@@ -1573,6 +1573,19 @@ those files. What the site is afterwards is the work done, or not begun.
 wait again; how far the server has got by then is the machine's, so run it a few times. Then name the point and add it above. It runs each
 night for ten minutes on each database, after the sequences.
 
+## A file store asked inside a transaction
+
+A store may take minutes, and whoever needs what the transaction holds waits with it: on SQLite everybody, and on Postgres the transaction is ended after 60
+seconds without a statement (story 1314). So a test fails where the store of files on disk is asked for anything while a transaction is open. It is told what was
+asked, where, and where the transaction began (`tests/support/store-in-transaction.ts`). A lock alone is no transaction. Servers and commands a test starts as
+processes of their own aren't watched.
+
+Ask the store before the transaction, or after the commit (`doAfter`). Where only the write itself learns what it needs, ask with `beforehand`
+(`packages/data/src/beforehand.ts`): the write is undone, the work is done with no lock held, and the write runs again from its start. It runs four times at
+most, and is then answered as busy.
+
+What does so still is in that file's `KNOWN`, by the function that asks, with the story that will mend it.
+
 ## A connection waited for
 
 On SQLite a transaction has the one connection from its beginning to its end, and what anybody else asks waits (story 1263,

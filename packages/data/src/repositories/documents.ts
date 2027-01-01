@@ -58,6 +58,7 @@ import {
   withBlocksExposed,
   withSharedFieldsNamed,
 } from '@crombolo/core'
+import { keyMade, withBeforehand } from '../beforehand.ts'
 import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.ts'
 import {
   allPlaces,
@@ -1183,7 +1184,9 @@ export class DocumentRepository {
    * it, so several writes commit together or not at all (story 170).
    */
   async atomically<T>(fn: (repo: DocumentRepository, tx: Db) => Promise<T>): Promise<T> {
-    return this.#withTree(() => this.#db.transaction((tx) => fn(this.#child(tx, []), tx)))
+    return withBeforehand(() =>
+      this.#withTree(() => this.#db.transaction((tx) => fn(this.#child(tx, []), tx))),
+    )
   }
 
   /** The same repository, on the same handle and inside the same lock, for another kind (story 390). */
@@ -4136,7 +4139,14 @@ export class DocumentRepository {
     await this.#create(input, false)
   }
 
-  async #create(sent: SaveDocumentInput, answer: boolean): Promise<DocumentAggregate | undefined> {
+  #create(sent: SaveDocumentInput, answer: boolean): Promise<DocumentAggregate | undefined> {
+    return withBeforehand(() => this.#createOnce(sent, answer))
+  }
+
+  async #createOnce(
+    sent: SaveDocumentInput,
+    answer: boolean,
+  ): Promise<DocumentAggregate | undefined> {
     return this.#withTree(async () =>
       this.#db.transaction(async (tx) => {
         const repo = this.#child(tx)
@@ -4160,7 +4170,7 @@ export class DocumentRepository {
           : await repo.#namedAt(normaliseUuid(input.key), parentId, input.variants)
         const name = (await repo.#treeName(variants)) ?? ''
         const node = await repo.nodes.create({
-          key: input.key,
+          key: input.key ?? keyMade(),
           parentId,
           // A page made in a workspace is its own until it is merged (story 375).
           objectType:
@@ -4632,7 +4642,7 @@ export class DocumentRepository {
     input: SaveDocumentInput,
     options: WriteAnswer = {},
   ): Promise<DocumentAggregate | undefined> {
-    return this.#withTree(() => this.#update(input, options.answer))
+    return withBeforehand(() => this.#withTree(() => this.#update(input, options.answer)))
   }
 
   async #update(sent: SaveDocumentInput, answer = true): Promise<DocumentAggregate | undefined> {

@@ -58,6 +58,7 @@ import {
   UnknownPropertyError,
   WorkspaceRefusedError,
   WriteRejectedError,
+  withBeforehand,
 } from '@crombolo/data'
 import { closedInBin, openInBin } from './access-pages.ts'
 import { actorName, actorUserKey, type MediaActor } from './actor.ts'
@@ -1760,8 +1761,18 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         if (error instanceof WriteRejectedError) return refusalFrom(error)
         throw error
       })
+  /** Story 1314: run again once its uploads are copied, its rights and rules asked anew. */
+  const withUploads =
+    <A extends unknown[], T extends object>(write: (...args: A) => Promise<Result<T>>) =>
+    (...args: A) =>
+      withBeforehand(
+        () => write(...args),
+        (done) => done.ok,
+      )
   const answering = {
     ...operations,
+    create: withUploads(operations.create),
+    save: withUploads(operations.save),
     trash: answered(operations.trash),
     trashMany: answered(operations.trashMany),
     delete: answered(operations.delete),

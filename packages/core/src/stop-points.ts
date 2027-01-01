@@ -24,6 +24,8 @@ export type StopPoint =
   | 'redirects:to-record'
   /** An upload is copied to where it is served from, and nothing saved names it yet. */
   | 'media:placed'
+  /** The same, of a File's upload. */
+  | 'media:file-placed'
   /** An import has its files staged and its media placed, and its content isn't in. */
   | 'import:staged'
   /** An import's content has committed, and none of its files are in place. */

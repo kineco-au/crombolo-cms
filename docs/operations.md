@@ -336,9 +336,16 @@ Three things follow from the interface rather than from any one store:
   committed, so a save that is refused can be sent again with the same upload
   (story 963).
 - **Files' uploads.** The body of a File in the content tree is kept under
-  `files/`, each version its own. The hourly clean-up, where version clean-up is
-  on, removes one no version names once it has gone unnamed for an hour, so
-  never one that is being saved.
+  `files/`, each version its own, at an address with a random number for each
+  upload ([`rendering.md`](rendering.md), "Where the bytes live"). The hourly
+  clean-up, where version clean-up is on, removes one no version names once it
+  has gone unnamed for an hour, so never one that is being saved.
+- **No file is waited for inside a transaction.** A save copies its uploads
+  before its transaction, with no lock held, so the site goes on however long
+  the store takes (story 1314). It then runs from its start: what the person may
+  do, where the item goes and what its fields ask are read again. A save that
+  isn't made takes its copies out again. One a server stopped in leaves them to
+  the next start or the hourly clean-up.
 
 Writing another store is implementing those four verbs;
 `tests/media-store.test.ts` drives the whole media library against one backed by

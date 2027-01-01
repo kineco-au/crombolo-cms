@@ -24,6 +24,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
+import { storeAsked } from '@crombolo/data/store'
 
 export interface StoredFile {
   key: string
@@ -161,6 +162,7 @@ export function fileSystemMediaStore(
     description: base,
 
     async get(key) {
+      storeAsked(`for ${key}`)
       const path = pathOf(key)
       if (!path || !existsSync(path)) return undefined
       const stat = statSync(path)
@@ -172,13 +174,20 @@ export function fileSystemMediaStore(
         // Size and mtime are what a web server would use, and they are cheap.
         etag: `${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}`,
         contentType: file.type || contentTypeFor(key),
-        bytes: () => file.bytes(),
-        stream: async () => file.stream(),
+        bytes: () => {
+          storeAsked(`for the bytes of ${key}`)
+          return file.bytes()
+        },
+        stream: async () => {
+          storeAsked(`for the bytes of ${key}`)
+          return file.stream()
+        },
         localPath: path,
       }
     },
 
     async put(key, body) {
+      storeAsked(`to keep ${key}`)
       const path = pathOf(key)
       if (!path) throw new Error(`"${key}" is not a usable media key.`)
       mkdirSync(dirname(path), { recursive: true })
@@ -186,6 +195,7 @@ export function fileSystemMediaStore(
     },
 
     async delete(key) {
+      storeAsked(`to delete ${key}`)
       const path = pathOf(key)
       if (!path || !existsSync(path)) return
       rmSync(path, { recursive: true, force: true })
@@ -195,6 +205,7 @@ export function fileSystemMediaStore(
     },
 
     async list(keyPrefix) {
+      storeAsked(`what is under ${keyPrefix}`)
       // A prefix names a folder as often as a key, so `.temp/<id>/` and
       // `.temp/<id>` mean the same thing here.
       const trimmed = keyPrefix.replace(/\/+$/, '')

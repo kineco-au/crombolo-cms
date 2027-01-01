@@ -105,7 +105,7 @@ export function fileKindOf(name: string): FileKind | undefined {
 
 /** A File's body when it is an upload, as it is stored. */
 export interface FileUpload {
-  /** Its key in the site's file store: `files/<item key>/<version>/<name>`. */
+  /** Its key in the site's file store: `files/<item key>/<number>/<name>`. */
   src: string
   name: string
   size: number
@@ -140,9 +140,9 @@ export function fileTextOf(value: unknown): string | undefined {
   return fileUploadOf(value) ? undefined : value
 }
 
-/** The store key of a File's upload: `files/<item key>/<version>/<name>`. Pure. */
-export function fileObjectKey(itemKey: string, version: number | string, name: string): string {
-  return `${FILE_OBJECT_PREFIX}${itemKey.toLowerCase()}/${version}/${name}`
+/** The store key of a File's upload: `files/<item key>/<number>/<name>`, the number another for each upload. Pure. */
+export function fileObjectKey(itemKey: string, number: number, name: string): string {
+  return `${FILE_OBJECT_PREFIX}${itemKey.toLowerCase()}/${number}/${name}`
 }
 
 /** Whether a store key is a File's upload, which nothing but its File serves. Pure. */

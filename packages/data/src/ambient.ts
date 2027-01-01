@@ -11,6 +11,8 @@ export interface AmbientTransaction<T> {
   after?: Set<(db: unknown) => Promise<void>>
   /** The transaction this one was begun in, on another database's connection. */
   within?: AmbientTransaction<unknown> | undefined
+  /** Where it began, while a test watches (`StoreWatch`). */
+  began?: Error | undefined
 }
 
 export const ambient = new AsyncLocalStorage<AmbientTransaction<unknown>>()
@@ -40,6 +42,28 @@ export function writingIn(db: { locks: unknown }): AmbientTransaction<unknown> |
   const store = ambient.getStore()
   const tx = store?.tx as { locks: unknown } | undefined
   return store && tx && !store.lockOnly && tx.locks === db.locks ? store : undefined
+}
+
+/** What a test hears of a file store asked while a transaction is open (story 1314); on the global, as `QueueWatch` is. */
+export interface StoreWatch {
+  asked(call: Error, began: Error | undefined): void
+}
+const WATCH = Symbol.for('crombolo.store.transactions')
+const storeWatch = () => (globalThis as { [WATCH]?: StoreWatch })[WATCH]
+
+/** Where a transaction that begins now begins, for the watch. */
+export const beganHere = (): Error | undefined =>
+  storeWatch() && new Error('The transaction began here')
+
+/** Said by a file store before it does anything: what it does is never to be waited for by a transaction. */
+export function storeAsked(call: string): void {
+  const watch = storeWatch()
+  if (!watch) return
+  for (let at = ambient.getStore(); at; at = at.within)
+    if (at.tx && !at.lockOnly) {
+      watch.asked(new Error(`The store was asked ${call}`), at.began)
+      return
+    }
 }
 
 /** Aborted when the lock this chain holds was held past its bound (story 559). */

@@ -32,6 +32,7 @@ import {
   UnknownPropertyError,
   WorkspaceRefusedError,
   WriteRejectedError,
+  withBeforehand,
 } from '@crombolo/data'
 import { closedInBin, openInBin } from './access-pages.ts'
 import { type Actor, actorUserKey } from './actor.ts'
@@ -349,7 +350,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
    * refused write rolls back whatever it began. What only a running server does
    * follows the commit.
    */
-  const commit = async <T extends object>(
+  const commit = <T extends object>(
     actor: Actor,
     kind: ElementWriteKind,
     write: (store: ElementStore, tx: Db) => Promise<({ ok: true } & T) | StoreFailure>,
@@ -357,6 +358,18 @@ export function createElementOperations(options: ElementOperationsOptions) {
     places: readonly Place[],
     /** What it is done to, refused where that is in the recycle bin. */
     to: { key?: string; act?: InBinAct; of?: string } = {},
+  ): Promise<Result<T>> =>
+    withBeforehand(
+      () => commitOnce(actor, kind, write, announce, places, to),
+      (done) => done.ok && !options.checkOnly,
+    )
+  const commitOnce = async <T extends object>(
+    actor: Actor,
+    kind: ElementWriteKind,
+    write: (store: ElementStore, tx: Db) => Promise<({ ok: true } & T) | StoreFailure>,
+    announce: (done: { ok: true } & T) => ElementEvent | undefined,
+    places: readonly Place[],
+    to: { key?: string; act?: InBinAct; of?: string },
   ): Promise<Result<T>> => {
     if (!permits(actor, kind) || !(await within(actor, places)))
       return { ok: false, kind: 'forbidden', status: 403, reason: FORBIDDEN }

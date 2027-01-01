@@ -4,7 +4,14 @@ import { Database as BunSqlite } from 'bun:sqlite'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync } from 'node:fs'
 import { doAfter } from './after-commit.ts'
-import { type AmbientTransaction, ambient, ambientFor, cutOffs, untilCutOff } from './ambient.ts'
+import {
+  type AmbientTransaction,
+  ambient,
+  ambientFor,
+  beganHere,
+  cutOffs,
+  untilCutOff,
+} from './ambient.ts'
 import { ContentBusyError } from './busy.ts'
 import { ConnectionQueue } from './connection-queue.ts'
 import { type Dialect, type DialectName, dialectFor } from './dialect.ts'
@@ -230,11 +237,13 @@ class SqliteDb implements Db {
     const tx = new SqliteDb(this.#db, this.locks, true, this.#queue)
     const ended = { ended: false }
     tx.#ended = ended
+    const began = beganHere()
     const release = await this.#queue.next()
     const store: AmbientTransaction<unknown> = {
       owner: this.#db,
       tx,
       within: ambient.getStore(),
+      began,
     }
     let value: T
     try {
@@ -529,6 +538,7 @@ class PostgresDb implements Db {
     if (signal?.aborted) throw signal.reason
     let committed = () => {}
     let after: AmbientTransaction<unknown>['after']
+    const began = beganHere()
     const value = await this.#connected((connection) =>
       connection.begin(async (sql) => {
         if (this.#readOnly) await sql.unsafe('SET TRANSACTION READ ONLY')
@@ -540,6 +550,7 @@ class PostgresDb implements Db {
           owner: this,
           tx,
           lockOnly: lockOnly || this.#prelude.length > 0,
+          began,
         }
         try {
           const done = await untilCutOff(
