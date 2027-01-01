@@ -9,6 +9,7 @@ import {
   languageAsked,
   type SchemaEdit,
   type SchemaEditBy,
+  setByCode,
   workflowsChanged,
 } from '@crombolo/server'
 import { isDefinition } from '../packages/cli/src/support/definitions-there.ts'
@@ -157,4 +158,26 @@ test('nothing but a definition of a hosted site is written here', () => {
     ['/etc/a.ts', false],
   ] as const)
     expect(isDefinition(key), key).toBe(is)
+})
+
+describe('what an edit is told where the site’s code alone sets these', () => {
+  const GROUP = 'user-groups/editors.ts'
+  const DEPLOY = "This site's schema changes only with a deploy, so it can't be changed here."
+  const set = (what: string, folders: string) =>
+    `${what} can't be changed here, as this site's code sets them. Change them in ${folders} then restart the server.`
+
+  test.each([
+    ['a workflow', [WORKFLOW], set('Workflows', 'components/workflows/')],
+    ['a member type', [MEMBER], set('Member types', 'schema/member-types/')],
+    ['a user group', [GROUP], set('User groups', 'schema/user-groups/')],
+    [
+      'two kinds',
+      [MEMBER, WORKFLOW],
+      set('Workflows and member types', 'components/workflows/ and schema/member-types/'),
+    ],
+    ['any other file with one', [GROUP, 'languages.ts'], DEPLOY],
+    ['nothing', [], DEPLOY],
+  ])('%s', (_, paths, says) => {
+    expect(setByCode(paths)).toBe(says)
+  })
 })

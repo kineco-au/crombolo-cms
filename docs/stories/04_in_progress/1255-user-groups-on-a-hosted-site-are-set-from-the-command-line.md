@@ -30,7 +30,7 @@ The remote takes a group's file today, from an administrator signed in as themse
 - **Older remotes:** a capability, `user-group-edits`. Without it: "<site> needs a newer crombolo to change user groups from the command line." What works there today goes on working.
 - **`--dry-run`** says what would change. `--no-apply` is for a folder, and is refused with `--profile`.
 
-**A site where `schemaWritable` is false** refuses, as today. For the maintainer to approve: "This site takes its user groups from its own code. Change them there and release it."
+**A site where `schemaWritable` is false** refuses, as today. It says, in the maintainer's words (2027-01-01): "User groups can't be changed here, as this site's code sets them. Change them in schema/user-groups/ then restart the server."
 
 **Decided by the maintainer, 2027-01-01:** a pipeline may not change groups. Only an administrator signed in as themselves does, as above. A site that keeps its groups in its own code still sets them by releasing it.
 
@@ -54,5 +54,5 @@ The remote takes a group's file today, from an administrator signed in as themse
 - [x] CI, an API client and a tool acting for a person are each refused, and so is somebody who isn't an administrator.
 - [x] Each is in the audit log. A dry run changes nothing.
 - [x] An older remote is said in words.
-- [ ] No sentence says to deploy a group. **Open:** a site where `schemaWritable` is false still says its schema "changes only with a deploy", until the maintainer approves the sentence above.
+- [x] No sentence says to deploy a group. (`setByCode`, `tests/definition-edit-decisions.test.ts`, `tests/hosted-user-groups.test.ts`)
 - [x] On SQLite and Postgres; the guides, `docs/remote-protocol.md`, `docs/schema-as-code.md` and the release notes say it.
