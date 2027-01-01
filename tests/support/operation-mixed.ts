@@ -6,13 +6,15 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { atStopPoints } from '@crombolo/core'
 import type { DialectName } from '@crombolo/data'
 import { installBundleContent, VERSION } from '@crombolo/server'
 import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
+import { finishImports, importsToFinish } from '../../packages/server/src/import-finish.ts'
 import { settleAnswers } from './answers.ts'
 import { BACKOFFICE, V1 } from './harness.ts'
 import { askedBack, askedFirst } from './operation-asked.ts'
-import { DAYS_PASS, daysPass } from './operation-days.ts'
+import { DAYS_PASS, daysPass, keptByWork } from './operation-days.ts'
 import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
 import { breaks, type Fault, type Labels } from './operation-rules.ts'
 import type { Planned, SequencePlace } from './operation-sequences.ts'
@@ -513,6 +515,11 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
     }),
   ),
   importFiles: { kinds: ['file'], only: 'Main', run: ({ s }) => filesImported(s) },
+  importCutShortAndUndone: {
+    kinds: ['file'],
+    only: 'Main',
+    run: ({ s }) => cutShortAndUndone(s),
+  },
   saveFile: asItem(['file'], ({ s, key, workspace }) =>
     s.send('PUT', key, { content: `body { color: ${s.fresh('saved')} }\n` }, workspace),
   ),
@@ -550,6 +557,25 @@ const IMPORTS = new WeakMap<OperationsSite, Set<string>>()
 
 /** The bundle's id, the same each time it is imported. */
 export const FILES_BUNDLE = '1f0c5a52-1082-4c7e-8d55-3b1f6a0e9c44'
+
+/** An import of files that is killed before they are in, undone, and looked for by the next start (story 1322). */
+async function cutShortAndUndone(s: OperationsSite): Promise<Response> {
+  const over = atStopPoints((at) => {
+    if (at === 'import:committed') throw new Error('killed')
+  })
+  await filesImported(s)
+    .catch((error) => {
+      if (error.message !== 'killed') throw error
+    })
+    .finally(over)
+  const [left] = await importsToFinish(s.db)
+  if (!left) throw new Error('It left nothing to finish.')
+  IMPORTS.set(s, (IMPORTS.get(s) ?? new Set()).add(left.run))
+  const undone = await undoneIn(s, left.run)
+  const finished = await finishImports(s.db, s.h.server.config)
+  if (finished.length > 0) throw new Error('An import that was undone was finished.')
+  return undone
+}
 
 /** Imports a site file that writes the stylesheet, and a component the site hasn't got. */
 export async function filesImported(s: OperationsSite): Promise<Response> {
@@ -879,13 +905,14 @@ export async function playedMixed(
   const doStep = async ({ id, place, operation, on, undoes }: Planned) => {
     const says = `${place}, ${operation}`
     if (operation === DAYS_PASS) {
+      const stays = await keptByWork(s)
       const [, changes] = await inMain(async () => {
-        faults.push(...breaks('refused', await daysPass(s)))
+        faults.push(...breaks('refused', await daysPass(s, stays)))
         return Response.json({})
       })
       said.push(says)
       await follow(changes)
-      if (second && !second.parted && faults.length === 0) {
+      if (second && !second.parted && stays.size === 0 && faults.length === 0) {
         faults.push(...breaks('refused', await daysPass(second.s)))
         await follow([])
       }

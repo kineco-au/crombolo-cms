@@ -1,0 +1,106 @@
+/** An import of pages, components and code that is stopped partway, and what the site has of it (story 1322). */
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { atStopPoints, ObjectTypes, type StopPoint } from '@crombolo/core'
+import { type Db, NodeRepository } from '@crombolo/data'
+import { type CromboloConfig, installBundleContent, VERSION } from '@crombolo/server'
+import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
+import { importsToFinish } from '../../packages/server/src/import-finish.ts'
+
+/** What the site has first, and what the import writes over it or adds. */
+export const OURS = {
+  'components/parts/shown.tsx': 'export default () => <p>Ours</p>\n',
+  'lib/changed.ts': 'export const at = "ours"\n',
+}
+const THEIRS = {
+  'components/parts/shown.tsx': 'export default () => <p>Theirs</p>\n',
+  'components/parts/brought.tsx': 'export default () => <p>Brought</p>\n',
+  'lib/changed.ts': 'export const at = "theirs"\n',
+  'lib/made.ts': 'export const made = true\n',
+}
+const PATHS = Object.keys(THEIRS) as Array<keyof typeof THEIRS>
+
+export const filesOf = (root: string) =>
+  Object.fromEntries(
+    PATHS.map((path) => {
+      const at = join(root, path)
+      return [path, existsSync(at) ? readFileSync(at, 'utf8') : null]
+    }),
+  )
+export const NONE_IN = Object.fromEntries(
+  PATHS.map((path) => [path, (OURS as Record<string, string>)[path] ?? null]),
+)
+export const ALL_IN: Record<string, string> = { ...THEIRS }
+
+/** A bundle of the site's pages as they are now, with the files it brings. */
+export async function bundleOfNow(db: Db): Promise<{ bundle: string; gone: () => void }> {
+  const { set } = await exportBundle(db, {
+    roots: (await new NodeRepository(db).roots(ObjectTypes.Document, 0, 100)).items,
+    asGiven: [],
+    descendants: true,
+    snapshot: 'published',
+    blueprints: false,
+    withBlobs: false,
+    siteName: 'source',
+    nodeId: 'source',
+  })
+  const files = PATHS.map((path) => ({
+    path: path.startsWith('lib/') ? `code/${path}` : path,
+    text: THEIRS[path],
+  }))
+  const bundle = mkdtempSync(join(tmpdir(), 'crombolo-cut-short-'))
+  for (const file of writeBundlePackage(writeBundle(set, undefined, files), {
+    name: '@acme/cut',
+    version: '1.0.0',
+    id: 'acme-cut',
+    label: 'Cut',
+    peerRange: `^${VERSION}`,
+    bundleType: 'site',
+    private: true,
+  })) {
+    const path = join(bundle, file.path)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, file.bytes ?? (file.text as string))
+  }
+  return { bundle, gone: () => rmSync(bundle, { recursive: true, force: true }) }
+}
+
+export async function brought(db: Db, config: CromboloConfig, bundle: string): Promise<string> {
+  const { runId, problems, check } = await installBundleContent(
+    db,
+    config,
+    {
+      ...{ bundle, installTemplates: true, installCode: true, replaceFiles: true },
+      ...{ resolveAll: 'take-bundle', backupTaken: true },
+    },
+    { vouchedBy: 'site' },
+  )
+  if (!runId) throw new Error([...problems, ...check.outstanding.map((f) => f.message)].join())
+  return runId
+}
+
+/** The import killed the `nth` time it reaches `point`; answers its run, which is left to finish. */
+export async function broughtPartway(
+  db: Db,
+  config: CromboloConfig,
+  bundle: string,
+  point: StopPoint = 'import:committed',
+  nth = 1,
+): Promise<string> {
+  let times = 0
+  const over = atStopPoints((at) => {
+    if (at === point && ++times === nth) throw new Error('killed')
+  })
+  try {
+    const run = await brought(db, config, bundle)
+    throw new Error(`The import ${run} was not stopped.`)
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes('killed')) throw error
+  } finally {
+    over()
+  }
+  const [left] = await importsToFinish(db)
+  if (!left) throw new Error('It left nothing to finish.')
+  return left.run
+}

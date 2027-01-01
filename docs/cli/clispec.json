@@ -11,7 +11,10 @@
       "name": "--output",
       "short": "-o",
       "type": "string",
-      "enum": ["text", "json"],
+      "enum": [
+        "text",
+        "json"
+      ],
       "default": "text",
       "description": "text for people; json for scripts, on stdout"
     },
@@ -44,7 +47,11 @@
           "description": "read the new password from stdin"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found"
+      ]
     },
     {
       "name": "agents link",
@@ -68,7 +75,12 @@
           "description": "a hosted profile"
         }
       ],
-      "errors": ["usage", "internal", "refused", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "not_found"
+      ]
     },
     {
       "name": "agents refresh",
@@ -95,7 +107,11 @@
           "description": "say what would change, and write nothing"
         }
       ],
-      "errors": ["usage", "internal", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused"
+      ]
     },
     {
       "name": "agents unlink",
@@ -119,7 +135,12 @@
           "description": "a profile the site names"
         }
       ],
-      "errors": ["usage", "internal", "refused", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "not_found"
+      ]
     },
     {
       "name": "analytics check",
@@ -181,7 +202,15 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "conflict", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "conflict",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "analytics clear",
@@ -275,7 +304,10 @@
         {
           "name": "consent",
           "type": "string",
-          "enum": ["banner", "always"]
+          "enum": [
+            "banner",
+            "always"
+          ]
         },
         {
           "name": "websites",
@@ -411,7 +443,10 @@
         {
           "name": "consent",
           "type": "string",
-          "enum": ["banner", "always"]
+          "enum": [
+            "banner",
+            "always"
+          ]
         },
         {
           "name": "websites",
@@ -440,7 +475,15 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "conflict", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "conflict",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "analytics leave-out",
@@ -534,7 +577,10 @@
         {
           "name": "consent",
           "type": "string",
-          "enum": ["banner", "always"]
+          "enum": [
+            "banner",
+            "always"
+          ]
         },
         {
           "name": "websites",
@@ -563,7 +609,15 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "conflict", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "conflict",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "analytics page",
@@ -649,7 +703,11 @@
           "name": "--days",
           "type": "string",
           "default": "30",
-          "enum": ["7", "30", "90"],
+          "enum": [
+            "7",
+            "30",
+            "90"
+          ],
           "description": "the days, up to yesterday"
         },
         {
@@ -668,7 +726,15 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "conflict", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "conflict",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "analytics put-back",
@@ -762,7 +828,10 @@
         {
           "name": "consent",
           "type": "string",
-          "enum": ["banner", "always"]
+          "enum": [
+            "banner",
+            "always"
+          ]
         },
         {
           "name": "websites",
@@ -791,7 +860,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "analytics set",
@@ -885,7 +961,10 @@
         {
           "name": "consent",
           "type": "string",
-          "enum": ["banner", "always"]
+          "enum": [
+            "banner",
+            "always"
+          ]
         },
         {
           "name": "websites",
@@ -919,7 +998,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "analytics show",
@@ -1013,7 +1099,10 @@
         {
           "name": "consent",
           "type": "string",
-          "enum": ["banner", "always"]
+          "enum": [
+            "banner",
+            "always"
+          ]
         },
         {
           "name": "websites",
@@ -1036,7 +1125,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "analytics top",
@@ -1116,7 +1211,11 @@
           "name": "--days",
           "type": "string",
           "default": "30",
-          "enum": ["7", "30", "90"],
+          "enum": [
+            "7",
+            "30",
+            "90"
+          ],
           "description": "the days, up to yesterday"
         },
         {
@@ -1141,7 +1240,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "api-client list",
@@ -1220,7 +1326,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "api-client new",
@@ -1317,7 +1428,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "api-client remove",
@@ -1406,7 +1524,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "api-client rotate",
@@ -1445,7 +1569,11 @@
           "name": "--old-stops",
           "type": "string",
           "default": "now",
-          "enum": ["now", "day", "week"],
+          "enum": [
+            "now",
+            "day",
+            "week"
+          ],
           "description": "when the old secret stops working, so whatever uses it can move with no gap"
         },
         {
@@ -1464,7 +1592,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "approvals approve",
@@ -1538,9 +1672,24 @@
           "name": "--hold",
           "type": "boolean",
           "description": "hold it once approved, rather than publish it"
+        },
+        {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for a hosted site; it carries on after that"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "timeout",
+        "unavailable"
+      ]
     },
     {
       "name": "approvals list",
@@ -1662,7 +1811,13 @@
           "description": "requests to list"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "approvals mark",
@@ -1901,7 +2056,15 @@
           "description": "the workflow you decide the item in, where you decide it in several"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "approvals send-back",
@@ -1967,7 +2130,15 @@
           "description": "what you say with it"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "approvals show",
@@ -2180,7 +2351,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "approvals withdraw",
@@ -2231,7 +2409,15 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "assets list",
@@ -2255,7 +2441,10 @@
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "assets new",
@@ -2273,7 +2462,10 @@
           "name": "kind",
           "type": "string",
           "required": true,
-          "enum": ["stylesheet", "script"],
+          "enum": [
+            "stylesheet",
+            "script"
+          ],
           "description": "which kind"
         },
         {
@@ -2295,11 +2487,18 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         }
       ],
-      "errors": ["usage", "internal", "conflict", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "conflict",
+        "refused"
+      ]
     },
     {
       "name": "audit list",
@@ -2343,7 +2542,11 @@
               {
                 "name": "source",
                 "type": "string",
-                "enum": ["request", "cli", "job"]
+                "enum": [
+                  "request",
+                  "cli",
+                  "job"
+                ]
               },
               {
                 "name": "user",
@@ -2492,7 +2695,12 @@
           "description": "the page after this cursor"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "audit stream",
@@ -2569,7 +2777,12 @@
           "description": "seconds between reads with --follow"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "backup",
@@ -2604,7 +2817,10 @@
         {
           "name": "media",
           "type": "string",
-          "enum": ["copied", "elsewhere"]
+          "enum": [
+            "copied",
+            "elsewhere"
+          ]
         },
         {
           "name": "mediaFiles",
@@ -2630,7 +2846,11 @@
           "description": "how many backups to keep, this one included (10)"
         }
       ],
-      "errors": ["usage", "internal", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused"
+      ]
     },
     {
       "name": "backup list",
@@ -2661,14 +2881,20 @@
         {
           "name": "dialect",
           "type": "string",
-          "enum": ["sqlite", "postgres"]
+          "enum": [
+            "sqlite",
+            "postgres"
+          ]
         },
         {
           "name": "cromboloVersion",
           "type": "string"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "bundle digest",
@@ -2689,7 +2915,11 @@
           "description": "a package directory, a .tgz, a URL, or name@version on the registry"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found"
+      ]
     },
     {
       "name": "bundle sign",
@@ -2736,7 +2966,12 @@
           "description": "sign it with this key of yours (`crombolo keys`), rather than with Sigstore"
         }
       ],
-      "errors": ["usage", "internal", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "bundle verify",
@@ -2792,7 +3027,12 @@
           "description": "refuse a signed bundle built anywhere but here: org/*, org/repo or org/repo@<tags>"
         }
       ],
-      "errors": ["usage", "internal", "refused", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "not_found"
+      ]
     },
     {
       "name": "cache rebuild",
@@ -2834,7 +3074,10 @@
           "description": "seconds to wait for every node to rebuild; 0 does not wait"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "changes",
@@ -2896,11 +3139,21 @@
         {
           "name": "--state",
           "type": "string",
-          "enum": ["open", "scheduled", "not-published"],
+          "enum": [
+            "open",
+            "scheduled",
+            "not-published"
+          ],
           "description": "those not published yet that you may open: open, with a time, or not published at the time they had"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "changes check",
@@ -2980,8 +3233,15 @@
           "description": "render every published page"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "changes discard",
@@ -3113,7 +3373,14 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict"
+      ]
     },
     {
       "name": "changes expect",
@@ -3159,7 +3426,13 @@
           "description": "the import expected is not coming"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "changes publish",
@@ -3432,7 +3705,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -3508,7 +3783,10 @@
         "timeout",
         "unavailable"
       ],
-      "outcomes": ["conflicts_found", "lossy_unaccepted"]
+      "outcomes": [
+        "conflicts_found",
+        "lossy_unaccepted"
+      ]
     },
     {
       "name": "changes request",
@@ -3629,7 +3907,15 @@
           "description": "say who would be asked, asking nobody"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "changes send",
@@ -3809,7 +4095,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -3826,6 +4114,12 @@
           "name": "--include-private",
           "type": "boolean",
           "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for a hosted site; it carries on after that"
         },
         {
           "name": "--note",
@@ -3863,7 +4157,16 @@
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "timeout",
+        "unavailable"
+      ]
     },
     {
       "name": "changes send-back",
@@ -3950,7 +4253,14 @@
           "description": "what you say to whoever requested it"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict"
+      ]
     },
     {
       "name": "changes stage",
@@ -4102,8 +4412,18 @@
           "description": "say what staging it would do, and stage nothing"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable", "timeout"],
-      "outcomes": ["conflicts_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable",
+        "timeout"
+      ],
+      "outcomes": [
+        "conflicts_found"
+      ]
     },
     {
       "name": "changes unschedule",
@@ -4298,7 +4618,15 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "commerce add",
@@ -4332,7 +4660,10 @@
           "description": "write the browser parts as React 'use client' components"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "commerce connect",
@@ -4359,7 +4690,10 @@
           "description": "the site's public address, when not CROMBOLO_APPLICATION_URL"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "commerce match",
@@ -4412,14 +4746,18 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
           "name": "--by",
           "type": "string",
           "required": true,
-          "enum": ["sku"],
+          "enum": [
+            "sku"
+          ],
           "description": "what pages and products are matched by"
         },
         {
@@ -4460,7 +4798,13 @@
           "description": "say what would change, and change nothing"
         }
       ],
-      "errors": ["usage", "internal", "refused", "not_found", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "not_found",
+        "unavailable"
+      ]
     },
     {
       "name": "commerce set",
@@ -4519,7 +4863,11 @@
           "description": "read the storefront token, then the client secret, from stdin, one per line"
         }
       ],
-      "errors": ["usage", "internal", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused"
+      ]
     },
     {
       "name": "commerce show",
@@ -4556,8 +4904,13 @@
           "description": "why it did not answer"
         }
       ],
-      "errors": ["usage", "internal"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "commerce stock",
@@ -4630,7 +4983,13 @@
           "description": "that app's secret; better in the environment than on the command line"
         }
       ],
-      "errors": ["usage", "internal", "refused", "not_found", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "not_found",
+        "unavailable"
+      ]
     },
     {
       "name": "components check",
@@ -4727,8 +5086,13 @@
           }
         }
       ],
-      "errors": ["usage", "internal"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "components gaps",
@@ -4755,7 +5119,10 @@
           "nullable": true
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "components intercept",
@@ -4809,7 +5176,14 @@
           "description": "who is signed in: a member the store holds, or the site's, by e-mail or key"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "io"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "io"
+      ]
     },
     {
       "name": "components list",
@@ -4828,7 +5202,13 @@
         {
           "name": "kind",
           "type": "string",
-          "enum": ["template", "component", "action", "route", "middleware"]
+          "enum": [
+            "template",
+            "component",
+            "action",
+            "route",
+            "middleware"
+          ]
         },
         {
           "name": "declaredBy",
@@ -4905,7 +5285,11 @@
         {
           "name": "stage",
           "type": "string",
-          "enum": ["request", "route", "page"],
+          "enum": [
+            "request",
+            "route",
+            "page"
+          ],
           "description": "with --middleware, the stage it runs in"
         },
         {
@@ -4931,7 +5315,12 @@
           "name": "notRun",
           "type": "string",
           "nullable": true,
-          "enum": ["stage", "off", "all-off", null],
+          "enum": [
+            "stage",
+            "off",
+            "all-off",
+            null
+          ],
           "description": "with --middleware, why it is not run: its stage does not list componentMiddleware(), it is turned off, or CROMBOLO_COMPONENT_MIDDLEWARE is off; null where it runs"
         },
         {
@@ -4954,7 +5343,11 @@
           "name": "rule",
           "type": "string",
           "nullable": true,
-          "enum": ["default", "own", null],
+          "enum": [
+            "default",
+            "own",
+            null
+          ],
           "description": "with --actions, whose rule says where; null with nothing intercepted"
         }
       ],
@@ -4980,7 +5373,10 @@
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "components middleware disable",
@@ -5015,7 +5411,12 @@
           "name": "notRun",
           "type": "string",
           "nullable": true,
-          "enum": ["stage", "off", "all-off", null],
+          "enum": [
+            "stage",
+            "off",
+            "all-off",
+            null
+          ],
           "description": "why it is not run; null where it is"
         }
       ],
@@ -5042,7 +5443,15 @@
           "description": "in this workspace, by its name or key: as it is on the live site again"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "components middleware enable",
@@ -5077,7 +5486,12 @@
           "name": "notRun",
           "type": "string",
           "nullable": true,
-          "enum": ["stage", "off", "all-off", null],
+          "enum": [
+            "stage",
+            "off",
+            "all-off",
+            null
+          ],
           "description": "why it is not run; null where it is"
         }
       ],
@@ -5104,7 +5518,15 @@
           "description": "on in this workspace alone, by its name or key"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "components new",
@@ -5164,7 +5586,11 @@
         {
           "name": "--stage",
           "type": "string",
-          "enum": ["request", "route", "page"],
+          "enum": [
+            "request",
+            "route",
+            "page"
+          ],
           "description": "a middleware’s stage: before the page is found, once it is, or once it may be seen"
         },
         {
@@ -5180,11 +5606,18 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         }
       ],
-      "errors": ["usage", "internal", "conflict", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "conflict",
+        "refused"
+      ]
     },
     {
       "name": "content access clear",
@@ -5213,7 +5646,11 @@
             {
               "name": "rule",
               "type": "string",
-              "enum": ["own", "ancestor", "none"],
+              "enum": [
+                "own",
+                "ancestor",
+                "none"
+              ],
               "description": "none: open to everyone; ancestor: an ancestor's rule applies"
             },
             {
@@ -5293,7 +5730,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -5317,7 +5756,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "conflict", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "conflict",
+        "unavailable"
+      ]
     },
     {
       "name": "content access set",
@@ -5342,7 +5788,11 @@
         {
           "name": "rule",
           "type": "string",
-          "enum": ["own", "ancestor", "none"],
+          "enum": [
+            "own",
+            "ancestor",
+            "none"
+          ],
           "description": "none: open to everyone; ancestor: an ancestor's rule applies"
         },
         {
@@ -5416,7 +5866,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -5460,7 +5912,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "conflict", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "conflict",
+        "unavailable"
+      ]
     },
     {
       "name": "content access show",
@@ -5485,7 +5944,11 @@
         {
           "name": "rule",
           "type": "string",
-          "enum": ["own", "ancestor", "none"],
+          "enum": [
+            "own",
+            "ancestor",
+            "none"
+          ],
           "description": "none: open to everyone; ancestor: an ancestor's rule applies"
         },
         {
@@ -5572,7 +6035,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content block add",
@@ -5656,7 +6125,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -5690,7 +6161,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content block move",
@@ -5759,7 +6235,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -5793,7 +6271,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content block remove",
@@ -5842,7 +6325,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -5876,7 +6361,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content block update",
@@ -5945,7 +6435,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -5979,7 +6471,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content blueprint list",
@@ -6037,7 +6534,11 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found"
+      ]
     },
     {
       "name": "content blueprint new",
@@ -6108,7 +6609,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content blueprint remove",
@@ -6174,7 +6680,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "confirmation_required"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "confirmation_required"
+      ]
     },
     {
       "name": "content bring-back",
@@ -6237,7 +6749,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content check",
@@ -6263,7 +6780,14 @@
                   {
                     "name": "type",
                     "type": "string",
-                    "enum": ["page", "media", "library-item", "library-folder", "type", "workspace"]
+                    "enum": [
+                      "page",
+                      "media",
+                      "library-item",
+                      "library-folder",
+                      "type",
+                      "workspace"
+                    ]
                   },
                   {
                     "name": "key",
@@ -6462,7 +6986,11 @@
         {
           "name": "--repair",
           "type": "string",
-          "enum": ["place", "recycle-bin", "order"],
+          "enum": [
+            "place",
+            "recycle-bin",
+            "order"
+          ],
           "description": "put this kind of damage right"
         },
         {
@@ -6491,8 +7019,15 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "confirmation_required", "refused"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "confirmation_required",
+        "refused"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "content comment",
@@ -6702,7 +7237,14 @@
           "description": "the thread it answers"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content comment delete",
@@ -6737,7 +7279,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content comment edit",
@@ -6928,7 +7477,14 @@
           "description": "everyone it mentions now, by @handle, e-mail, sign-in name or key; left out, as before"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content comment reopen",
@@ -7108,7 +7664,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content comment resolve",
@@ -7288,7 +7851,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content comments",
@@ -7535,7 +8105,14 @@
           "description": "with --published: how many to skip first"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content copy",
@@ -7589,7 +8166,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -7629,7 +8208,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content delete",
@@ -7679,7 +8263,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -7708,7 +8294,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content export",
@@ -7772,7 +8363,13 @@
           "description": "every page, Library element and media item, with its file"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "auth"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "auth"
+      ]
     },
     {
       "name": "content find",
@@ -7865,7 +8462,11 @@
           "name": "--name-match",
           "type": "string",
           "default": "contains",
-          "enum": ["contains", "startsWith", "equals"],
+          "enum": [
+            "contains",
+            "startsWith",
+            "equals"
+          ],
           "description": "how --name matches"
         },
         {
@@ -7911,7 +8512,12 @@
         {
           "name": "--state",
           "type": "string[]",
-          "enum": ["published", "draft", "changed", "trashed"],
+          "enum": [
+            "published",
+            "draft",
+            "changed",
+            "trashed"
+          ],
           "description": "published, draft, changed (published with unpublished changes) or trashed"
         },
         {
@@ -7928,7 +8534,13 @@
           "name": "--sort",
           "type": "string",
           "default": "name",
-          "enum": ["name", "createDate", "updateDate", "path", "sortOrder"],
+          "enum": [
+            "name",
+            "createDate",
+            "updateDate",
+            "path",
+            "sortOrder"
+          ],
           "description": "what to order by"
         },
         {
@@ -7964,7 +8576,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content history",
@@ -7987,7 +8605,10 @@
             {
               "name": "kind",
               "type": "string",
-              "enum": ["document", "element"]
+              "enum": [
+                "document",
+                "element"
+              ]
             }
           ]
         },
@@ -8030,7 +8651,12 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["save", "publish", "rollback", "migrate"]
+                "enum": [
+                  "save",
+                  "publish",
+                  "rollback",
+                  "migrate"
+                ]
               },
               {
                 "name": "by",
@@ -8105,7 +8731,10 @@
               {
                 "name": "where",
                 "type": "string",
-                "enum": ["main", "workspace"],
+                "enum": [
+                  "main",
+                  "workspace"
+                ],
                 "description": "with --workspace: Main's version or the workspace's own"
               },
               {
@@ -8324,7 +8953,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content history compare",
@@ -8435,7 +9070,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content history keep",
@@ -8504,7 +9145,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content history show",
@@ -8546,7 +9193,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content inspect",
@@ -9409,8 +10062,17 @@
           "description": "what its head says, and what is missing from it"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "content menu add",
@@ -9493,7 +10155,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -9522,7 +10186,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content menu move",
@@ -9601,7 +10270,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -9630,7 +10301,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content menu remove",
@@ -9689,7 +10365,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -9718,7 +10396,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content menu show",
@@ -9749,7 +10432,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content move",
@@ -9814,7 +10502,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -9849,7 +10539,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content new",
@@ -9900,7 +10595,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -9944,7 +10641,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content publish",
@@ -10006,7 +10708,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -10045,7 +10749,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content rollback",
@@ -10159,7 +10868,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -10198,7 +10909,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content show",
@@ -10246,7 +10963,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "content sort",
@@ -10313,7 +11036,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -10342,7 +11067,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content unpublish",
@@ -10404,7 +11134,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -10443,7 +11175,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "content update",
@@ -10486,7 +11223,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -10540,7 +11279,13 @@
           "description": "the page's name"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "conflict"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "conflict"
+      ]
     },
     {
       "name": "database move",
@@ -10599,7 +11344,9 @@
           "name": "--to",
           "type": "string",
           "required": true,
-          "enum": ["postgres"],
+          "enum": [
+            "postgres"
+          ],
           "description": "the database to move to"
         },
         {
@@ -10618,7 +11365,13 @@
           "description": "don't ask: move it"
         }
       ],
-      "errors": ["usage", "internal", "refused", "confirmation_required", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "confirmation_required",
+        "unavailable"
+      ]
     },
     {
       "name": "dictionary export",
@@ -10658,7 +11411,11 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found"
+      ]
     },
     {
       "name": "dictionary import",
@@ -10722,7 +11479,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -10741,7 +11500,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "dictionary list",
@@ -10792,7 +11556,11 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused"
+      ]
     },
     {
       "name": "dictionary move",
@@ -10831,7 +11599,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -10860,7 +11630,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "dictionary remove",
@@ -10897,7 +11672,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -10921,7 +11698,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "dictionary rename",
@@ -10965,7 +11747,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -10984,7 +11768,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "dictionary set",
@@ -11028,7 +11817,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -11058,7 +11849,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "domains apply",
@@ -11078,7 +11874,11 @@
           "type": "integer"
         }
       ],
-      "errors": ["usage", "internal", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused"
+      ]
     },
     {
       "name": "domains clear",
@@ -11110,7 +11910,12 @@
           "description": "a path, a uuid, or / for the root page"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "domains list",
@@ -11179,7 +11984,10 @@
           "description": "how many more pages have host names, which you may not open"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "domains set",
@@ -11221,7 +12029,12 @@
           "description": "the page's fallback culture"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "domains undo",
@@ -11245,7 +12058,12 @@
           "type": "integer"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "entries add",
@@ -11309,7 +12127,15 @@
           "description": "the language it was filled in"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "io", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "io",
+        "unavailable"
+      ]
     },
     {
       "name": "entries approve",
@@ -11353,7 +12179,14 @@
           "description": "an entry's id; repeatable"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "entries delete",
@@ -11492,7 +12325,15 @@
           "description": "the file to write; the form's name and entries.csv without it"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "io", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "io",
+        "unavailable"
+      ]
     },
     {
       "name": "entries list",
@@ -11547,7 +12388,11 @@
         {
           "name": "--state",
           "type": "string",
-          "enum": ["submitted", "approved", "rejected"],
+          "enum": [
+            "submitted",
+            "approved",
+            "rejected"
+          ],
           "description": "only entries in this state"
         },
         {
@@ -11598,7 +12443,14 @@
           "description": "entries to list"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "entries reject",
@@ -11642,7 +12494,14 @@
           "description": "an entry's id; repeatable"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "entries retry",
@@ -11677,7 +12536,15 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "entries show",
@@ -11713,7 +12580,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "events failed",
@@ -11730,7 +12604,11 @@
               {
                 "name": "queue",
                 "type": "string",
-                "enum": ["changes", "webhooks", "notifications"]
+                "enum": [
+                  "changes",
+                  "webhooks",
+                  "notifications"
+                ]
               },
               {
                 "name": "id",
@@ -11757,7 +12635,10 @@
           "description": "how many of each to list"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "events retry",
@@ -11782,7 +12663,11 @@
           "description": "every failed item"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found"
+      ]
     },
     {
       "name": "events status",
@@ -11799,7 +12684,11 @@
               {
                 "name": "name",
                 "type": "string",
-                "enum": ["changes", "webhooks", "notifications"]
+                "enum": [
+                  "changes",
+                  "webhooks",
+                  "notifications"
+                ]
               },
               {
                 "name": "pending",
@@ -11822,7 +12711,10 @@
           }
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "extension activity",
@@ -11877,7 +12769,15 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["changes", "reads", "requests", "data", "calls", "screens", "refused"],
+          "enum": [
+            "changes",
+            "reads",
+            "requests",
+            "data",
+            "calls",
+            "screens",
+            "refused"
+          ],
           "description": "only one kind of thing it did"
         },
         {
@@ -11927,7 +12827,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "extension build",
@@ -11977,7 +12883,11 @@
           "description": "build it and say what it holds, writing nothing"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found"
+      ]
     },
     {
       "name": "extension check",
@@ -12006,7 +12916,12 @@
           "description": "the package directory or .tgz"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "extension disable",
@@ -12108,7 +13023,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "extension give-up",
@@ -12149,7 +13071,15 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "extension grant",
@@ -12199,7 +13129,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "auth", "not_found", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "auth",
+        "not_found",
+        "unavailable"
+      ]
     },
     {
       "name": "extension install",
@@ -12250,7 +13187,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -12330,7 +13269,11 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["install", "upgrade", "remove"]
+                "enum": [
+                  "install",
+                  "upgrade",
+                  "remove"
+                ]
               },
               {
                 "name": "id",
@@ -12358,7 +13301,14 @@
               {
                 "name": "state",
                 "type": "string",
-                "enum": ["working", "done", "refused", "failed", "not-started", "given-up"]
+                "enum": [
+                  "working",
+                  "done",
+                  "refused",
+                  "failed",
+                  "not-started",
+                  "given-up"
+                ]
               },
               {
                 "name": "restarting",
@@ -12417,7 +13367,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "not_found", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "not_found",
+        "unavailable"
+      ]
     },
     {
       "name": "extension list",
@@ -12450,7 +13407,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "unavailable"
+      ]
     },
     {
       "name": "extension migrate",
@@ -12483,7 +13446,12 @@
           "description": "say what would move, and write nothing"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "extension purge",
@@ -12543,7 +13511,12 @@
           "description": "a backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP"
         }
       ],
-      "errors": ["usage", "internal", "confirmation_required", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "confirmation_required",
+        "refused"
+      ]
     },
     {
       "name": "extension root",
@@ -12582,7 +13555,12 @@
           "description": "send the root of an extension no longer installed to the recycle bin"
         }
       ],
-      "errors": ["usage", "internal", "refused", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "not_found"
+      ]
     },
     {
       "name": "extension settings",
@@ -12628,11 +13606,20 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         }
       ],
-      "errors": ["usage", "internal", "refused", "not_found", "auth", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "not_found",
+        "auth",
+        "unavailable"
+      ]
     },
     {
       "name": "extension show",
@@ -12712,7 +13699,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "unavailable"
+      ]
     },
     {
       "name": "extension uninstall",
@@ -12757,7 +13750,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -12849,7 +13844,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -12962,7 +13959,11 @@
           }
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found"
+      ]
     },
     {
       "name": "forms new",
@@ -13027,11 +14028,19 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused"
+      ]
     },
     {
       "name": "forms remove",
@@ -13102,11 +14111,18 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "forms show",
@@ -13122,7 +14138,12 @@
           "description": "the form's alias"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "generate",
@@ -13152,7 +14173,11 @@
           "description": "another site’s schema directory, read with the components folder beside it"
         }
       ],
-      "errors": ["usage", "internal", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused"
+      ]
     },
     {
       "name": "health",
@@ -13196,8 +14221,14 @@
           "description": "only this group of checks"
         }
       ],
-      "errors": ["usage", "internal", "not_found"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "inbox",
@@ -13286,7 +14317,11 @@
           "name": "--show",
           "type": "string",
           "default": "you",
-          "enum": ["you", "everything", "done"],
+          "enum": [
+            "you",
+            "everything",
+            "done"
+          ],
           "description": "what waits for you, everything you may read, or what is done"
         },
         {
@@ -13307,7 +14342,14 @@
           "description": "items to list"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "inbox email",
@@ -13328,7 +14370,10 @@
         {
           "name": "state",
           "type": "string",
-          "enum": ["on", "off"],
+          "enum": [
+            "on",
+            "off"
+          ],
           "description": "left out, says which it is"
         },
         {
@@ -13342,7 +14387,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "inbox read",
@@ -13376,7 +14427,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "index clear",
@@ -13402,7 +14459,10 @@
           "description": "empty it, and let the site index it"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "index list",
@@ -13441,7 +14501,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "index rebuild",
@@ -13475,7 +14541,10 @@
         {
           "name": "index",
           "type": "string",
-          "enum": ["InternalIndex", "MembersIndex"],
+          "enum": [
+            "InternalIndex",
+            "MembersIndex"
+          ],
           "description": "one index; both when not given"
         },
         {
@@ -13494,7 +14563,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "init",
@@ -13559,7 +14634,12 @@
           "description": "list every file it writes"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "install",
@@ -13587,7 +14667,12 @@
           "description": "leave the development dependencies out"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "jobs drop",
@@ -13627,7 +14712,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "jobs list",
@@ -13657,7 +14749,13 @@
               {
                 "name": "state",
                 "type": "string",
-                "enum": ["queued", "running", "succeeded", "refused", "failed"]
+                "enum": [
+                  "queued",
+                  "running",
+                  "succeeded",
+                  "refused",
+                  "failed"
+                ]
               },
               {
                 "name": "attempts",
@@ -13755,7 +14853,12 @@
         {
           "name": "--state",
           "type": "string",
-          "enum": ["waiting", "running", "failed", "done"],
+          "enum": [
+            "waiting",
+            "running",
+            "failed",
+            "done"
+          ],
           "description": "only the jobs in this state"
         },
         {
@@ -13791,7 +14894,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "jobs retry",
@@ -13815,7 +14923,13 @@
         {
           "name": "state",
           "type": "string",
-          "enum": ["queued", "running", "succeeded", "refused", "failed"]
+          "enum": [
+            "queued",
+            "running",
+            "succeeded",
+            "refused",
+            "failed"
+          ]
         },
         {
           "name": "attempts",
@@ -13900,7 +15014,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "jobs show",
@@ -13924,7 +15045,13 @@
         {
           "name": "state",
           "type": "string",
-          "enum": ["queued", "running", "succeeded", "refused", "failed"]
+          "enum": [
+            "queued",
+            "running",
+            "succeeded",
+            "refused",
+            "failed"
+          ]
         },
         {
           "name": "attempts",
@@ -14009,7 +15136,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "keys create",
@@ -14047,7 +15181,11 @@
           "description": "the name sites see beside it; its name by default"
         }
       ],
-      "errors": ["usage", "internal", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused"
+      ]
     },
     {
       "name": "keys list",
@@ -14068,7 +15206,10 @@
           "type": "string"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "keys trust",
@@ -14119,7 +15260,11 @@
           "description": "trust the key that signed this bundle, once its signature checks out"
         }
       ],
-      "errors": ["usage", "internal", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused"
+      ]
     },
     {
       "name": "keys trusted",
@@ -14155,7 +15300,10 @@
           "type": "boolean"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "keys untrust",
@@ -14183,7 +15331,12 @@
           "description": "its fingerprint, its repository, or its name on the list"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "languages add",
@@ -14228,7 +15381,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -14252,7 +15407,13 @@
           "description": "the language shown when this one is empty"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused"
+      ]
     },
     {
       "name": "languages list",
@@ -14291,7 +15452,10 @@
           }
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "languages remove",
@@ -14362,7 +15526,10 @@
         {
           "name": "--accept",
           "type": "string[]",
-          "enum": ["deleted", "scheduled"],
+          "enum": [
+            "deleted",
+            "scheduled"
+          ],
           "description": "deleted: delete all it holds for good; scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -14452,7 +15619,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -14514,7 +15683,10 @@
         {
           "name": "keptIn",
           "type": "string",
-          "enum": ["keychain", "file"]
+          "enum": [
+            "keychain",
+            "file"
+          ]
         }
       ],
       "args": [
@@ -14529,7 +15701,15 @@
           "description": "don't open the approval page"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth", "refused", "timeout", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "auth",
+        "refused",
+        "timeout",
+        "unavailable"
+      ]
     },
     {
       "name": "logout",
@@ -14553,7 +15733,12 @@
           "description": "a hosted site, by its profile, rather than this one"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "unavailable"
+      ]
     },
     {
       "name": "maintenance pause",
@@ -14593,7 +15778,10 @@
           "description": "when it ends, as a time (ISO 8601)"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "maintenance resume",
@@ -14606,7 +15794,10 @@
           "type": "boolean"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "maintenance status",
@@ -14641,7 +15832,10 @@
           ]
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "mcp",
@@ -14653,7 +15847,11 @@
           "name": "--tools",
           "type": "string",
           "default": "content",
-          "enum": ["read", "content", "all"],
+          "enum": [
+            "read",
+            "content",
+            "all"
+          ],
           "description": "what it offers: read, content (pages, media, translation and the like) or all"
         },
         {
@@ -14667,7 +15865,11 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found"
+      ]
     },
     {
       "name": "media access set",
@@ -14767,11 +15969,19 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "media access show",
@@ -14829,7 +16039,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "media delete",
@@ -14873,7 +16089,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -14902,7 +16120,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "media export",
@@ -14964,7 +16187,15 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "io", "refused", "auth", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "io",
+        "refused",
+        "auth",
+        "unavailable"
+      ]
     },
     {
       "name": "media fetch",
@@ -14996,7 +16227,14 @@
           "type": "object"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth", "unavailable", "io"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "auth",
+        "unavailable",
+        "io"
+      ]
     },
     {
       "name": "media find",
@@ -15101,7 +16339,13 @@
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "media folder new",
@@ -15155,11 +16399,19 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "media history",
@@ -15183,7 +16435,9 @@
             {
               "name": "kind",
               "type": "string",
-              "enum": ["media"]
+              "enum": [
+                "media"
+              ]
             }
           ]
         },
@@ -15216,7 +16470,12 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["save", "publish", "rollback", "migrate"]
+                "enum": [
+                  "save",
+                  "publish",
+                  "rollback",
+                  "migrate"
+                ]
               },
               {
                 "name": "by",
@@ -15324,7 +16583,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "media history compare",
@@ -15429,7 +16694,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "media history delete",
@@ -15499,7 +16770,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -15639,7 +16912,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         }
       ],
@@ -15751,7 +17026,13 @@
           "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "media move",
@@ -15810,7 +17091,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -15845,7 +17128,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "media rollback",
@@ -15932,11 +17220,19 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "media show",
@@ -16104,7 +17400,13 @@
                   {
                     "name": "kind",
                     "type": "string",
-                    "enum": ["page", "media", "library", "member", "other"]
+                    "enum": [
+                      "page",
+                      "media",
+                      "library",
+                      "member",
+                      "other"
+                    ]
                   },
                   {
                     "name": "path",
@@ -16167,7 +17469,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "media storage",
@@ -16203,7 +17511,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "media update",
@@ -16228,7 +17541,14 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["name", "alt", "focal", "file", "values", "language"]
+            "enum": [
+              "name",
+              "alt",
+              "focal",
+              "file",
+              "values",
+              "language"
+            ]
           }
         },
         {
@@ -16314,11 +17634,19 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members approve",
@@ -16365,7 +17693,11 @@
         {
           "name": "signsIn",
           "type": "string",
-          "enum": ["password", "provider", "api"],
+          "enum": [
+            "password",
+            "provider",
+            "api"
+          ],
           "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
@@ -16396,7 +17728,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members export",
@@ -16459,7 +17797,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "io"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "io"
+      ]
     },
     {
       "name": "members groups add",
@@ -16506,7 +17849,11 @@
         {
           "name": "signsIn",
           "type": "string",
-          "enum": ["password", "provider", "api"],
+          "enum": [
+            "password",
+            "provider",
+            "api"
+          ],
           "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
@@ -16543,7 +17890,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members groups leave",
@@ -16590,7 +17943,11 @@
         {
           "name": "signsIn",
           "type": "string",
-          "enum": ["password", "provider", "api"],
+          "enum": [
+            "password",
+            "provider",
+            "api"
+          ],
           "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
@@ -16627,7 +17984,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members groups list",
@@ -16687,7 +18050,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members groups new",
@@ -16722,7 +18090,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members groups remove",
@@ -16963,7 +18337,10 @@
         {
           "name": "--resolve-all",
           "type": "string",
-          "enum": ["skip", "take-bundle"],
+          "enum": [
+            "skip",
+            "take-bundle"
+          ],
           "description": "answer every clash the same way"
         },
         {
@@ -16977,7 +18354,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "conflict", "io"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "conflict",
+        "io"
+      ]
     },
     {
       "name": "members link",
@@ -17028,7 +18411,12 @@
           "description": "say what it would link, and write nothing"
         }
       ],
-      "errors": ["usage", "internal", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members list",
@@ -17081,7 +18469,11 @@
               {
                 "name": "signsIn",
                 "type": "string",
-                "enum": ["password", "provider", "api"],
+                "enum": [
+                  "password",
+                  "provider",
+                  "api"
+                ],
                 "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
               },
               {
@@ -17155,7 +18547,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members lock",
@@ -17202,7 +18600,11 @@
         {
           "name": "signsIn",
           "type": "string",
-          "enum": ["password", "provider", "api"],
+          "enum": [
+            "password",
+            "provider",
+            "api"
+          ],
           "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
@@ -17233,7 +18635,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members new",
@@ -17280,7 +18688,11 @@
         {
           "name": "signsIn",
           "type": "string",
-          "enum": ["password", "provider", "api"],
+          "enum": [
+            "password",
+            "provider",
+            "api"
+          ],
           "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
@@ -17358,7 +18770,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members remove",
@@ -17461,7 +18880,11 @@
         {
           "name": "signsIn",
           "type": "string",
-          "enum": ["password", "provider", "api"],
+          "enum": [
+            "password",
+            "provider",
+            "api"
+          ],
           "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
@@ -17492,7 +18915,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members reset-password",
@@ -17554,7 +18983,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members revert",
@@ -17600,7 +19035,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "members runs",
@@ -17674,7 +19114,10 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "members show",
@@ -17700,7 +19143,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members unlock",
@@ -17747,7 +19196,11 @@
         {
           "name": "signsIn",
           "type": "string",
-          "enum": ["password", "provider", "api"],
+          "enum": [
+            "password",
+            "provider",
+            "api"
+          ],
           "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
@@ -17778,7 +19231,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "members update",
@@ -17825,7 +19284,11 @@
         {
           "name": "signsIn",
           "type": "string",
-          "enum": ["password", "provider", "api"],
+          "enum": [
+            "password",
+            "provider",
+            "api"
+          ],
           "description": "provider: no password here, so only through an identity provider; api: a Delivery API client"
         },
         {
@@ -17896,7 +19359,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "profile add",
@@ -17973,7 +19443,13 @@
           "description": "replace a profile of the same name"
         }
       ],
-      "errors": ["usage", "internal", "conflict", "unavailable", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "conflict",
+        "unavailable",
+        "not_found"
+      ]
     },
     {
       "name": "profile list",
@@ -18009,11 +19485,17 @@
           "name": "keptIn",
           "type": "string",
           "nullable": true,
-          "enum": ["keychain", "file"],
+          "enum": [
+            "keychain",
+            "file"
+          ],
           "description": "where the sign-in is kept: the keychain, or ~/.crombolo/credentials"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "profile remove",
@@ -18038,7 +19520,10 @@
           "description": "the profile's name"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "pull",
@@ -18142,7 +19627,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -18340,7 +19827,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -18459,7 +19948,11 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["content", "media", "library"]
+                "enum": [
+                  "content",
+                  "media",
+                  "library"
+                ]
               },
               {
                 "name": "trashedAt",
@@ -18503,7 +19996,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -18552,7 +20047,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "confirmation_required", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "confirmation_required",
+        "refused"
+      ]
     },
     {
       "name": "recycle-bin list",
@@ -18577,7 +20077,11 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["content", "media", "library"]
+                "enum": [
+                  "content",
+                  "media",
+                  "library"
+                ]
               },
               {
                 "name": "trashedAt",
@@ -18693,7 +20197,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "recycle-bin restore",
@@ -18716,7 +20225,11 @@
             {
               "name": "kind",
               "type": "string",
-              "enum": ["content", "media", "library"]
+              "enum": [
+                "content",
+                "media",
+                "library"
+              ]
             }
           ]
         },
@@ -18767,7 +20280,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -18801,7 +20316,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "release add",
@@ -18996,7 +20517,12 @@
           "description": "the hosted site’s environment, named whenever --profile is"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused"
+      ]
     },
     {
       "name": "release new",
@@ -19238,7 +20764,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -19294,7 +20822,10 @@
         "timeout",
         "unavailable"
       ],
-      "outcomes": ["conflicts_found", "lossy_unaccepted"]
+      "outcomes": [
+        "conflicts_found",
+        "lossy_unaccepted"
+      ]
     },
     {
       "name": "release remove",
@@ -19346,7 +20877,14 @@
           "description": "say what it would do, changing nothing"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused"
+      ]
     },
     {
       "name": "release rename",
@@ -19389,7 +20927,14 @@
           "description": "the hosted site’s environment, named whenever --profile is"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused"
+      ]
     },
     {
       "name": "release settle",
@@ -19441,7 +20986,14 @@
           "description": "name each conflict, changing nothing"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused"
+      ]
     },
     {
       "name": "release show",
@@ -19478,7 +21030,13 @@
           "description": "the hosted site’s environment, named whenever --profile is"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "release unschedule",
@@ -19530,7 +21088,14 @@
           "description": "say what it would do, changing nothing"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused"
+      ]
     },
     {
       "name": "remote approve",
@@ -19566,7 +21131,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -19580,7 +21147,15 @@
           "description": "what you say with it"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "auth",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "remote decline",
@@ -19624,7 +21199,15 @@
           "description": "what you say with it"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "auth",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "remote job",
@@ -19678,7 +21261,15 @@
           "description": "seconds to wait before giving up"
         }
       ],
-      "errors": ["usage", "internal", "timeout", "not_found", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "timeout",
+        "not_found",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "remote trust add",
@@ -19762,7 +21353,13 @@
           "description": "a user group it acts as, by alias; repeat for each"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "remote trust disable",
@@ -19792,7 +21389,14 @@
           "description": "the hosted site, by its profile; the default profile when left out"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "remote trust enable",
@@ -19822,7 +21426,14 @@
           "description": "the hosted site, by its profile; the default profile when left out"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "remote trust groups",
@@ -19865,7 +21476,14 @@
           "description": "a user group it acts as, by alias; repeat for each"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "remote trust list",
@@ -19928,7 +21546,14 @@
           "description": "the hosted site, by its profile; the default profile when left out"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "remote trust remove",
@@ -19958,7 +21583,14 @@
           "description": "the hosted site, by its profile; the default profile when left out"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "restart",
@@ -19988,7 +21620,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "unavailable", "auth", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "unavailable",
+        "auth",
+        "not_found"
+      ]
     },
     {
       "name": "restore",
@@ -20026,7 +21665,10 @@
         {
           "name": "media",
           "type": "string",
-          "enum": ["copied", "elsewhere"]
+          "enum": [
+            "copied",
+            "elsewhere"
+          ]
         },
         {
           "name": "mediaFiles",
@@ -20060,7 +21702,13 @@
           "description": "how many backups to keep, the one taken first included"
         }
       ],
-      "errors": ["usage", "internal", "refused", "not_found", "confirmation_required"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "not_found",
+        "confirmation_required"
+      ]
     },
     {
       "name": "revert",
@@ -20198,7 +21846,11 @@
       "stdout_schema": {
         "$ref": "https://clispec.dev/schema/v0.3.json"
       },
-      "errors": ["usage", "internal", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found"
+      ]
     },
     {
       "name": "schema check",
@@ -20282,8 +21934,18 @@
           "description": "the --against site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable", "auth"],
-      "outcomes": ["problems_found", "blocked"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable",
+        "auth"
+      ],
+      "outcomes": [
+        "problems_found",
+        "blocked"
+      ]
     },
     {
       "name": "schema export",
@@ -20335,7 +21997,14 @@
           "description": "with --from: say what would change, and change nothing"
         }
       ],
-      "errors": ["usage", "internal", "refused", "confirmation_required", "unavailable", "auth"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "confirmation_required",
+        "unavailable",
+        "auth"
+      ]
     },
     {
       "name": "schema new",
@@ -20374,7 +22043,13 @@
           "name": "kind",
           "type": "string",
           "required": true,
-          "enum": ["content-type", "media-type", "member-type", "form", "data-type"],
+          "enum": [
+            "content-type",
+            "media-type",
+            "member-type",
+            "form",
+            "data-type"
+          ],
           "description": "what kind of type; left out with --kind"
         },
         {
@@ -20386,7 +22061,13 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content-type", "media-type", "member-type", "form", "data-type"],
+          "enum": [
+            "content-type",
+            "media-type",
+            "member-type",
+            "form",
+            "data-type"
+          ],
           "description": "what kind of type, in place of naming it before the alias"
         },
         {
@@ -20442,7 +22123,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -20558,7 +22241,11 @@
         {
           "name": "--of",
           "type": "string",
-          "enum": ["pages", "media", "members"],
+          "enum": [
+            "pages",
+            "media",
+            "members"
+          ],
           "description": "data types: what a content picker picks"
         },
         {
@@ -20609,7 +22296,15 @@
         {
           "name": "--value-type",
           "type": "string",
-          "enum": ["string", "long-string", "decimal", "integer", "big-integer", "date", "time"],
+          "enum": [
+            "string",
+            "long-string",
+            "decimal",
+            "integer",
+            "big-integer",
+            "date",
+            "time"
+          ],
           "description": "data types: what a label holds"
         },
         {
@@ -20707,7 +22402,12 @@
           "description": "a backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "schema sync",
@@ -20718,7 +22418,13 @@
         {
           "name": "action",
           "type": "string",
-          "enum": ["applied", "would-apply", "skipped-same", "skipped-older", "refused"]
+          "enum": [
+            "applied",
+            "would-apply",
+            "skipped-same",
+            "skipped-older",
+            "refused"
+          ]
         },
         {
           "name": "changed",
@@ -20751,7 +22457,12 @@
           "description": "retire a type the files no longer have even though content uses it"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "search",
@@ -20857,7 +22568,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "seo set",
@@ -20905,11 +22622,21 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "io", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "io",
+        "unavailable"
+      ]
     },
     {
       "name": "seo show",
@@ -21023,7 +22750,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "seo unset",
@@ -21061,11 +22795,20 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "site apply",
@@ -21224,7 +22967,10 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["page", "file"]
+                "enum": [
+                  "page",
+                  "file"
+                ]
               },
               {
                 "name": "key",
@@ -21246,7 +22992,10 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["page", "file"]
+                "enum": [
+                  "page",
+                  "file"
+                ]
               },
               {
                 "name": "key",
@@ -21298,7 +23047,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -21314,7 +23065,11 @@
         {
           "name": "--resolve-all",
           "type": "string",
-          "enum": ["take-bundle", "keep-local", "skip"],
+          "enum": [
+            "take-bundle",
+            "keep-local",
+            "skip"
+          ],
           "description": "answer every finding the same way"
         },
         {
@@ -21398,8 +23153,17 @@
           "description": "to a hosted site, from a site directory: send its schema, views, styles and code too, not its content alone"
         }
       ],
-      "errors": ["usage", "internal", "refused", "auth", "not_found", "unavailable"],
-      "outcomes": ["blocked"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "auth",
+        "not_found",
+        "unavailable"
+      ],
+      "outcomes": [
+        "blocked"
+      ]
     },
     {
       "name": "site build",
@@ -21531,8 +23295,15 @@
           "description": "the site's own code, as globs; in place of crombolo.code in its package.json"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "site check",
@@ -21691,7 +23462,10 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["page", "file"]
+                "enum": [
+                  "page",
+                  "file"
+                ]
               },
               {
                 "name": "key",
@@ -21713,7 +23487,10 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["page", "file"]
+                "enum": [
+                  "page",
+                  "file"
+                ]
               },
               {
                 "name": "key",
@@ -21765,7 +23542,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -21781,7 +23560,11 @@
         {
           "name": "--resolve-all",
           "type": "string",
-          "enum": ["take-bundle", "keep-local", "skip"],
+          "enum": [
+            "take-bundle",
+            "keep-local",
+            "skip"
+          ],
           "description": "answer every finding the same way"
         },
         {
@@ -21865,8 +23648,17 @@
           "description": "to a hosted site, from a site directory: send its schema, views, styles and code too, not its content alone"
         }
       ],
-      "errors": ["usage", "internal", "refused", "auth", "not_found", "unavailable"],
-      "outcomes": ["blocked"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "auth",
+        "not_found",
+        "unavailable"
+      ],
+      "outcomes": [
+        "blocked"
+      ]
     },
     {
       "name": "site check-code",
@@ -21905,7 +23697,11 @@
           "description": "the site package's directory"
         }
       ],
-      "errors": ["usage", "internal", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused"
+      ]
     },
     {
       "name": "site deploy",
@@ -21985,7 +23781,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -22048,7 +23846,9 @@
         "unavailable",
         "confirmation_required"
       ],
-      "outcomes": ["blocked"]
+      "outcomes": [
+        "blocked"
+      ]
     },
     {
       "name": "site export",
@@ -22112,7 +23912,11 @@
           "name": "content",
           "type": "string",
           "nullable": true,
-          "enum": ["omitted", "sealed", "open"]
+          "enum": [
+            "omitted",
+            "sealed",
+            "open"
+          ]
         },
         {
           "name": "blobs",
@@ -22182,7 +23986,14 @@
           "description": "with --include-content: write them readable"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "auth", "io"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "auth",
+        "io"
+      ]
     },
     {
       "name": "site import",
@@ -22366,7 +24177,10 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["page", "file"]
+                "enum": [
+                  "page",
+                  "file"
+                ]
               },
               {
                 "name": "key",
@@ -22388,7 +24202,10 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["page", "file"]
+                "enum": [
+                  "page",
+                  "file"
+                ]
               },
               {
                 "name": "key",
@@ -22441,7 +24258,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -22495,7 +24314,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "auth", "not_found", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "auth",
+        "not_found",
+        "unavailable"
+      ]
     },
     {
       "name": "site key",
@@ -22563,7 +24389,13 @@
           "description": "with --new, do not ask first"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "confirmation_required"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "confirmation_required"
+      ]
     },
     {
       "name": "site revert",
@@ -22643,7 +24475,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -22659,7 +24493,10 @@
         {
           "name": "--resolve-all",
           "type": "string",
-          "enum": ["discard", "skip"],
+          "enum": [
+            "discard",
+            "skip"
+          ],
           "description": "answer every finding the same way"
         },
         {
@@ -22683,7 +24520,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "not_found"
+      ]
     },
     {
       "name": "site runs",
@@ -22766,7 +24608,10 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "site show",
@@ -22822,7 +24667,12 @@
           }
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "site urls",
@@ -22935,7 +24785,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "confirmation_required", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "confirmation_required",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "site-searches list",
@@ -23055,7 +24912,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "site-searches settings",
@@ -23082,12 +24945,20 @@
             {
               "name": "countSearches",
               "type": "string",
-              "enum": ["backoffice", "config", "default"]
+              "enum": [
+                "backoffice",
+                "config",
+                "default"
+              ]
             },
             {
               "name": "keepSearchesMonths",
               "type": "string",
-              "enum": ["backoffice", "config", "default"]
+              "enum": [
+                "backoffice",
+                "config",
+                "default"
+              ]
             }
           ]
         }
@@ -23096,7 +24967,11 @@
         {
           "name": "--count",
           "type": "string",
-          "enum": ["on", "off", "default"],
+          "enum": [
+            "on",
+            "off",
+            "default"
+          ],
           "description": "count them"
         },
         {
@@ -23115,7 +24990,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "start",
@@ -23181,7 +25062,11 @@
         {
           "name": "--resolve-all",
           "type": "string",
-          "enum": ["take-bundle", "keep-local", "skip"],
+          "enum": [
+            "take-bundle",
+            "keep-local",
+            "skip"
+          ],
           "description": "answer every finding the same way"
         },
         {
@@ -23230,7 +25115,15 @@
           "description": "with no workspace named: make a workspace to work in, rather than a change"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable", "auth"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable",
+        "auth"
+      ]
     },
     {
       "name": "status",
@@ -23427,8 +25320,13 @@
           ]
         }
       ],
-      "errors": ["usage", "internal"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "synonyms add",
@@ -23467,7 +25365,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -23496,7 +25396,15 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "conflict", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "conflict",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "synonyms check",
@@ -23560,8 +25468,16 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "synonyms list",
@@ -23616,7 +25532,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "synonyms remove",
@@ -23656,7 +25579,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -23733,7 +25658,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -23772,7 +25699,15 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "conflict", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "conflict",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "tokens list",
@@ -23823,7 +25758,13 @@
           "description": "the site this profile names, rather than this one; a hosted one as you, signed in"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "not_found"
+      ]
     },
     {
       "name": "tokens new",
@@ -23876,7 +25817,14 @@
           "description": "the site this profile names, rather than this one; a hosted one as you, signed in"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "conflict", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "conflict",
+        "not_found"
+      ]
     },
     {
       "name": "tokens revoke",
@@ -23924,7 +25872,13 @@
           "description": "the site this profile names, rather than this one; a hosted one as you, signed in"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "not_found"
+      ]
     },
     {
       "name": "translation cancel",
@@ -24160,7 +26114,15 @@
           "description": "the language of the job, when it is named by its page"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "translation collect",
@@ -24383,7 +26345,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -24402,7 +26366,15 @@
           "description": "the language of the job, when it is named by its page"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "translation connector",
@@ -24501,7 +26473,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "translation export",
@@ -24547,7 +26525,15 @@
           "description": "the file to write"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "translation import",
@@ -24774,7 +26760,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -24793,7 +26781,15 @@
           "description": "the language of the job, when it is named by its page"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "translation list",
@@ -24988,7 +26984,13 @@
           "description": "only jobs not done or cancelled"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "translation mark",
@@ -25128,7 +27130,15 @@
           "description": "the language to mark"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "translation merge",
@@ -25251,7 +27261,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -25294,7 +27306,10 @@
         "refused",
         "confirmation_required"
       ],
-      "outcomes": ["conflicts_found", "lossy_unaccepted"]
+      "outcomes": [
+        "conflicts_found",
+        "lossy_unaccepted"
+      ]
     },
     {
       "name": "translation send",
@@ -25561,7 +27576,10 @@
           "name": "--via",
           "type": "string",
           "default": "file",
-          "enum": ["file", "service"],
+          "enum": [
+            "file",
+            "service"
+          ],
           "description": "how it goes: as a file, or to the translation service the site names"
         },
         {
@@ -25570,7 +27588,15 @@
           "description": "a person (e-mail, username or name) or user group (alias) to share it with; left out, those it was last shared with in its language"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "translation set",
@@ -25612,7 +27638,11 @@
           "description": "read the key from stdin"
         }
       ],
-      "errors": ["usage", "internal", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused"
+      ]
     },
     {
       "name": "translation show",
@@ -25848,7 +27878,15 @@
           "description": "the language of the job, when it is named by its page"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "translation status",
@@ -25982,7 +28020,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "types check",
@@ -26066,8 +28111,18 @@
           "description": "the --against site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable", "auth"],
-      "outcomes": ["problems_found", "blocked"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable",
+        "auth"
+      ],
+      "outcomes": [
+        "problems_found",
+        "blocked"
+      ]
     },
     {
       "name": "types editors",
@@ -26127,7 +28182,11 @@
           "description": "every editor the back office offers, with its full name and settings"
         }
       ],
-      "errors": ["usage", "internal", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found"
+      ]
     },
     {
       "name": "types export",
@@ -26179,7 +28238,14 @@
           "description": "with --from: say what would change, and change nothing"
         }
       ],
-      "errors": ["usage", "internal", "refused", "confirmation_required", "unavailable", "auth"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "confirmation_required",
+        "unavailable",
+        "auth"
+      ]
     },
     {
       "name": "types list",
@@ -26247,7 +28313,14 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member", "data"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member",
+            "data"
+          ],
           "description": "only this kind"
         },
         {
@@ -26276,7 +28349,12 @@
           "description": "the environment of the hosted site named"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "unavailable"
+      ]
     },
     {
       "name": "types new",
@@ -26315,7 +28393,13 @@
           "name": "kind",
           "type": "string",
           "required": true,
-          "enum": ["content-type", "media-type", "member-type", "form", "data-type"],
+          "enum": [
+            "content-type",
+            "media-type",
+            "member-type",
+            "form",
+            "data-type"
+          ],
           "description": "what kind of type; left out with --kind"
         },
         {
@@ -26327,7 +28411,13 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content-type", "media-type", "member-type", "form", "data-type"],
+          "enum": [
+            "content-type",
+            "media-type",
+            "member-type",
+            "form",
+            "data-type"
+          ],
           "description": "what kind of type, in place of naming it before the alias"
         },
         {
@@ -26383,7 +28473,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -26499,7 +28591,11 @@
         {
           "name": "--of",
           "type": "string",
-          "enum": ["pages", "media", "members"],
+          "enum": [
+            "pages",
+            "media",
+            "members"
+          ],
           "description": "data types: what a content picker picks"
         },
         {
@@ -26550,7 +28646,15 @@
         {
           "name": "--value-type",
           "type": "string",
-          "enum": ["string", "long-string", "decimal", "integer", "big-integer", "date", "time"],
+          "enum": [
+            "string",
+            "long-string",
+            "decimal",
+            "integer",
+            "big-integer",
+            "date",
+            "time"
+          ],
           "description": "data types: what a label holds"
         },
         {
@@ -26771,7 +28875,13 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member"
+          ],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -26921,7 +29031,13 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member"
+          ],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -27061,7 +29177,13 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member"
+          ],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -27212,7 +29334,13 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member"
+          ],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -27286,7 +29414,12 @@
           "description": "rename it wherever the site names it too: definitions, content files and views"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "types property update",
@@ -27409,7 +29542,12 @@
         {
           "name": "--site-search",
           "type": "string",
-          "enum": ["high", "normal", "low", "off"],
+          "enum": [
+            "high",
+            "normal",
+            "low",
+            "off"
+          ],
           "description": "how much it counts when visitors search the site; off leaves it out"
         },
         {
@@ -27495,7 +29633,13 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member"
+          ],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -27613,7 +29757,12 @@
           "description": "a backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "types remove",
@@ -27675,7 +29824,14 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member", "data"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member",
+            "data"
+          ],
           "description": "the kind, when two share the alias"
         },
         {
@@ -27820,7 +29976,14 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member", "data"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member",
+            "data"
+          ],
           "description": "the kind, when two share the alias"
         },
         {
@@ -27894,7 +30057,12 @@
           "description": "rename it wherever the site names it too: definitions, content files and views"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "types show",
@@ -27912,7 +30080,14 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member", "data"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member",
+            "data"
+          ],
           "description": "the kind, when two share the alias"
         },
         {
@@ -27936,7 +30111,12 @@
           "description": "the environment of the hosted site named"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "unavailable"
+      ]
     },
     {
       "name": "types sync",
@@ -27947,7 +30127,13 @@
         {
           "name": "action",
           "type": "string",
-          "enum": ["applied", "would-apply", "skipped-same", "skipped-older", "refused"]
+          "enum": [
+            "applied",
+            "would-apply",
+            "skipped-same",
+            "skipped-older",
+            "refused"
+          ]
         },
         {
           "name": "changed",
@@ -27980,7 +30166,12 @@
           "description": "retire a type the files no longer have even though content uses it"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "types tab add",
@@ -28053,7 +30244,13 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member"
+          ],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -28203,7 +30400,13 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member"
+          ],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -28348,7 +30551,13 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member"
+          ],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -28494,7 +30703,13 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member"
+          ],
           "description": "the kind, when two types share the alias"
         },
         {
@@ -28788,7 +31003,11 @@
         {
           "name": "--of",
           "type": "string",
-          "enum": ["pages", "media", "members"],
+          "enum": [
+            "pages",
+            "media",
+            "members"
+          ],
           "description": "data types: what a content picker picks"
         },
         {
@@ -28839,7 +31058,15 @@
         {
           "name": "--value-type",
           "type": "string",
-          "enum": ["string", "long-string", "decimal", "integer", "big-integer", "date", "time"],
+          "enum": [
+            "string",
+            "long-string",
+            "decimal",
+            "integer",
+            "big-integer",
+            "date",
+            "time"
+          ],
           "description": "data types: what a label holds"
         },
         {
@@ -28870,7 +31097,14 @@
         {
           "name": "--kind",
           "type": "string",
-          "enum": ["content", "element", "form", "media", "member", "data"],
+          "enum": [
+            "content",
+            "element",
+            "form",
+            "media",
+            "member",
+            "data"
+          ],
           "description": "the kind, when two share the alias"
         },
         {
@@ -29084,7 +31318,10 @@
               {
                 "name": "does",
                 "type": "string",
-                "enum": ["publish", "unpublish"]
+                "enum": [
+                  "publish",
+                  "unpublish"
+                ]
               },
               {
                 "name": "at",
@@ -29187,7 +31424,11 @@
           "description": "a backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP"
         }
       ],
-      "errors": ["usage", "internal", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused"
+      ]
     },
     {
       "name": "upgrade check",
@@ -29302,7 +31543,11 @@
                   {
                     "name": "kind",
                     "type": "string",
-                    "enum": ["workspace", "run", "library"]
+                    "enum": [
+                      "workspace",
+                      "run",
+                      "library"
+                    ]
                   },
                   {
                     "name": "name",
@@ -29703,7 +31948,10 @@
               {
                 "name": "does",
                 "type": "string",
-                "enum": ["publish", "unpublish"]
+                "enum": [
+                  "publish",
+                  "unpublish"
+                ]
               },
               {
                 "name": "at",
@@ -29815,6 +32063,11 @@
             {
               "name": "items",
               "type": "integer"
+            },
+            {
+              "name": "changed",
+              "type": "integer",
+              "description": "those of them changed, or with something changed, since they were deleted (story 1155)"
             },
             {
               "name": "from",
@@ -29994,8 +32247,13 @@
           "description": "a backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP"
         }
       ],
-      "errors": ["usage", "internal"],
-      "outcomes": ["blocked"]
+      "errors": [
+        "usage",
+        "internal"
+      ],
+      "outcomes": [
+        "blocked"
+      ]
     },
     {
       "name": "upgrade definitions",
@@ -30062,8 +32320,14 @@
           "description": "convert the files only, leaving the database's workspaces as they are"
         }
       ],
-      "errors": ["usage", "internal", "refused"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "upgrade holding-page",
@@ -30152,7 +32416,12 @@
           "description": "write each copy to this folder"
         }
       ],
-      "errors": ["usage", "internal", "refused", "auth"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "auth"
+      ]
     },
     {
       "name": "upgrade ledger",
@@ -30221,7 +32490,10 @@
           "description": "only these fields of each item, comma-separated"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "users disable",
@@ -30259,7 +32531,12 @@
           "description": "who takes their open workspaces"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "users enable",
@@ -30292,7 +32569,12 @@
           "description": "their e-mail address or username"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "users export",
@@ -30355,7 +32637,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "io"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "io"
+      ]
     },
     {
       "name": "users groups access clear",
@@ -30398,7 +32685,11 @@
         {
           "name": "rule",
           "type": "string",
-          "enum": ["own", "ancestor", "none"],
+          "enum": [
+            "own",
+            "ancestor",
+            "none"
+          ],
           "description": "where it is set: on the page, on one above it, or nowhere"
         },
         {
@@ -30506,7 +32797,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "users groups access set",
@@ -30549,7 +32846,11 @@
         {
           "name": "rule",
           "type": "string",
-          "enum": ["own", "ancestor", "none"],
+          "enum": [
+            "own",
+            "ancestor",
+            "none"
+          ],
           "description": "where it is set: on the page, on one above it, or nowhere"
         },
         {
@@ -30663,7 +32964,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "users groups access show",
@@ -30706,7 +33013,11 @@
         {
           "name": "rule",
           "type": "string",
-          "enum": ["own", "ancestor", "none"],
+          "enum": [
+            "own",
+            "ancestor",
+            "none"
+          ],
           "description": "where it is set: on the page, on one above it, or nowhere"
         },
         {
@@ -30788,7 +33099,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "users groups export",
@@ -30918,7 +33235,10 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "users groups new",
@@ -30989,7 +33309,11 @@
                 {
                   "name": "at",
                   "type": "string",
-                  "enum": ["root", "none", "node"]
+                  "enum": [
+                    "root",
+                    "none",
+                    "node"
+                  ]
                 },
                 {
                   "name": "key",
@@ -31010,7 +33334,11 @@
                 {
                   "name": "at",
                   "type": "string",
-                  "enum": ["root", "none", "node"]
+                  "enum": [
+                    "root",
+                    "none",
+                    "node"
+                  ]
                 },
                 {
                   "name": "key",
@@ -31031,7 +33359,11 @@
                 {
                   "name": "at",
                   "type": "string",
-                  "enum": ["root", "none", "node"]
+                  "enum": [
+                    "root",
+                    "none",
+                    "node"
+                  ]
                 },
                 {
                   "name": "key",
@@ -31052,7 +33384,11 @@
                 {
                   "name": "at",
                   "type": "string",
-                  "enum": ["root", "none", "node"]
+                  "enum": [
+                    "root",
+                    "none",
+                    "node"
+                  ]
                 },
                 {
                   "name": "key",
@@ -31176,7 +33512,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "conflict", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "conflict",
+        "unavailable"
+      ]
     },
     {
       "name": "users groups permissions",
@@ -31221,7 +33564,10 @@
           "description": "show the name each is kept under as well"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "users groups remove",
@@ -31344,7 +33690,10 @@
           }
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "users groups show",
@@ -31370,7 +33719,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "users groups update",
@@ -31441,7 +33796,11 @@
                 {
                   "name": "at",
                   "type": "string",
-                  "enum": ["root", "none", "node"]
+                  "enum": [
+                    "root",
+                    "none",
+                    "node"
+                  ]
                 },
                 {
                   "name": "key",
@@ -31462,7 +33821,11 @@
                 {
                   "name": "at",
                   "type": "string",
-                  "enum": ["root", "none", "node"]
+                  "enum": [
+                    "root",
+                    "none",
+                    "node"
+                  ]
                 },
                 {
                   "name": "key",
@@ -31483,7 +33846,11 @@
                 {
                   "name": "at",
                   "type": "string",
-                  "enum": ["root", "none", "node"]
+                  "enum": [
+                    "root",
+                    "none",
+                    "node"
+                  ]
                 },
                 {
                   "name": "key",
@@ -31504,7 +33871,11 @@
                 {
                   "name": "at",
                   "type": "string",
-                  "enum": ["root", "none", "node"]
+                  "enum": [
+                    "root",
+                    "none",
+                    "node"
+                  ]
                 },
                 {
                   "name": "key",
@@ -31652,7 +34023,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "conflict", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "conflict",
+        "unavailable"
+      ]
     },
     {
       "name": "users import",
@@ -31714,7 +34092,10 @@
         {
           "name": "--resolve-all",
           "type": "string",
-          "enum": ["skip", "take-bundle"],
+          "enum": [
+            "skip",
+            "take-bundle"
+          ],
           "description": "answer every clash the same way"
         },
         {
@@ -31728,7 +34109,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "conflict", "io"]
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "conflict",
+        "io"
+      ]
     },
     {
       "name": "users invite",
@@ -31806,7 +34193,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "users list",
@@ -31839,7 +34233,10 @@
         {
           "name": "kind",
           "type": "string",
-          "enum": ["Default", "Api"]
+          "enum": [
+            "Default",
+            "Api"
+          ]
         },
         {
           "name": "state",
@@ -31882,7 +34279,13 @@
         {
           "name": "--state",
           "type": "string[]",
-          "enum": ["Active", "Disabled", "LockedOut", "Invited", "Inactive"],
+          "enum": [
+            "Active",
+            "Disabled",
+            "LockedOut",
+            "Invited",
+            "Inactive"
+          ],
           "description": "only those in this state"
         },
         {
@@ -31913,7 +34316,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "users new",
@@ -32025,7 +34434,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "users remove",
@@ -32096,7 +34512,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "users reset-2fa",
@@ -32132,7 +34554,12 @@
           "description": "their e-mail address or username"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "users reset-password",
@@ -32168,7 +34595,12 @@
           "description": "read the new password from stdin"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "users revert",
@@ -32214,7 +34646,12 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "users runs",
@@ -32288,7 +34725,10 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "users sessions",
@@ -32323,7 +34763,10 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["browser", "terminal"]
+                "enum": [
+                  "browser",
+                  "terminal"
+                ]
               },
               {
                 "name": "device",
@@ -32371,7 +34814,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "users sessions end",
@@ -32400,7 +34849,10 @@
         {
           "name": "kind",
           "type": "string",
-          "enum": ["browser", "terminal"]
+          "enum": [
+            "browser",
+            "terminal"
+          ]
         },
         {
           "name": "device",
@@ -32446,7 +34898,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "users show",
@@ -32479,7 +34937,10 @@
         {
           "name": "kind",
           "type": "string",
-          "enum": ["Default", "Api"]
+          "enum": [
+            "Default",
+            "Api"
+          ]
         },
         {
           "name": "state",
@@ -32520,7 +34981,13 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "users unlock",
@@ -32553,7 +35020,12 @@
           "description": "their e-mail address or username"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "users update",
@@ -32611,7 +35083,15 @@
           "description": "what changed; empty when it was so already",
           "items": {
             "type": "string",
-            "enum": ["name", "email", "userName", "handle", "groups", "uiLanguage", "picture"]
+            "enum": [
+              "name",
+              "email",
+              "userName",
+              "handle",
+              "groups",
+              "uiLanguage",
+              "picture"
+            ]
           }
         }
       ],
@@ -32678,7 +35158,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "webhooks events",
@@ -32712,7 +35199,10 @@
           }
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "webhooks list",
@@ -32770,7 +35260,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "webhooks new",
@@ -32848,7 +35345,10 @@
         {
           "name": "--payload",
           "type": "string",
-          "enum": ["minimal", "crombolo"],
+          "enum": [
+            "minimal",
+            "crombolo"
+          ],
           "description": "what it sends: the item's key, or crombolo's, with its type and ancestors"
         },
         {
@@ -32867,7 +35367,15 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "webhooks remove",
@@ -32915,7 +35423,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "webhooks show",
@@ -32941,7 +35456,10 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "webhooks update",
@@ -33046,7 +35564,10 @@
         {
           "name": "--payload",
           "type": "string",
-          "enum": ["minimal", "crombolo"],
+          "enum": [
+            "minimal",
+            "crombolo"
+          ],
           "description": "what it sends: the item's key, or crombolo's, with its type and ancestors"
         },
         {
@@ -33065,7 +35586,14 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "whoami",
@@ -33098,7 +35626,10 @@
           "name": "access",
           "type": "string",
           "nullable": true,
-          "enum": ["open", "sign-in"],
+          "enum": [
+            "open",
+            "sign-in"
+          ],
           "description": "this site's CROMBOLO_CLI_ACCESS; null for a hosted site"
         }
       ],
@@ -33109,7 +35640,13 @@
           "description": "a hosted site, by its profile, rather than this one"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "auth", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "auth",
+        "unavailable"
+      ]
     },
     {
       "name": "workflows check",
@@ -33177,8 +35714,13 @@
           "description": "the environment of the hosted site named"
         }
       ],
-      "errors": ["usage", "internal"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "workflows list",
@@ -33250,7 +35792,10 @@
           "description": "the environment of the hosted site named"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "workflows new",
@@ -33298,7 +35843,12 @@
         {
           "name": "--kind",
           "type": "string[]",
-          "enum": ["media", "library", "types", "settings"],
+          "enum": [
+            "media",
+            "library",
+            "types",
+            "settings"
+          ],
           "description": "a kind it covers everything of"
         },
         {
@@ -33317,7 +35867,13 @@
           "description": "the environment of the hosted site named"
         }
       ],
-      "errors": ["usage", "internal", "not_found", "conflict", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "not_found",
+        "conflict",
+        "refused"
+      ]
     },
     {
       "name": "workflows off",
@@ -33397,7 +35953,14 @@
           "description": "all of them: the workflow configuration is removed"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict"
+      ]
     },
     {
       "name": "workflows on",
@@ -33436,7 +35999,14 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict"
+      ]
     },
     {
       "name": "workflows remove",
@@ -33545,7 +36115,10 @@
           "description": "the environment of the hosted site named"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": [
+        "usage",
+        "internal"
+      ]
     },
     {
       "name": "workflows stage add",
@@ -33960,13 +36533,23 @@
         {
           "name": "--kind",
           "type": "string[]",
-          "enum": ["media", "library", "types", "settings"],
+          "enum": [
+            "media",
+            "library",
+            "types",
+            "settings"
+          ],
           "description": "cover everything of this kind too"
         },
         {
           "name": "--remove-kind",
           "type": "string[]",
-          "enum": ["media", "library", "types", "settings"],
+          "enum": [
+            "media",
+            "library",
+            "types",
+            "settings"
+          ],
           "description": "stop covering this kind"
         },
         {
@@ -33977,13 +36560,21 @@
         {
           "name": "--self-approval",
           "type": "string",
-          "enum": ["refused", "allowed", "automatic"],
+          "enum": [
+            "refused",
+            "allowed",
+            "automatic"
+          ],
           "description": "whether whoever sent it may approve it"
         },
         {
           "name": "--comments",
           "type": "string",
-          "enum": ["optional", "on-send-back", "always"],
+          "enum": [
+            "optional",
+            "on-send-back",
+            "always"
+          ],
           "description": "when a decision needs a comment"
         },
         {
@@ -33994,7 +36585,11 @@
         {
           "name": "--on-change",
           "type": "string",
-          "enum": ["keep", "restart", "withdraw"],
+          "enum": [
+            "keep",
+            "restart",
+            "withdraw"
+          ],
           "description": "what waiting requests do when it changes"
         },
         {
@@ -34076,7 +36671,13 @@
           "description": "a page on it"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "workspace check",
@@ -34142,8 +36743,15 @@
           "description": "render every affected page, not a sample"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "workspace code remove",
@@ -34189,7 +36797,14 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "conflict", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "conflict",
+        "not_found"
+      ]
     },
     {
       "name": "workspace code set",
@@ -34249,7 +36864,14 @@
           "description": "its path in the site’s folder"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "conflict", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "conflict",
+        "not_found"
+      ]
     },
     {
       "name": "workspace comment",
@@ -34446,7 +37068,14 @@
           "description": "someone it is for, by @handle, e-mail, sign-in name or key"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "workspace comments",
@@ -34680,7 +37309,14 @@
           "description": "only threads not resolved"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "workspace conflicts",
@@ -34722,8 +37358,16 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"],
-      "outcomes": ["conflicts_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused"
+      ],
+      "outcomes": [
+        "conflicts_found"
+      ]
     },
     {
       "name": "workspace copy",
@@ -34939,7 +37583,13 @@
           "description": "the profile of the site --against <env> is on"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "workspace discard",
@@ -34985,7 +37635,14 @@
           "description": "discard it, rather than only saying what would go"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "confirmation_required"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "confirmation_required"
+      ]
     },
     {
       "name": "workspace errors",
@@ -35032,7 +37689,12 @@
           "description": "only those since this time"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found"
+      ]
     },
     {
       "name": "workspace list",
@@ -35109,7 +37771,13 @@
           "description": "only those that change this page, by its key or path (/Home/Visit): yours, and who else is changing it"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "workspace open",
@@ -35209,8 +37877,18 @@
           "description": "with --from: bring them and open it, rather than only saying what would come"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "not_found", "conflict", "unavailable"],
-      "outcomes": ["conflicts_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "not_found",
+        "conflict",
+        "unavailable"
+      ],
+      "outcomes": [
+        "conflicts_found"
+      ]
     },
     {
       "name": "workspace pages",
@@ -35262,7 +37940,12 @@
           "description": "every affected page, not a sample per type and template"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found"
+      ]
     },
     {
       "name": "workspace public remove",
@@ -35308,7 +37991,14 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "conflict", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "conflict",
+        "not_found"
+      ]
     },
     {
       "name": "workspace public set",
@@ -35368,7 +38058,14 @@
           "description": "its path in the site’s public folder"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "conflict", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "conflict",
+        "not_found"
+      ]
     },
     {
       "name": "workspace publish",
@@ -35626,7 +38323,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -35702,7 +38401,10 @@
         "timeout",
         "unavailable"
       ],
-      "outcomes": ["conflicts_found", "lossy_unaccepted"]
+      "outcomes": [
+        "conflicts_found",
+        "lossy_unaccepted"
+      ]
     },
     {
       "name": "workspace pull",
@@ -35800,7 +38502,9 @@
         "unavailable",
         "confirmation_required"
       ],
-      "outcomes": ["conflicts_found"]
+      "outcomes": [
+        "conflicts_found"
+      ]
     },
     {
       "name": "workspace push",
@@ -35912,7 +38616,9 @@
         "unavailable",
         "confirmation_required"
       ],
-      "outcomes": ["conflicts_found"]
+      "outcomes": [
+        "conflicts_found"
+      ]
     },
     {
       "name": "workspace records",
@@ -35978,7 +38684,12 @@
           "description": "destroy them, every kind"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found"
+      ]
     },
     {
       "name": "workspace rename",
@@ -36032,7 +38743,13 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused", "not_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused",
+        "not_found"
+      ]
     },
     {
       "name": "workspace render",
@@ -36093,8 +38810,15 @@
           "description": "print the page too"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found"],
-      "outcomes": ["problems_found"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found"
+      ],
+      "outcomes": [
+        "problems_found"
+      ]
     },
     {
       "name": "workspace reopen",
@@ -36311,7 +39035,15 @@
           "description": "say who would be asked, asking nobody"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "workspace resolve",
@@ -36381,7 +39113,14 @@
           "description": "a file’s merged text, given here"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "workspace send",
@@ -36546,7 +39285,9 @@
         {
           "name": "--accept",
           "type": "string",
-          "enum": ["scheduled"],
+          "enum": [
+            "scheduled"
+          ],
           "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
         },
         {
@@ -36563,6 +39304,12 @@
           "name": "--include-private",
           "type": "boolean",
           "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--timeout",
+          "type": "integer",
+          "default": 1800,
+          "description": "with --profile, seconds to wait for a hosted site; it carries on after that"
         },
         {
           "name": "--note",
@@ -36600,7 +39347,16 @@
           "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "timeout",
+        "unavailable"
+      ]
     },
     {
       "name": "workspace send-back",
@@ -36653,7 +39409,15 @@
           "description": "what you say to whoever requested it"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "workspace share",
@@ -36702,7 +39466,13 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "workspace status",
@@ -36962,7 +39732,13 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "workspace sync",
@@ -37004,7 +39780,13 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "workspace undo",
@@ -37060,7 +39842,14 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict"
+      ]
     },
     {
       "name": "workspace unschedule",
@@ -37192,7 +39981,13 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused"
+      ]
     },
     {
       "name": "workspace update",
@@ -37255,11 +40050,21 @@
         {
           "name": "--keep",
           "type": "string",
-          "enum": ["mine", "main"],
+          "enum": [
+            "mine",
+            "main"
+          ],
           "description": "where both changed the same field or lines, keep the workspace’s or Main’s, for all"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict"
+      ]
     },
     {
       "name": "workspace withdraw",
@@ -37355,7 +40160,15 @@
           "description": "an administrator: read a workspace you are not in, a person’s own included"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "unavailable"
+      ]
     },
     {
       "name": "workspaces",
@@ -37397,7 +40210,12 @@
           "description": "every one, for an administrator"
         }
       ],
-      "errors": ["usage", "internal", "auth", "refused"]
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "refused"
+      ]
     }
   ],
   "errors": [

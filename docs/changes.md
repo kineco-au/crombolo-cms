@@ -350,6 +350,7 @@ on another site and published there as a publish's change is.
 - **Its undo, and the same bundle again, are changes of their own** (story `1082`). An import is known by its bundle's id, so the same import on two sites is one change. The undo of it, and another import of the bundle, each have a key of their own, so
   another site that has the import takes them too. What was made after another import needs only that the bundle was imported there. An undo recorded by an earlier release has a key of its own as well; another import recorded by one can't be told from the first, and is still held as it.
 - **An undo that isn't finished** has no files yet, so exporting it is refused (`409 undo-not-finished`) until the site has put them back.
+- **Nor has an import that isn't finished** (`409 import-not-finished`, story `1322`). One that was cut short and then undone, or cleared by a later import, can be exported, and names only the files that it put in.
 - **What it leaves out.** A site file also writes what a change does not carry: public
   files (only where it was written straight into Main, as a new site's first content is), the site's code, and a file of a kind or size the site does not list. Each is
   kept on the change (a `left-out/<path>` item), shown in its detail and carried in the
@@ -732,8 +733,8 @@ Pages, media, Library items and Library folders go from the recycle bin once the
 
 - **From when:** the day it was deleted, or the day the site first ran with this on, where that is later. Nothing goes sooner than that after an upgrade, or after it is turned off and on. The first server to start writes the day as `Crombolo.RecycleBin.ExpiresFrom` in `key_value`, and one that starts with it off removes it.
 - **The change that deleted it** can still be undone, as after the bin is emptied. What is in no change, as media moved there by hand, is kept in a change of the run's own, *Removed from the recycle bin after 30 days*, made by nobody. Its undo puts it back in the bin. The files of media are kept `CROMBOLO_DELETED_MEDIA_DAYS` from the day it goes.
-- **What stays past its days:** what an open or scheduled change restores (story `1151`), what the site needs, such as a sign-in page, and what an extension protects. It is asked again every hour, and the log says each reason once.
-- **An open workspace that changed it** is asked at its publish, as when the bin is emptied.
+- **What stays past its days:** what an open or scheduled change restores (story `1151`), what an open workspace has edited or moved, or holds such an item below it (story `1329`), what the site needs, such as a sign-in page, and what an extension protects. It is asked again every hour, and the log says each reason once.
+- **An open workspace that edited it** keeps it there, with the edits, until the workspace is published or discarded or the change is undone in it. Somebody who deletes it from the bin, or empties that, still takes the edits with it, and the workspace is asked at its publish.
 - **Who hears of it:** the audit log has each deletion with *Removed from the recycle bin after 30 days*, by nobody. Webhooks are told of each item deleted, not of the bin emptied.
 - **Several servers:** one has the turn at a time (`Crombolo.RecycleBin.Expiring`), for ten minutes unless it says it is still there. Each item goes in a transaction of its own that asks again whether it is due, so a server that stops leaves whole items, and the next goes on. A large media folder goes in parts, as when the bin is emptied, and the next run finishes one left part-way.
 

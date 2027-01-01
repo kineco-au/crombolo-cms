@@ -979,8 +979,17 @@ does that too, before it looks for a run to undo.
 - **Importing the same bundle again clears what it left** (story `1295`), and so does an import that replaces the whole site. Its files are in with the later import's, so the
   later one ends the earlier, and names it in its answer and the log. One that is refused, or cut short itself, clears nothing. An import made without the
   code, the files or the schema doesn't clear one that had them.
+- **One stopped while the site's folders were being swapped is swapped through first** (story `1322`), before another import looks at the site's files: until then the site's own are in its folder alone.
 - **An older import never puts its files over those of a later one that clears it,** though its folder comes back. It waits while the later one is still to finish.
 - **An import so cleared can still be undone,** once the later one is. Its content goes back. Its files never went in, so none are put back, and no file that another import put in is changed.
+- **Undoing an import that isn't finished ends it** (story `1322`), in the transaction that puts its content back. No server puts its files in after that, though its folder comes back,
+  and the next start takes out of the folder what was staged there. An undo that is refused leaves the import to be finished.
+  - **The undo looks at the files under the schema lock** then, not before it, as a server may be putting them in. One stopped while the site's folders were being swapped is swapped through first, and then taken out.
+  - **Whoever is still installing its code** is waited for, outside the lock and as long as a write waits for one. After that the undo is answered as busy, with nothing undone. A process of another host is taken to be at it for an hour, as above, where its folder is on both.
+  - **Undoing that undo** brings the content back and not the files, as they are gone by then. Its answer says so (`filesMissing`), and importing the package again puts them in.
+  - **One that 0.117 undid** is ended by the next start. It is told by its run, which says in the undo's own transaction whether the import stands. One whose undo was undone since stands, and is finished.
+- **Another site can take one that was ended so as a change** (story `1322`), and it names only the files that it put in: one the later import put in is the later one's. Components and definitions that went in before the site listed them are in a change between the two, as files changed outside the back office are. How far it got is told by the
+  site's list of its files and by the import's folder. Where that folder is gone and only some of the code may have been in, each code file that the site has is named, to be moved with the site's files.
 - **Until then `crombolo health` says so,** under “Work cut short”, for an import and for a revert, and names the folder that a server needs to finish it.
 
 ### A revert is itself a run

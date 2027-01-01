@@ -442,16 +442,18 @@ export class CromboloSchedulingElement extends UmbLitElement {
           accept,
           ...more,
         }
-        answer = await (this.#sends
-          ? workspacesApi.send(key, this.#sending(this._asksSender ? accept : []), more.ahead)
-          : at
-            ? this.#api.publish(key, asked)
-            : changeJobs.wait({
-                kind: 'publish',
-                place: key,
-                send: (headers) => this.#api.publish(key, asked, headers),
-                tell: this.#tells(key),
-              }))
+        const sending = this.#sending(this._asksSender ? accept : [])
+        answer = await (at && !this.#sends
+          ? this.#api.publish(key, asked)
+          : changeJobs.wait({
+              kind: 'publish',
+              place: key,
+              // Sent past every approval, it is published at once.
+              send: this.#sends
+                ? (headers) => workspacesApi.send(key, sending, more.ahead, headers)
+                : (headers) => this.#api.publish(key, asked, headers),
+              tell: this.#tells(key),
+            }))
       } catch (error) {
         const { conflicts, operationStatus, scheduled } = error.body ?? {}
         if (Array.isArray(conflicts) && conflicts[0]?.with) {
@@ -490,7 +492,9 @@ export class CromboloSchedulingElement extends UmbLitElement {
     if (ending)
       void this.#does(async () => {
         const answer = await ending
-        if (this.#one?.key === key) await this.#finished('published', answer)
+        // One sent past its approvals may have come back instead.
+        const did = answer?.state && answer.state !== 'published' ? 'sent' : 'published'
+        if (this.#one?.key === key) await this.#finished(did, answer)
       })
   }
 
@@ -1076,7 +1080,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
   }
 
   #wrong() {
-    return html`${this._waits ? html`<p class="quiet" role="status">${this._waits}</p>` : nothing}
+    return html`${this._waits ? html`<p class="waits quiet" role="status">${this._waits}</p>` : nothing}
       ${this._says ? html`<p class="wrong" role="alert">${this.#said(this._says)}</p>` : nothing}`
   }
 

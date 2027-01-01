@@ -109,7 +109,7 @@ point at `docs/stories/`.
 - **A server no longer says it has types whose publish isn’t made (1260).** While a workspace or an undo that changes types was published, `/health` named the new version of the types before the database had it. If the publish then failed, `/health` could go on saying that the server was catching up until the next change. It names the version the database has. No migration and no new command.
 - **A long publish, undo or staging says how it ended (1257).** A proxy in front of a site often closes a connection that is silent for a minute. The site went on, the back office said that it had failed, and the command couldn't say. Both now ask the site for a job and then how it went.
   - In the back office a line says that it goes on, after ten seconds, and the page may be left. Coming back to it shows how it stands.
-  - `crombolo workspace publish`, `workspace push`, `changes stage`, `release publish` and `revert` ask on through a lost connection and a restart, for 30 minutes. All but `workspace push` take `--timeout`. `crombolo jobs list` and `jobs show <id>` show yours on a hosted site.
+  - `crombolo workspace publish`, `workspace send`, `workspace push`, `changes stage`, `changes send`, `approvals approve`, `release publish` and `revert` ask on through a lost connection and a restart, for 30 minutes. All but `workspace push` take `--timeout`. `crombolo jobs list` and `jobs show <id>` show yours on a hosted site.
   - A server that stops first finishes the changes it has in hand.
   - On SQLite, pages already drawn are still served while a publish or an undo that is a job runs. Anything that needs the database waits until it is done, as before.
   - Other clients ask with `Prefer: respond-async`. Without it nothing changes.
@@ -123,6 +123,9 @@ point at `docs/stories/`.
   Migration 189, `AddChangeJobs`, adds columns to `remote_job` and rewrites nothing. `docs/remote-protocol.md`, "Jobs for changes", and `docs/operations.md`.
 
   *Upgrading:* a proxy that filters headers has to let `Prefer` and `Crombolo-Job` through. An open workspace left part filled by a server stopped before the upgrade isn't found by this: discard it by hand.
+- **A workspace approved is published though the server stops in between (1262).** The last approval publishes a workspace, and so does sending it with every workflow skipped. A server stopped between the two left it approved, unpublished and closed to everybody, and nothing took it up again. The next server now publishes it within minutes. Where that can no longer be done, because Main has changed or whoever sent it may no longer publish it, it goes back to them with the reason. No migration.
+
+  *Upgrading:* releases before this one have the fault too. There, approving such a workspace again, sending it again and withdrawing it are all refused. An administrator can publish it with *Publish without approval*. One left by a server before the upgrade is published by the first server of this release, unless an administrator asked for *Publish without approval* on it and that didn’t finish: ask for it again.
 - **Two changes of types one straight after the other are both taken (1297).** Now and then the second was refused with "This site is being updated, so nothing was changed. Try again shortly.", as the server took its own first change for another server's. Nothing was lost, and trying again worked. In 0.117.0 and 0.117.1.
 
 - **A command given another site's folder acts on that site (1264).** Where a site named its database in its `.env`, by a Postgres address or a full SQLite path, a command given its folder read and wrote the database of the site it was run from, and said it had changed the other. `site import --replace --profile` replaced the wrong site, and `push` and `pull` between two such folders copied nothing across. Media, links, e-mail and locks were the wrong site's too. Each command now uses the settings in the named folder. `push`, `pull` and the commands that send a workspace between sites refuse two folders that keep their content in one database.
@@ -214,7 +217,7 @@ point at `docs/stories/`.
   - An address of an item in the recycle bin still opens it.
   - Umbraco's own tree, list and actions for the recycle bin are gone from the back office. **An extension that adds to them has nothing to add to.**
 
-- **What is in the recycle bin goes by itself after 30 days (1152).** Pages, media, Library items and Library folders are deleted once they have been there that long, with what went there with them. Undoing the change that deleted them still brings them back, media with its files for 30 days more. `CROMBOLO_RECYCLE_BIN_DAYS` sets the number of days; `0` turns it off.
+- **What is in the recycle bin goes by itself after 30 days (1152).** Pages, media, Library items and Library folders are deleted once they have been there that long, with what went there with them. What an open workspace has edited stays until that is published or discarded (1329). Undoing the change that deleted them still brings them back, media with its files for 30 days more. `CROMBOLO_RECYCLE_BIN_DAYS` sets the number of days; `0` turns it off.
   - What an open or scheduled change restores stays, and so does what the site needs, such as a sign-in page.
   - The audit log says *Removed from the recycle bin after 30 days*, and webhooks are told of each item.
   - `crombolo recycle-bin list` says when each goes. *Delete* and *Empty* work as before.
@@ -224,6 +227,16 @@ point at `docs/stories/`.
   *Upgrading:*
   - **What is in the recycle bin now goes 30 days after the upgrade**, however long it has been there. `crombolo upgrade check` says how many items there are. Restore what you want to keep, or set `CROMBOLO_RECYCLE_BIN_DAYS=0` before you upgrade to keep them all.
   - Another site counts its own days, from its own upgrade.
+
+- **What used the recycle bin before goes on working (1155).** `crombolo recycle-bin`, its MCP tools, the Management API, the remote protocol, the webhooks and the rights answer as in 0.117.1, each with what it has gained. What is in the bin at the upgrade stays there, and is listed, restored and deleted as before, also where it was changed or put in order there.
+  - `crombolo upgrade check` says how many items were changed in the recycle bin. They are restored with the newest text.
+
+  No migration and no new command. `docs/api-contract.md` and `docs/remote-protocol.md` say what was added.
+
+  *Upgrading:* a script, an integration or an extension can no longer do these with something in the recycle bin:
+  - Edit, rename, move or sort it, put an earlier version back, or give it a hostname or a members-only rule. Restore it first (1150).
+  - Restore or delete one item out of a branch that was deleted whole. Restore the branch, or delete all of it (1150).
+  - Restore it through the Management API without saying where, once the place it was in is gone. It went to the top level; now the request is refused. Name a `target` (1151).
 
 - **What a workspace can hold is read only in Main, with *Edit in workspace* (1114).** Pages, blueprints, media, Library items, types, templates and other code, and the settings a workspace holds open in Main with their values as text, on every site. *Save*, *Save and preview*, *Save and publish*, *Publish*, *Schedule* and *Publish to Main* are
   gone from Main. *Edit in workspace* lists the workspaces you may work in, those already changing the item first, and *New workspace*, which names one after the item.
@@ -549,11 +562,20 @@ point at `docs/stories/`.
   - A publish that waits for another of the same page is refused with the conflict, however long the other took.
   - Where a server loses its lock all the same, as when its connection to the database breaks, what it had not finished is undone and it says so. An import whose content is in by then takes the lock again and puts its files in. Before, it deleted the files and media it had brought, though its content went in.
   - A lock held for ten minutes is in the log once, with what holds it.
-- **An import that was cut short is cleared by importing the same package again (1295).** An import killed once its content was in, with the folder that held its files gone, as in a container of its own, was named by `crombolo health` for good, even after the same package had been imported again. That import now clears it and says so, and so does one that replaces the whole site. An older import is never finished over it. An import run in a container of its own should still keep `.crombolo/transfer` until it has ended.
 
   **Affected:** sites on Postgres, from 0.100.0. SQLite isn't. No migration and no new command. `docs/architecture.md`, "Bounded holds and waits".
 
   *Upgrading:* nothing to do. If an import of over a minute said that it failed, look in the list of changes: its content may be in, without its files and new media. Run it again to bring those.
+- **An import that was cut short is cleared by importing the same package again (1295).** An import killed once its content was in, with the folder that held its files gone, as in a container of its own, was named by `crombolo health` for good, even after the same package had been imported again. That import now clears it and says so, and so does one that replaces the whole site. An older import is never finished over it. An import run in a container of its own should still keep `.crombolo/transfer` until it has ended.
+- **An import that was cut short and then undone stays undone (1322).** An import killed once its content was in, and undone before a server had finished it, had its files put in place by the next server to find its folder, within a minute or at the next start. Nothing said so, and with the folder gone `crombolo health` went on naming the import.
+  - The undo ends the import. None of its files come after it, though its folder comes back. Those already in are taken out.
+  - An undo that meets a server still installing the import's code waits for it, and after the usual time answers that someone else is changing the content. Nothing is undone then.
+  - Undoing such an undo brings the content back, and says that not all files of the import went in and to import the package again. With `-o json` it is `filesMissing`, in `files`.
+  - A site that takes each change of another in turn can take an import that was undone or cleared before its files were in. It was refused, as one from before files were recorded. Such a change names only the files that went in. One that is still being finished is refused until it is whole, and the answer says so (`import-not-finished`).
+
+  **Affected:** 0.117.0 and later. No migration and no new command. `docs/content-transfer.md`, "Cut short".
+
+  *Upgrading:* an import undone before the upgrade that a server had still to finish is ended as the site starts.
 
 - **A site that says Postgres in its config file is read there by every command (1289).** With `dialect: 'postgres'` in `crombolo.config.ts` and no `CROMBOLO_DB` set, the site ran on Postgres while some commands opened a new, empty `crombolo.sqlite` in its folder. `crombolo upgrade` upgraded that file and said so, `maintenance pause` said editing was paused while it wasn't, and `status`, `upgrade check` and `audit list` told of an empty site. A command's own entry in the audit log went there too. `content`, `backup` and the site itself were right.
   **Affected:** only a site set up so, on every release up to 0.117.1. One with `CROMBOLO_DB=postgres` in its environment, as the documents have it, was right throughout.

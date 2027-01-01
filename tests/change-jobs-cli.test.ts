@@ -12,6 +12,7 @@ import { REMOTE_DISCOVERY_PATH } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { answerOf } from '../packages/cli/src/support/change-jobs.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { deviceToken } from './support/device-sign-in.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
 import { workingFor } from './support/slow-work.ts'
@@ -29,11 +30,27 @@ const saved = (name: string) => ({
   variants: [{ culture: null, segment: null, name }],
 })
 
-async function site() {
+const LEGAL = {
+  'components/workflows/legal.ts': `import { workflow } from '@crombolo/crombolo/schema'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
+export const legal = workflow({
+  name: 'Legal',
+  appliesTo: { contentTypes: [contentPage] },
+  publishersMaySkip: true,
+  selfApproval: 'allowed',
+  stages: [{ alias: 'legal', name: 'Legal stage', approvers: ['admin'], sendBack: 'editor' }],
+})
+`,
+}
+
+async function site(files?: Record<string, string>) {
   // On a file, so that a look at a job isn't held behind its work on SQLite.
   const folder = mkdtempSync(join(tmpdir(), 'change-jobs-cli-'))
   closing.push(() => rmSync(folder, { recursive: true, force: true }))
-  const s = await hostedContent({ sqliteFile: join(folder, 'site.sqlite') }, { access: 'all' })
+  const s = await hostedContent(
+    { sqliteFile: join(folder, 'site.sqlite') },
+    { access: 'all', ...(files ? { files } : {}) },
+  )
   closing.push(s.close)
   const type = (await new ContentTypeRepository(s.db).byAlias('contentPage'))?.key
   const made = await s.h.post(`${V1}/document`, {
@@ -43,8 +60,11 @@ async function site() {
   })
   expect(made.status, await made.clone().text()).toBe(201)
   const page = made.headers.get('umb-generated-resource') as string
-  const live = await s.h.put(`${V1}/document/${page}/publish`, { publishSchedules: [] })
-  expect(live.status, await live.clone().text()).toBe(200)
+  // Where a workflow covers it, it stays a draft.
+  if (!files) {
+    const live = await s.h.put(`${V1}/document/${page}/publish`, { publishSchedules: [] })
+    expect(live.status, await live.clone().text()).toBe(200)
+  }
   const workspace = async (name: string) => {
     const opened = await s.h.post(`${API}/workspaces`, { name })
     const { key } = (await opened.json()) as { key: string }
@@ -124,6 +144,39 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
     expect(undone.code, undone.err).toBe(0)
     expect(undone.err).toContain('undoing…')
     expect(await s.title()).toBe('Home')
+    expect(gaveUp()).toBe(0)
+  })
+
+  test('so do a last approval and a send past every approval (story 1262)', async () => {
+    const s = await site(LEGAL)
+    const past = ['--without-approval', 'legal']
+    const me = await deviceToken(s.h)
+    await s.workspace('Spring')
+    const sent = await s.ok('workspace', 'send', 'Spring', ...past)
+    await s.workspace('Summer')
+    await s.ok('workspace', 'send', 'Summer')
+    const unattended = await s.run('approvals', 'approve', 'Summer')
+    expect(unattended.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(unattended.err).not.toContain('publishing…')
+    const approved = await s.runAs(me, 'approvals', 'approve', 'Summer')
+    expect(approved.code, approved.err).toBe(0)
+    expect(await s.title()).toBe('Summer')
+
+    slow(s, 4000)
+    const gaveUp = givesUpAfter(s, 2500)
+    const untimed = (out: string) => out.replace(/\d{4}-\d\d-\d\d \d\d:\d\d/g, 'then')
+    await s.workspace('Autumn')
+    const sending = await s.run('workspace', 'send', 'Autumn', ...past)
+    expect(sending.code, sending.err).toBe(0)
+    expect(untimed(sending.out)).toBe(untimed(sent.out).replaceAll('Spring', 'Autumn'))
+    expect(sending.err).toContain('publishing…')
+    await s.workspace('Winter')
+    await s.ok('workspace', 'send', 'Winter')
+    const approving = await s.runAs(me, 'approvals', 'approve', 'Winter')
+    expect(approving.code, approving.err).toBe(0)
+    expect(untimed(approving.out)).toBe(untimed(approved.out).replaceAll('Summer', 'Winter'))
+    expect(approving.err).toContain('publishing…')
+    expect(await s.title()).toBe('Winter')
     expect(gaveUp()).toBe(0)
   })
 

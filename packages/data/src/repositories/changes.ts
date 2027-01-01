@@ -921,6 +921,16 @@ export class ChangeRepository {
       )
   }
 
+  /** Takes back what a change says of these, which it turned out not to hold (story 1322). */
+  async withoutItems(changeId: string, paths: readonly string[]): Promise<void> {
+    for (const some of inChunks(paths))
+      await this.#db.q
+        .deleteFrom('change_item')
+        .where('run_id', '=', changeId)
+        .where('path', 'in', some)
+        .execute()
+  }
+
   /** Story 493: a file a change wrote is what the site's list holds, and the change names that list. */
   async #listed(tx: Db, changeId: string, input: ChangeItemInput): Promise<void> {
     if (!isListedSiteFile(input.path, input.after)) return

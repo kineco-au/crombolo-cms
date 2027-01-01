@@ -174,6 +174,7 @@ requests, only server-side and build-time front ends can call it.
 | `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
 | `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.118.0) | must | M | backlog | — |
 | `1305` | A setting an extension can't start with is not published without a word (0.120.0) | should | M | ready | — |
+| `1322` | An import that was undone is never finished afterwards (0.118.0) | must | S | in progress | — |
 
 ### Epic J — Forms
 
@@ -411,7 +412,7 @@ it.
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.120.0) | should | S | backlog | 1121, 1123 |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152, 1279 |
-| `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1124, 1151, 1152, 1153 |
+| `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | in progress | 1151, 1152 |
 | `1156` | An undone deletion brings back the earlier versions (0.120.0) | should | M | backlog | 943, 1119, 1122, 1152 |
 | `1158` | What is kept of a deleted item is erased after a time (0.119.0) | should | M | backlog | 1036, 1152, 1156 |
 | `1173` | Publishing is one act, however it was asked for (0.119.0) | should | L | backlog | 1119, 1138, 1193 |
@@ -434,7 +435,6 @@ it.
 | `1255` | User groups on a hosted site are set from the command line (0.118.0) | must | M | in progress | — |
 | `1256` | Workflows and member types on a hosted site are set from the command line (0.118.0) | must | L | in progress | — |
 | `1258` | A new site is set up from a file of its own (0.118.0) | must | L | backlog | 1098, 1255, 1256 |
-| `1262` | A workspace approved or sent past approval is published though its server stops in between (0.118.0) | must | S | backlog | 1257 |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 | `1279` | A folder restored with what is in it arrives whole on a site that had deleted it for good (0.118.0) | must | M | ready | — |
 | `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.118.0) | should | S | ready | — |
