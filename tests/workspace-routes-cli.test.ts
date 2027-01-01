@@ -44,16 +44,20 @@ const NEW = OLD.replace('/api/old/:id', '/api/new').replace(
   "POST: () => ok('new') }, { csrf: false }",
 )
 
-/** The workspace's `old.ts`, changed as the back office saves it. */
-async function changed() {
+/** A route of the workspace's, `old.ts` unless named, changed as the back office saves it. */
+async function changed(name = 'Spring', file = 'old.ts', text = NEW) {
   const db = await connect({ dialect: 'sqlite', file: join(site(), 'site.sqlite') })
   try {
     const listed = JSON.parse(ok('workspace', 'list', '-o', 'json')) as {
       items: Array<{ key: string; name: string }>
     }
-    const key = listed.items.find((one) => one.name === 'Spring')?.key as string
+    const key = listed.items.find((one) => one.name === name)?.key as string
     const open = await new WorkspaceRepository(db).byKey(key)
-    await new WorkspaceFileRepository(db).write(open?.id as number, 'components/routes/old.ts', NEW)
+    await new WorkspaceFileRepository(db).write(
+      open?.id as number,
+      `components/routes/${file}`,
+      text,
+    )
   } finally {
     await db.close()
   }
@@ -110,7 +114,7 @@ describe('a workspace’s routes from the command line (story 769)', () => {
     expect(existsSync(join(site(), 'components/routes/gift.ts'))).toBe(true)
   }, 240_000)
 
-  test('beside a route broken in Main a type is published, and code only once that is mended (story 1283)', () => {
+  test('beside a route broken in Main a type is published, and code only once that is mended (story 1283)', async () => {
     const broken = join(site(), 'components/routes/helpers.ts')
     writeFileSync(broken, 'export const format = String\n')
     const named = 'components/routes/helpers.ts was broken before this was published'
@@ -133,8 +137,12 @@ describe('a workspace’s routes from the command line (story 769)', () => {
         expect(stopped.out).toContain('You can put it right in this workspace, then publish.')
       }
       expect(existsSync(join(site(), 'components/routes/autumn.ts'))).toBe(false)
-      rmSync(broken)
+      await changed('Autumn', 'helpers.ts', OLD.replace('/api/old/:id', '/api/mended'))
+      const rehearsed = ok('workspace', 'publish', 'Autumn', '--dry-run')
+      expect(rehearsed).toContain('/api/mended')
+      expect(rehearsed).not.toContain('helpers.ts is broken')
       ok('workspace', 'publish', 'Autumn', '--yes')
+      expect(readFileSync(broken, 'utf8')).toContain('/api/mended')
       expect(existsSync(join(site(), 'components/routes/autumn.ts'))).toBe(true)
     } finally {
       rmSync(broken, { force: true })

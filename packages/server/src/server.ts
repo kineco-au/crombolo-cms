@@ -1032,6 +1032,8 @@ export interface ServerOptions {
    * isn't counted among the site's servers, and logs to stderr, as stdout is the command's answer.
    */
   besideSite?: boolean
+  /** A command that shows no page: broken actions, routes or middleware don't stop it (story 1283). */
+  showsNothing?: boolean
   /** Shorter waits on a host that installs (story 824), for a test. */
   hostTimes?: HostOptions['times']
   /** Opens the database in place of connecting to the configured one. */
@@ -1098,6 +1100,7 @@ export async function createServer(
     openDatabase: serverOptions.openDatabase,
     mainWritten: serverOptions.mainWritten,
     besideSite: serverOptions.besideSite,
+    showsNothing: serverOptions.showsNothing,
     memory: serverOptions.memory,
     // Declared further down; read only as a request is answered.
     settingsScope: () => settingsScope,

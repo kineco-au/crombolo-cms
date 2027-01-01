@@ -43,7 +43,7 @@ A save in Main went through as long as it added no new problem (`routes-backoffi
 
 ## What the tests showed first
 
-On `1119`'s code, SQLite: beside a route file broken in Main, a type and a sound route were both refused with "A component would break: components/routes/helpers.ts: "format" is not a route…", from the back office and from `crombolo workspace publish --dry-run`. So was a route beside a broken `components/shared/box.tsx`. Nothing said that the file was broken before, or that it could be put right in the workspace.
+On `1119`'s code, SQLite: beside a route file broken in Main, a type and a sound route were both refused with "A component would break: components/routes/helpers.ts: "format" is not a route…". So was a route beside a broken `components/shared/box.tsx`. Nothing said that the file was broken before, or that it could be put right in the workspace. In the site's folder no `crombolo workspace` command ran at all: each stopped with "These views cannot serve", as a start does.
 
 ## What was built
 
@@ -52,6 +52,7 @@ On `1119`'s code, SQLite: beside a route file broken in Main, a type and a sound
 - **Worse** means a problem more than the file had. One whose words alone changed counts as there before, as the plan has it.
 - **What the broken file answered is not said to go.** The running site still answers a route whose file was broken on disk, and its files no longer hold it, so any publish would have asked to take the address away. Beside a broken file the comparison is with Main's files.
 - **What is left of the old behaviour:** a site with a broken route, action or middleware file still can't publish code until that file is mended, in the same workspace or by itself. Everything else it can. `heldBackWords` decides it, and leaves out middleware where the site's config doesn't run it.
+- **The command line** in the site's folder starts a server of its own, which refused broken actions, routes and middleware as the site's would. One that shows no page (`showsNothing`, `core.ts`) goes on, so the workspace and change commands work beside such a file. `crombolo start`, and trying an action, refuse as before.
 - **The paths in a problem** are the site's now, and no longer those of the folder the check copies it to.
 
 **The other checks a publish makes of files it doesn't write:**
