@@ -349,7 +349,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1284` | What is saved to a site's files while an import runs is kept, with `1294` (0.118.0) | must | L | backlog | 1097, 1290, 1295 |
 | `1334` | A restart that would leave a small site down is refused (0.119.0) | should | M | ready | 1285, 1328, 1339 |
 | `1335` | A page keeps its old code until the package its new code needs is installed (0.119.0) | should | L | ready | 1328 |
-| `1268` | A page stays served on a running server while it takes up a change to its type (0.118.0) | must | S | in progress | 1339 |
 
 ### Epic S — Workspaces and changes
 

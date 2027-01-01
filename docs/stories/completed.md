@@ -715,6 +715,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1260` | The types' version is the server's once its publish commits (0.118.0) | must | S | done | 1098 |
 | `1290` | Work of over a minute keeps its lock (0.118.0) | must | M | done | — |
 | `1339` | A restart leaves the running site whole until the new server takes over (0.118.0) | must | S | done | — |
+| `1268` | A page stays served on a running server while it takes up a change to its type (0.118.0) | must | S | done | 1339 |
 
 ### Epic S — Workspaces and changes
 
