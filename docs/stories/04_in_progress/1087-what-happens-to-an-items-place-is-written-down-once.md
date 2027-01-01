@@ -59,6 +59,8 @@ Not to be started before 0.117.0 is out.
 
 On the command line it is a conflict like any other, with no new command: `workspace conflicts` lists it as `<key>#@place` or `<key>#@deleted`, with both places by name, `workspace resolve` answers it with `--mine` or `--theirs`, and `workspace publish` without an answer publishes nothing and exits with the code for conflicts. `publish --at` keeps `--settle`.
 
+**Decided by the maintainer, 2027-01-01: one question,** where a workspace bins or deletes what another has moved since (row M8 of `docs/places.md`). It says where the item went: “Offers was moved to Shop. Delete it anyway?”. Yes bins it from where it is now. No keeps it there, as Main has it, and the workspace's deletion goes. To somebody who may not open *Shop* it is “moved elsewhere”, with no name. The sentence is provisional. `1088` holds it.
+
 **Tests.** `tests/places-doc.test.ts`, failing first: each name in `OPERATIONS` has a row, each row of the second table ends in one of the three answers, and each test or sequence named exists. It reads no source and no database.
 
 **Risk and upgrade.** None: a doc and a test.

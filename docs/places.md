@@ -165,7 +165,7 @@ Each row ends in one of three:
 | M5 | Moved | Binned | Asked: whether it stays in the bin. Until 1088 it is refused, and the move is undone here or the item restored | `workspace-same-move.test.ts` “moved there too, it is refused as before”, `published-together.test.ts` “bin, then move” |
 | M6 | Moved or changed | Deleted for good | To be decided. Today it is accepted by name, and the work here is not published. It can stay so; or be refused until the work is undone; or ask, with making the item again as the other answer | `workspace-merge-two.test.ts` “a page the first deleted: the second names it, and accepted, its edits are not merged”, `published-together.test.ts` “delete, then move” |
 | M7 | Changed | Binned, by itself or with what it is in | Asked: accepted by name, the change is kept with the item in the bin | `publish-says-what-goes.test.ts` “asked about by name, and kept there once accepted” |
-| M8 | Binned or deleted | Moved | To be decided. Today it is binned or deleted from where it went, and nothing is said. It can ask one question that says where it went; or two, whether it goes and where it stays; or be refused until the binning is undone here | Not yet held: `moved-then-binned` is written and waits for the answer |
+| M8 | Binned or deleted | Moved | Asked: one question, which says where it went. Yes, and it goes from where it is now. No, and it stays there, and the binning or deletion here is given up. Today it goes from where it went, and where that is isn’t said | Not yet held: story 1088 |
 | M9 | Binned or deleted | Changed | Asked: whether it goes. Until 1088 it is refused, and is binned or deleted again here | `workspace-merge-two.test.ts` “a page the first edited: the second’s delete cannot go”, `published-together.test.ts` “edit, then bin” |
 | M10 | Binned | Binned, by itself or with what it is in | Both stand: it is in the bin, by itself if it was binned by itself in either | `publish-says-what-goes.test.ts` “nothing is asked where the workspace deletes it too, or made no change”, kept “binned in both, published and undone” † |
 | M11 | Deleted | Binned | One stands: the deletion. It goes from the bin for good | `published-together.test.ts`, *bin, then delete*, `publish-says-what-goes.test.ts` “nothing is asked where the workspace deletes it too, or made no change” |
@@ -238,7 +238,7 @@ Of the 20 rows of the first table none goes. `delete` keeps its half in the recy
 
 ## For the maintainer
 
-**To be decided:** M6, M8 and M31, each with what can be chosen.
+**To be decided:** M6 and M31, each with what can be chosen. M8 was decided on 2027-01-01.
 
 **The three differ for no reason of their own.** A binned branch is undone after one item of it was moved out, or binned by itself, since. For pages and media the undo goes on, leaves that item and names it (U30). For a Library folder it is refused (U31). It comes of how each is kept: what goes to the bin with a page has no row of its own in the change, and an item of a Library folder has one, so its later change counts as one in the way. Either can be made as the other:
 

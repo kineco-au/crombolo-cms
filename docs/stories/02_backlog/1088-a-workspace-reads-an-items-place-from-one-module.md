@@ -62,6 +62,7 @@ Steps 1 to 4 can land without 5. If the release is short, 5 becomes a story of i
 - [ ] A workspace's view of the tree, its publish plan and what the publish writes ask the module. A test lists the files that may read the kind of a workspace's row, and fails for any other.
 - [ ] The pairs and the kept sequences of `938` and `1049` pass unchanged on SQLite and Postgres, and a random run of twenty minutes on each finds nothing.
 - [ ] The table `workspace_pending` is as it was and there is no migration. A workspace opened on 0.117.0 with a row of each kind publishes to the same end after the upgrade, shown on the lived-in site of `954`.
+- [ ] A workspace that bins or deletes what another has moved since is asked one question, which says where the item went: “Offers was moved to Shop. Delete it anyway?” (provisional; decided by the maintainer 2027-01-01, row M8). Yes bins it from where it is now. No keeps it there, as Main has it, and the workspace's deletion goes. Somebody who may not open *Shop* reads “moved elsewhere”. For pages, media and Library items, by `crombolo workspace publish`, in the back office and by the MCP tool.
 - [ ] A publish answers as it did before, but for what `1087` decided otherwise. Each such change is in the release notes.
 - [ ] The large benchmark of `945` is no slower than `951` would notice.
 - [ ] `workspace-merge-run.ts` and `documents.ts` are shorter than at 0.117.0, with the figures here.
