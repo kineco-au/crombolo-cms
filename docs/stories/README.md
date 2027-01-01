@@ -111,7 +111,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
-| `1282` | Where another site holds the members, a member is made only of what that site has (0.118.0) | should | M | ready | 444 |
+| `1282` | Where another site holds the members, a member is made only of what that site has (0.118.0) | should | M | in progress | 444 |
 | `1303` | A member type made on the screen is offered under Create member (0.118.0) | should | S | ready | — |
 
 ### Epic E — Cross-cutting
@@ -168,12 +168,11 @@ requests, only server-side and build-time front ends can call it.
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `1031` | No route answers odd input with a server error | should | M | ready | — |
-| `1271` | A page published or taken down with those below it, in a workspace, takes the pages the workspace has there (0.118.0) | must | M | in progress | 1265 |
 | `1272` | What a workspace moved or made under a page keeps that page's access once the page is deleted (0.118.0) | should | S | in progress | 1247 |
 | `1034` | Every route is tried as every kind of person (0.118.0) | must | L | backlog | 1091 |
 | `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
 | `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.118.0) | must | M | backlog | — |
-| `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | ready | — |
+| `1305` | A setting an extension can't start with is not published without a word (0.120.0) | should | M | ready | — |
 
 ### Epic J — Forms
 
@@ -267,8 +266,8 @@ files kept as the committed record nobody has to open.
 |---|---|---|---|---|---|
 | `162` | User and member groups as files | should | M | abandoned | dropped: user groups are files since 228, the rest is set by command |
 | `261` | Crombolo on Windows | could | L | on hold | — |
-| `1264` | A command given another site's folder acts on that site, with that site's own settings (0.118.0) | must | M | in progress | — |
-| `1266` | A second site opened beside this one reads its own settings to the end (0.119.0) | should | L | backlog | 1264 |
+| `1266` | A second site opened beside this one reads its own settings to the end (0.119.0) | should | L | ready | 1264 |
+| `1288` | A webhook given a type that isn't there says so on Postgres as on SQLite (0.120.0) | could | S | backlog | — |
 | `1270` | What a site sealed with another site's secret is sealed again under its own, in one go (0.119.0) | should | M | ready | 1267 |
 | `1277` | A site with its content locked refuses a command in its own folder as the back office does, and says why (0.118.0) | should | S | ready | — |
 | `1278` | A command on a site that was never started says so (0.118.0) | should | S | ready | — |

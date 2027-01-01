@@ -1648,5 +1648,15 @@ export const KEPT: readonly Kept[] = [
       'Main: import Above',
     ],
   },
+  {
+    name: 'carried: two moved into one, one of them taken down (1079, by 1298)',
+    carried: true,
+    trees: ['pages'],
+    steps: [
+      'one workspace: unpublish Below',
+      'one workspace: move Deep',
+      'one workspace: move Below',
+    ],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

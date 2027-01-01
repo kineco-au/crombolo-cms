@@ -370,6 +370,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1292` | A place that is closed to somebody, or of another kind, is answered as one that isn't there (0.118.0) | should | S | done | — |
 | `1253` | A remote import’s option of the wrong kind is refused (0.118.0) | should | S | done | 1210 |
 | `1265` | A page copied in a workspace takes what the workspace has below it (0.118.0) | must | S | done | — |
+| `1271` | A page published or taken down with those below it, in a workspace, takes the pages the workspace has there (0.118.0) | must | M | done | 1265 |
+| `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | done | — |
 
 ### Epic J — Forms
 
@@ -645,6 +647,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `845` | Media is imported to and exported from a remote site (0.115.0) | could | M | done | 581 |
 | `852` | Search settings are changed on a hosted site (0.115.0) | should | S | done | — |
 | `831` | Content is changed on a hosted site from the command line (0.115.0) | must | XL | done | — |
+| `1264` | A command given another site's folder acts on that site, with that site's own settings (0.118.0) | must | M | done | — |
+| `1287` | A publish that sets an extension from the command line ends, on Postgres too (0.118.0) | must | S | done | — |
+| `1289` | A site that says Postgres in its config file is read there by every command (0.118.0) | must | S | done | — |
 | `1267` | A site whose signing key can't be opened says so, and has a command for each way out (0.118.0) | must | M | done | 1264 |
 
 ### Epic R — Architecture and reliability

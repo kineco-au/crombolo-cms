@@ -27,7 +27,7 @@ export default class UpgradeLedger extends BaseCommand {
   async run() {
     const { flags } = await this.parse(UpgradeLedger)
     const config = await siteConfig()
-    const db = await connect({ file: config.sqliteFile })
+    const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
     try {
       const rows = await readLedger(db)
       const items = rows.slice(flags.offset, flags.offset + flags.limit).map((row) => ({

@@ -9,7 +9,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { setting } from '@crombolo/server/settings'
 import { CliError } from '../errors.ts'
-import { useSettingsOf } from '../support/site-env.ts'
+import { refuseShellsOwn, useSettingsOf } from '../support/site-env.ts'
 import {
   expandHome,
   isFolder,
@@ -119,13 +119,20 @@ export function chooseSite(
   return fallback ? siteOf(fallback, flags.env) : undefined
 }
 
-/** A folder profile's site, refusing a folder that holds none. */
+/** A folder profile's site, refusing one that holds none, or that the shell's settings confuse. */
 export function siteFolder(site: FolderSite): string {
   if (!existsSync(join(site.path, 'crombolo.config.ts')))
     throw new CliError('not_found', `${site.name} is ${site.path}, which holds no site.`, {
       hint: 'A site folder has a crombolo.config.ts.',
     })
+  refuseShellsOwn(site)
   return site.path
+}
+
+/** Refuses the other site a command names, where it is a folder that can't be used, before this one is read. */
+export function checkOther(profile: string | undefined): void {
+  const site = profile === undefined ? undefined : chooseSite({ profile }, { mayDefault: false })
+  if (site?.kind === 'folder') siteFolder(site)
 }
 
 /** Moves into a folder profile's site, its settings with it. */
