@@ -65,7 +65,7 @@ describe('what the site holding the members lacks', () => {
 
   test('several fields are refused together', () => {
     expect(fieldsLackingAt('https://live.example', customer, ['shelfMark', 'row'])).toBe(
-      `"Shelf mark" and "Row" can't be filled in yet: https://live.example, where members are kept, doesn't have those fields on "Customer". Add them there first, or leave them empty.`,
+      `"Shelf mark" and "Row" can't be filled in yet: https://live.example, where members are kept, doesn't have those fields on "Customer". Add them there first.`,
     )
   })
 })

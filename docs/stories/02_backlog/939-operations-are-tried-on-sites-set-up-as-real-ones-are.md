@@ -1,6 +1,6 @@
 # 939 — Operations are tried on sites set up as real ones are
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.119.0
 **Depends on:** 938, 1124
 
 ## Story

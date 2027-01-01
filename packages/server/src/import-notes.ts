@@ -64,7 +64,7 @@ export const isToFinish = async (db: Db, run: string): Promise<boolean> =>
   (await notedFor(db, run)) !== undefined
 
 export const importNeverWhole = (run: string): string =>
-  `Not all files of the import ${run} went in before it was undone. Import the package again to put them in.`
+  `Not all files of the import ${run} went in before it was reverted. Import the package again to put them in.`
 
 /** What to say as an import is brought back by undoing its undo, where not all of it was in. */
 export async function neverWhole(db: Db, run: string): Promise<string | undefined> {

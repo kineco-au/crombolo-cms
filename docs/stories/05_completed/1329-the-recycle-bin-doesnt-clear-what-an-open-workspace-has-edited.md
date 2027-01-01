@@ -19,7 +19,7 @@ A person who deletes from the recycle bin decides that. Since `1152`, which is n
 
 1. The bin clearing itself passes over an item that an open workspace has edited or moved, and one that holds such an item below it. It goes at the next clearing once the workspace is published or discarded, or the change is undone in it. An item that the workspace only deletes goes.
 2. It is the check that what an open change restores has already (`stillDue`, `packages/server/src/bin-expiry.ts`), asked under the same lock.
-3. The bin's list tags it, as it tags one that is being restored: *Edited in a workspace* (provisional). It names no workspace. The dialog of *Delete* says the same.
+3. The bin's list tags it, as it tags one that is being restored: *Edited in a workspace* (approved by the maintainer, 2027-01-01). It names no workspace. The dialog of *Delete* says the same.
 
 Otherwise *Delete*, *Empty* and their commands are as they were: what they name of this is `1088`'s.
 

@@ -55,6 +55,7 @@ import {
   ISLANDS_PATH,
   inScratch,
   islandTransform,
+  MARK_MS,
   MEMBER_EXTERNAL_SIGN_IN_PATH,
   MediaCache,
   outsideLines,
@@ -152,7 +153,7 @@ import {
 } from './identity-provider-overrides.ts'
 import { finishImports } from './import-finish.ts'
 import { siteInterception } from './intercepted.ts'
-import { inBuildTurn } from './island-builds.ts'
+import { firstBuildHere, inBuildTurn } from './island-builds.ts'
 import { buildIslands, viteIslandsAddress } from './islands.ts'
 import { listenForJobs, runsJobs } from './job-wake.ts'
 import { createBackgroundJobs } from './jobs.ts'
@@ -801,7 +802,6 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     sourceDir: config.componentsDir,
     cacheDir: config.componentsCacheDir,
     limits: { ...(config.development ? DEVELOPMENT_LIMITS : {}), ...config.componentsSnapshot },
-    beside: hooks.besideSite,
     onProblem: (message) => renderLog.error('{message}', { message }),
     // Only a change: every boot takes a generation, and saying so each time is
     // noise. The start banner names the one a node came up on.
@@ -839,7 +839,12 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       if (viteIslandsAddress(config)) return
       try {
         await inBuildTurn(
-          () => buildIslands({ ...generation, development: config.development }),
+          () =>
+            buildIslands({
+              ...generation,
+              development: config.development,
+              again: firstBuildHere(generation.dir),
+            }),
           true,
         )
       } catch (error) {
@@ -1660,6 +1665,9 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     },
   })
   await poller.start(config.development ? 2_000 : 5_000)
+  // Story 1339: also where no page is asked for, so that no other server takes its views for left over.
+  const marking = setInterval(() => snapshots.mark(), MARK_MS)
+  marking.unref()
 
   const claimProblems = await unknownClaimProperties(
     new ContentTypeRepository(db, { kind: 'member' }),
@@ -2184,6 +2192,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       await jobs.stop()
       // One starting as this node closes would be missed below, and run on (story 1287).
       closing = true
+      clearInterval(marking)
       await Promise.all(settling.values())
       await Promise.all([...extensionProcesses, ...retiring].map((process) => process.stop()))
       await activity.stop()

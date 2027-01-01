@@ -86,7 +86,7 @@ for (const [name, open, local] of [
       const again = await way.run('site', 'revert', by, '--force')
       expect(again.code, `${again.out}${again.err}`).toBe(0)
       expect(again.out).toContain(
-        `Not all files of the import ${run} went in before it was undone.`,
+        `Not all files of the import ${run} went in before it was reverted.`,
       )
       expect(filesOf(way.dir)).toEqual(NONE_IN)
       expect(filesOf(way.dir)).not.toEqual(ALL_IN)

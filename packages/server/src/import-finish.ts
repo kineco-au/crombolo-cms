@@ -177,7 +177,7 @@ const importOvertaken = (run: string): string =>
   `The import ${run} was cut short, and a later one has put in all it would have.`
 
 const importUndone = (run: string): string =>
-  `The import ${run} was cut short, and has been undone since.`
+  `The import ${run} was cut short, and has been reverted since.`
 
 const importBeingFinished = (run: string): string =>
   `the files of the import ${run} are still being put in place. Try again in a moment.`
