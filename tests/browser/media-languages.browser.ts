@@ -138,6 +138,8 @@ test('one language for Content, Media and Library, and a file for each', async (
     buffer: Buffer.from('%PDF-1.4 da'),
   })
   await expect(page.getByText('tider.pdf')).toBeVisible()
+  // Its name, and a way to clear it, are shown while it is still on its way.
+  await expect(page.getByRole('button', { name: 'Replace' })).toBeVisible()
   await save(page)
   await expect(
     page.locator('crombolo-media-tree-item').filter({ hasText: `Tider ${id}` }),
