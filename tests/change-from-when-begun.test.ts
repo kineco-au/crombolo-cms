@@ -206,7 +206,7 @@ describe(`a change, from when it is begun (${dialectUnderTest})`, () => {
     expect(await shown(second.h, came)).toMatchObject({
       id: came,
       state: 'published',
-      undoneBy: { name: expect.stringMatching(/^Undo /) },
+      undoneBy: { name: expect.stringMatching(/^Revert of /) },
     })
 
     const other = await worked('Worked in there')
