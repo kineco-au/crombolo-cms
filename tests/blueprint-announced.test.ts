@@ -8,6 +8,7 @@ import {
   ContentTypeRepository,
   WebhookDeliveryRepository,
 } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -106,7 +107,9 @@ async function site() {
         .map((event) => [event.kind, event.entityType]),
       webhooks: (await new WebhookDeliveryRepository(db).all())
         .filter((delivery) => JSON.stringify(delivery).includes(key))
-        .map((delivery) => delivery.eventAlias),
+        .map(
+          (delivery) => `${delivery.eventAlias} ${JSON.stringify(delivery.payload ?? delivery)}`,
+        ),
       people: (await new ContentNotificationRepository(db).all())
         .filter((row) => row.nodeKey === key)
         .map((row) => row.actionId),
@@ -119,6 +122,7 @@ const NOBODY = { kept: [], webhooks: [], people: [] }
 
 describe(`a blueprint published (${dialectUnderTest})`, () => {
   test('nobody is told of it as of a page: made, renamed and deleted', async () => {
+    aboutMain('1311')
     const { h, send, ok, body, inWorkspace, told, keyOf } = await site()
     let page = ''
     let blueprint = ''
@@ -126,7 +130,7 @@ describe(`a blueprint published (${dialectUnderTest})`, () => {
       page = keyOf(await ok('POST', `${V1}/document`, body('Home'), where))
       blueprint = keyOf(await ok('POST', `${V1}/document-blueprint`, body('Landing'), where))
     })
-    expect((await told(page)).webhooks).toContain('Crombolo.ContentPublish')
+    expect((await told(page)).webhooks.join()).toContain('Crombolo.ContentPublish')
     const made = await told(blueprint)
 
     const editor = await signInAsGroup(h, 'editor')
