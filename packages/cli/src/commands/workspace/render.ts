@@ -1,5 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import type { WorkSite } from '../../support/work-site.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 
 export default class WorkspaceRender extends BaseCommand {
@@ -28,7 +29,7 @@ export default class WorkspaceRender extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(WorkspaceRender)
-    return onSite(this, flags, args.workspace, async (site, chosen) => {
+    const rendered = async (site: WorkSite, chosen: { key: string } | undefined) => {
       const result = await site.json<{ status: string; error?: string; html?: string }>(
         'GET',
         `workspaces/${chosen?.key}/render?path=${encodeURIComponent(args.path)}`,
@@ -37,6 +38,7 @@ export default class WorkspaceRender extends BaseCommand {
       if (flags.html && result.html) this.say(result.html)
       if (result.status === 'error') this.outcome = 'problems_found'
       return { status: result.status, error: result.error ?? null, html: result.html ?? null }
-    })
+    }
+    return onSite(this, flags, args.workspace, rendered, undefined, { runsCode: true })
   }
 }

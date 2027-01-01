@@ -71,6 +71,8 @@ export interface WorkSiteOptions {
    * the sentence says what needs them.
    */
   needsPerson?: string
+  /** Goes on beside a broken route, action or middleware file, so that a workspace can mend it (story 1283). */
+  besideBroken?: boolean
 }
 
 /** Main's key, which the workspace routes answer it by and no workspace has. */
@@ -248,7 +250,7 @@ export async function workSite(
   const database = databaseNamed(config)
   const server = await createServer(
     { ...config, role: 'web' },
-    { watchSiteFiles: false, besideSite: true, showsNothing: true },
+    { watchSiteFiles: false, besideSite: true, showsNothing: options.besideBroken },
   )
   const person = await localPerson(server)
   const env = config.remote.environment
