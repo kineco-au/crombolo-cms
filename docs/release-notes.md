@@ -167,7 +167,13 @@ point at `docs/stories/`.
   **Affected:** sites that use workspaces. Before, a published workspace could be deleted over HTTP at any time. No migration and no new command. `docs/workspaces.md`, "Once it is published".
 - **Four answers say what you can use (1309).** A change made in one step, when edited, names the button: *Edit in workspace*. A package with templates or the site's own code names the permission it needs as the group's screen does, and who gives it. A refusal whose detail repeats its title is said once. `crombolo site deploy -o json` has `findings` and `problems`, so a deploy stopped at its check says why there too. Exit codes are as before. No migration.
 - **A server no longer says it has types whose publish isn’t made (1260).** While a workspace or an undo that changes types was published, `/health` named the new version of the types before the database had it. If the publish then failed, `/health` could go on saying that the server was catching up until the next change. It names the version the database has. No migration and no new command.
-- **If a proxy in front of your site filters headers, let `Prefer` and `Crombolo-Job` through (1257).** A long publish needs them. `docs/remote-protocol.md`, “Jobs for changes”. Migration 189, `AddChangeJobs`, adds columns to `remote_job` and rewrites nothing.
+- **A publish, revert or import that takes a long time tells you how it ended (1257).** If it took over a minute, the connection could drop and the back office would say it had failed, though the site carried on. Now it keeps checking, even through a dropped connection or a restart. You can leave the page and come back to see how it’s going.
+  - On the command line, `crombolo jobs list` and `crombolo jobs show <id>` show your jobs on a hosted site.
+  - If a server stopped partway through making a change or a revert, half of it could be left in a workspace and published. It’s now removed within a minute.
+
+  Migration 189, `AddChangeJobs`, adds columns to `remote_job` and rewrites nothing. `docs/remote-protocol.md`, “Jobs for changes”.
+
+  *Upgrading:* if a proxy in front of your site filters headers, let `Prefer` and `Crombolo-Job` through. A workspace left half filled by a server that stopped before the upgrade isn’t found by this: discard it by hand.
 
 - **A workspace approved is published though the server stops in between (1262).** The last approval publishes a workspace, and so does sending it with every workflow skipped. A server stopped between the two left it approved, unpublished and closed to everybody, and nothing took it up again. The next server now publishes it within minutes. Where that can no longer be done, because Main has changed or whoever sent it may no longer publish it, it goes back to them with the reason. No migration.
 
