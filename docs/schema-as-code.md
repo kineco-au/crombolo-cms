@@ -1639,6 +1639,7 @@ shown by all of them within seconds. A deployment is the opposite case, as its v
 - **The server that raises it** is at the new version once that has committed, as every other request finds it; what the publish itself runs is there before (`movesOn`, story 1260).
 - **A server goes on over each version raised so,** in turn, and stops at the first that wasn't (`followRaised`, `packages/data/src/schema-state.ts`). From there `since` holds, the field is pending and the server is
   behind, until it is deployed again. `whyBehind`, beside it, tells the two apart for whatever says so (story 1109). It stops as well at one raised by a release later than its own, which may hold what it can't read.
+- **What it raised itself while it looked** is not taken for another's (`stillBehind`, `packages/server/src/still-behind.ts`, story 1297).
 
 **What it does then** (`packages/server/src/schema-follow.ts`):
 

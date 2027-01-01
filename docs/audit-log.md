@@ -91,6 +91,11 @@ previews, temporary uploads, a user's own UI state.
 
 - **Names are copied in.** For a delete or a trash, the item is named before
   the handler runs, while it still exists.
+- **In a workspace, an item is named by what it is called there** (story 1276): a type, data type,
+  language or dictionary item that only the workspace has, or has renamed. The name comes from
+  the port the request itself is answered by (`itemNames`, `packages/server/src/adapters/audit-names.ts`).
+  A template is named so in Main too, as its key is in no table. Entries written before 0.118.0 keep
+  what they have: an item made in a workspace, and any template, shows its key.
 - **A version is filed under its item.** A rollback names a version, but its
   entry belongs to the page the version is of.
 - **Bulk operations write one entry per item.** Deleting three users writes

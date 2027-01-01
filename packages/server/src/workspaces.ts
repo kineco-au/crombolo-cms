@@ -55,6 +55,7 @@ import {
   problemResponse,
   RemotePermissions,
   reached,
+  saidOnce,
   sameValue,
   type WorkflowKind,
 } from '@crombolo/core'
@@ -789,7 +790,7 @@ export const STAGED_READ_ONLY =
 
 /** Story 1148: why what was done in one step is not edited. */
 export const CHANGE_READ_ONLY =
-  'This change was made in one step, so it can’t be edited as it is. Make it a workspace to go on with it.'
+  'This change was made in one step, so it can’t be edited as it is. Use "Edit in workspace" to go on with it.'
 
 /** Why one that is read only as it was made takes no edit. Pure. */
 export const editedWhere = (workspace: Pick<Workspace, 'stagedChanges'>): string =>
@@ -992,9 +993,18 @@ export const CONTENT_LOCKED = {
     'Its pages, media, types and code are changed where they are made, and arrive here when that change is applied.',
 }
 
+/** What a locked site's refusal is told apart by. */
+export const LOCKED_CODE = 'content-locked'
+
 /** What a locked site's refusal says where it knows where content is edited (story 412). Pure. */
 export const editedAtDetail = (editedAt: string) =>
   `This site's content is edited at ${editedAt}. Changes reach it from there.`
+
+/** The same in one line, for what is not answered as a problem. Pure. */
+export const lockedSays = (editedAt: string | null | undefined): string => {
+  const at = editedAt?.trim()
+  return `${CONTENT_LOCKED.title}. ${at ? editedAtDetail(at) : CONTENT_LOCKED.detail}`
+}
 
 /**
  * A locked site's refusal of a write (story 412): naming where content is edited, and
@@ -1008,6 +1018,7 @@ export function lockedRefusal(editedAt: string | null | undefined, status = 409)
       status,
       detail: at ? editedAtDetail(at) : CONTENT_LOCKED.detail,
     }),
+    code: LOCKED_CODE,
     ...(at ? { editedAt: at } : {}),
   } as ReturnType<typeof problemDetails>)
 }
@@ -2800,7 +2811,7 @@ export function createWorkspacesApi(
   ): Promise<string | undefined> => {
     if (!mayUse(one, principal)) return 'Only its members change a workspace.'
     if (one.stagedAsCame || one.changeOnly) return takenWhole(one)
-    if (options.locked?.() && !one.stagedChanges) return `${CONTENT_LOCKED.title}.`
+    if (options.locked?.() && !one.stagedChanges) return lockedSays(options.editedAt?.())
     if (kind === 'member') return `You may not change "${name}".`
     if (kind === 'file') {
       if (options.schema?.()?.codeLocked() && CODE_FILE_AREAS.has(areaOfFile(key)))
@@ -2873,7 +2884,7 @@ export function createWorkspacesApi(
     const closed = await closedIn(db, principal, one, options.personal?.mayWrite)
     if (closed.length === 0) return undefined
     const { title, detail } = takeRefused(`"${one.name}"`, closed)
-    return json({ message: `${title}. ${detail}`, refusals: closed }, 403)
+    return json({ message: saidOnce(title, detail), refusals: closed }, 403)
   }
 
   /** Story 893: those of these items whose values someone is not given in a workspace. */
@@ -5016,12 +5027,16 @@ export function createWorkspacesApi(
       guarded(async ({ principal, client, body }) => {
         if (options.locked?.()) {
           const at = options.editedAt?.()?.trim()
-          return at
-            ? json({ message: editedAtDetail(at), editedAt: at }, 409)
-            : refused(
-                `${CONTENT_LOCKED.title}: a workspace is opened where its content is made.`,
-                409,
-              )
+          return json(
+            {
+              message: at
+                ? editedAtDetail(at)
+                : `${CONTENT_LOCKED.title}: a workspace is opened where its content is made.`,
+              code: LOCKED_CODE,
+              ...(at ? { editedAt: at } : {}),
+            },
+            409,
+          )
         }
         const asked = await body()
         const given = nameOf(asked)

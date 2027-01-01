@@ -834,6 +834,8 @@ A site with `CROMBOLO_CONTENT=locked` takes its content only by a change applied
 (`packages/server/src/locked-writes.ts`), the remote protocol's and the back office's own
 routes where they are declared, `site().content` and each extension capability that writes.
 A content write is refused, saying where content is edited (`CROMBOLO_CONTENT_EDITED_AT`).
+The command line is held to the same in the site's own folder (story 1277): a command that changes
+content is refused before it opens a workspace, and ends with 8.
 
 It takes from where content is made, by a change: pages, media, the Library, blueprints,
 types, data types, member types, user groups (but those defined outside the site), languages,

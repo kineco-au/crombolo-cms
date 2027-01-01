@@ -102,10 +102,10 @@ const NOT_ITEMS =
 
 /** Those that name an item by design, and why. */
 const NAMED_BY_DESIGN: ReadonlyArray<readonly [RegExp, string]> = [
-  [/\/item\//, 'a picker names what was picked'],
+  [/\/item\//, 'a picker names what was picked, but not outside the start folders (1274)'],
   [/\/tree\//, "a tree names what is in the start folders, whatever a page's own permissions"],
   [/\/recycle-bin\/[a-z/-]+\/(children|siblings)$/, 'the bin is a tree, for who starts at the top'],
-  [/\/(document|media)\/urls$/, 'a picker shows the address of what was picked'],
+  [/\/(document|media)\/urls$/, 'a picker shows the address of what was picked, as above'],
   [/\/user\/current\/permissions/, 'says what the person themselves may do'],
   [/\/are-referenced$/, 'answers for keys as given (story 894)'],
   [/\/publish-with-descendants\/result\//, 'names a task'],

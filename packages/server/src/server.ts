@@ -271,6 +271,7 @@ import {
   workspaceActionText,
 } from './actions-api.ts'
 import { createAuditHost, createAuditSink, pluginAuditPlan, recordAudit } from './adapters/audit.ts'
+import { itemNames } from './adapters/audit-names.ts'
 import {
   carriedSchemaPicks,
   readCreatedBundlePackage,
@@ -1210,11 +1211,23 @@ export async function createServer(
     scratch,
   } = core
   // Story 559: a request that held a content lock too long is undone, and said so here.
-  const stopHeldWarnings = db.locks.onHeldTooLong(({ route, lock, heldMs }) =>
-    log.warning('{route} held the {lock} lock for {seconds}s, so its work was undone', {
-      route,
+  const stopHeldWarnings = db.locks.onHeldTooLong(({ route, lock, heldMs, lost }) =>
+    log.warning(
+      lost
+        ? '{route} lost the {lock} lock after {seconds}s, so what it had not finished was undone'
+        : '{route} held the {lock} lock for {seconds}s, so its work was undone',
+      {
+        route,
+        lock,
+        seconds: Math.round(heldMs / 1000),
+      },
+    ),
+  )
+  const stopLongWarnings = db.locks.onHeldLong(({ by, lock, heldMs }) =>
+    log.warning('{by} has held the {lock} lock for {minutes} minutes, and others wait for it', {
+      by,
       lock,
-      seconds: Math.round(heldMs / 1000),
+      minutes: Math.round(heldMs / 60_000),
     }),
   )
   // Story 379: while a request is served from a workspace's site, the cache and the
@@ -3227,7 +3240,7 @@ export async function createServer(
       },
     },
     allowLocalLogin: config.allowLocalLogin,
-    audit: createAuditSink(db),
+    audit: createAuditSink(db, itemNames(managementDeps)),
     clientAddress,
     onRewritten: (from, to) => {
       const peer = peers.get(from)
@@ -11392,6 +11405,7 @@ export async function createServer(
     },
     async close() {
       stopHeldWarnings()
+      stopLongWarnings()
       clearInterval(goLiveTimer)
       core.stopTrials()
       await Promise.all([goingLive, installing])

@@ -24,6 +24,7 @@ import {
   newApiClient,
   newUser,
   placeGroup,
+  refuseGroupWhereLocked,
   removeApiClient,
   removeUser,
   rotateApiClient,
@@ -160,19 +161,26 @@ export async function withUsers<T>(
         remove: (key) => removeUser(ports, actingPrincipal(), key),
         signIns: (user) => signIns(people.db, actingPrincipal(), { user, current }),
         endSignIn: (id) => endSignIn(people.db, actingPrincipal(), id, { current }),
-        placeGroup: (alias, change, dryRun, newOwner) =>
-          placeGroup(ports, actingPrincipal(), alias, change, { dryRun, asked: { newOwner } }),
+        placeGroup: async (alias, change, dryRun, newOwner) => {
+          refuseGroupWhereLocked(people.config)
+          return placeGroup(ports, actingPrincipal(), alias, change, {
+            dryRun,
+            asked: { newOwner },
+          })
+        },
         create: (user, dryRun) =>
           newUser(ports, actingPrincipal(), user, {
             dryRun,
             providers: people.config.backofficeIdentityProviders.length > 0,
           }),
         pageAccess: (alias, page) => groupPageAccess(ports, readingPrincipal(), alias, page),
-        setPageAccess: (alias, page, permissions, { dryRun, newOwner }) =>
-          setGroupPageAccess(ports, actingPrincipal(), alias, page, permissions, {
+        setPageAccess: async (alias, page, permissions, { dryRun, newOwner }) => {
+          refuseGroupWhereLocked(people.config)
+          return setGroupPageAccess(ports, actingPrincipal(), alias, page, permissions, {
             dryRun,
             asked: { newOwner },
-          }),
+          })
+        },
         apiClients: () => listApiClients(site, actingPrincipal()),
         newApiClient: (asked, dryRun) => newApiClient(site, caller, asked, { dryRun }),
         rotateApiClient: (id, options) => rotateApiClient(site, caller, id, options),

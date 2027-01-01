@@ -83,6 +83,8 @@ export { inOneStep, type OneStep, type OneStepDeps } from './change-only.ts'
 export {
   noSuchHint,
   openNamed,
+  refuseGroupWhereLocked,
+  refuseWhereLocked,
   type SettingAsked,
   saveSettingAsked,
   type WorkspaceAsker,

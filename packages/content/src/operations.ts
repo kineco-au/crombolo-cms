@@ -2166,17 +2166,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         ...sorting.map((item) => ({ key: item.key, does: 'move' as const })),
       )
       if (covered) return covered
-      if (sortOptions.dryRun) {
-        const parentId = parentKey ? (await nodes.byKey(parentKey))?.id : SystemNodes.Root
-        const children = await nodes.byKeys(sorting.map((item) => item.key))
-        const fits =
-          parentId !== undefined &&
-          children.length === sorting.length &&
-          children.every((node) => repo.sees(node) && node.parentId === parentId)
-        return fits
+      if (sortOptions.dryRun)
+        return (await repo.maySort(parentKey, sorting))
           ? { ok: true }
           : refuse('notFound', 404, 'The parent, or one of the items, could not be found under it.')
-      }
       try {
         const before = await options.redirects?.captureChildren(parentKey)
         const order = await childOrder(parentKey)
@@ -2517,7 +2510,7 @@ export function createWorkspaceOperations(
   return createDocumentOperations({
     db: options.db,
     repository: { ...options.repository, workspace: workspace.id },
-    events: workspaceAuditSink(workspace.name),
+    events: workspaceAuditSink(workspace),
     refusalReason: options.refusalReason,
     checkItem: options.checkItem,
     protectedPage: options.protectedPage,
@@ -2528,7 +2521,10 @@ export function createWorkspaceOperations(
 }
 
 /** Each write's audit entry, saying which workspace it was made in. */
-export function workspaceAuditSink(name: string, kind?: ContentKind): EventSink {
+export function workspaceAuditSink(
+  { id, name }: { id: number; name: string },
+  kind?: ContentKind,
+): EventSink {
   return {
     async record(tx, event, actor) {
       const entry = auditEntryFor(event, actor, kind)
@@ -2537,7 +2533,7 @@ export function workspaceAuditSink(name: string, kind?: ContentKind): EventSink 
         event.type === 'deleted'
           ? { entityType: entry.entityType, entityKey: event.key, entityName: event.name }
           : entry.entityKey
-            ? await audit.describe(entry.entityType, entry.entityKey)
+            ? await audit.describeIn(id, entry.entityType, entry.entityKey)
             : undefined
       const where = `In the workspace "${name}"`
       await audit.record({

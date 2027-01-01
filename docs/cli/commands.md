@@ -7934,6 +7934,8 @@ crombolo site deploy --yes
 - `notStaged` (array of string)
 - `notes` (array of string)
 - `counts` (object)
+- `findings` (array of object)
+- `problems` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`, `not_found`, `unavailable`, `confirmation_required`.
 

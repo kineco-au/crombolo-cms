@@ -4,9 +4,10 @@
  * saying where it acts. Nothing asks a question: every command takes flags.
  */
 
+import { saidOnce } from '@crombolo/core'
 import { CliError } from '../errors.ts'
 import { problemOf } from '../remote/client.ts'
-import { SCHEDULED_CHANGE, SCHEDULED_HINT } from './accept.ts'
+import { LOCKED_CODE, SCHEDULED_CHANGE, SCHEDULED_HINT } from './accept.ts'
 import type { Io } from './site.ts'
 import type { WorkSite } from './work-site.ts'
 
@@ -536,7 +537,9 @@ export async function publishWorkspaces(
   const answer = (await response.json().catch(() => ({}))) as {
     items?: string[]
     blockers?: string[]
+    code?: string
     title?: string
+    detail?: string
     message?: string
     changeId?: string
     warnings?: string[]
@@ -548,6 +551,8 @@ export async function publishWorkspaces(
   }
   if (response.status === 400)
     throw new CliError('usage', answer.message ?? answer.title ?? 'The site refused it.')
+  if (answer.code === LOCKED_CODE)
+    throw new CliError('refused', saidOnce(answer.title, answer.detail))
   if (!response.ok) {
     const inTheWay = Array.isArray(answer.scheduled) ? answer.scheduled : []
     const scheduledConflicts = Array.isArray(answer.conflicts) ? answer.conflicts : []
@@ -654,7 +659,7 @@ export async function publishWithoutApproval(
   if (!response.ok) {
     const problem = await problemOf(response)
     if (response.status === 400) throw new CliError('usage', problem.message)
-    if (problem.problem.code === SCHEDULED_CHANGE) throw problem
+    if ([SCHEDULED_CHANGE, LOCKED_CODE].includes(problem.problem.code)) throw problem
     const blockers = (problem.problem.items ?? []).map(String)
     if (blockers.length === 0)
       throw new CliError(
