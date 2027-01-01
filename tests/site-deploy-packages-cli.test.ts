@@ -11,6 +11,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { hostedContent } from './support/hosted-content.ts'
 import { type TestRegistry, testRegistry } from './support/package-registry.ts'
 import { writeFiles } from './support/schema-files.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 const RIGHTS = [
   RemotePermissions.PushProtected,
@@ -66,6 +67,8 @@ const deploy = async (name: string, word: ReturnType<TestRegistry['package']>, m
   git('commit', '--quiet', '-m', name)
   return run(await site.ci(name, {}, RIGHTS), ['site', 'deploy', '--yes', ...more])
 }
+/** `run` asks for JSON itself. */
+const withoutOutput = (args: readonly string[]) => args.filter((a) => a !== '-o' && a !== 'json')
 const installed = ({ name }: { name: string }) =>
   existsSync(join(site.root, 'node_modules', name, 'package.json'))
 
@@ -78,8 +81,8 @@ describe(`packages in a deploy (${dialectUnderTest}, story 1220)`, () => {
     expect(notStaged).toEqual([])
     expect(readFileSync(join(site.root, 'package.json'), 'utf8')).toBe(word.json)
     expect(installed(word)).toBe(true)
-    const undone = await run(await site.ci('undoes', {}, RIGHTS), ['revert', change, '--yes'])
-    expect(undone.code, undone.out + undone.err).toBe(0)
+    const token = await site.ci('undoes', {}, RIGHTS)
+    await undoneByCommand((args) => run(token, withoutOutput(args)), change, ['file-removed'])
     expect(readFileSync(join(site.root, 'package.json'), 'utf8')).toBe('{ "name": "site" }\n')
   }, 60_000)
 
@@ -113,8 +116,8 @@ describe(`packages in a deploy (${dialectUnderTest}, story 1220)`, () => {
     expect([runId, notStaged]).toEqual([null, []])
     expect(readFileSync(join(site.root, kept)).equals(bytes)).toBe(true)
     expect(installed(word)).toBe(true)
-    const undone = await run(await site.ci('undoes it', {}, RIGHTS), ['revert', change, '--yes'])
-    expect(undone.code, undone.out + undone.err).toBe(0)
+    const token = await site.ci('undoes it', {}, RIGHTS)
+    await undoneByCommand((args) => run(token, withoutOutput(args)), change, ['file-removed'])
     expect(existsSync(join(site.root, kept))).toBe(false)
     rmSync(join(laptop, kept))
   }, 60_000)

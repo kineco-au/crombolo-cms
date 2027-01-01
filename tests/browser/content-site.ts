@@ -12,6 +12,7 @@ import {
 } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
+export const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 
 /** The content site's service account on the suite's server, made once. */
 export async function contentSiteAccount(page: Page): Promise<void> {
@@ -43,15 +44,24 @@ export async function contentSiteAccount(page: Page): Promise<void> {
 }
 
 /**
- * A Management API call to the content site from its own page. Its sign-in cookies are
+ * A Management API call to the content site from its own page, in a workspace where one is named. Its sign-in cookies are
  * Secure, which Chromium keeps for http://127.0.0.1 and Playwright's request API does not send.
  */
-export async function onContentSite(page: Page, method: string, path: string, data?: unknown) {
+export async function onContentSite(
+  page: Page,
+  method: string,
+  path: string,
+  data?: unknown,
+  workspace?: string,
+) {
   return page.evaluate(
-    async ({ method, url, data }) => {
+    async ({ method, url, data, workspace }) => {
       const response = await fetch(url, {
         method,
-        headers: data === undefined ? {} : { 'content-type': 'application/json' },
+        headers: {
+          ...(data === undefined ? {} : { 'content-type': 'application/json' }),
+          ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+        },
         body: data === undefined ? undefined : JSON.stringify(data),
       })
       return {
@@ -60,7 +70,12 @@ export async function onContentSite(page: Page, method: string, path: string, da
         text: await response.text(),
       }
     },
-    { method, url: `${CONTENT_SITE_URL}${API}${path}`, data },
+    {
+      method,
+      url: `${CONTENT_SITE_URL}${path.startsWith(WORKSPACES) ? '' : API}${path}`,
+      data,
+      workspace,
+    },
   )
 }
 

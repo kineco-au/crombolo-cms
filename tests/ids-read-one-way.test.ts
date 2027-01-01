@@ -7,7 +7,6 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { randomUUID } from 'node:crypto'
 import { DocumentPermissions as D, storedUuid } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
@@ -101,7 +100,6 @@ describe(`an id, however it is written (${dialectUnderTest})`, () => {
   })
 
   test('every route of the Management API answers someone kept out as it does for the plain id', async () => {
-    aboutMain('1119')
     const wrong = new Set<string>()
     /** What was said, by the plain id, without the new one a scaffold is given each time. */
     const plainly = (operationId: string, said: string, key: string, id: string) =>

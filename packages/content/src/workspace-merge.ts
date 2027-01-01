@@ -14,6 +14,9 @@ import {
   type WorkspacePageMerge,
   type WorkspacePending,
 } from '@crombolo/data'
+import type { Tells } from './blockers-told.ts'
+import { type MovedTo, movedTitle, movedWords } from './deleted-after-a-move.ts'
+import type { ItemInUse } from './folder-in-use.ts'
 import { valueHash } from './scheduled-clash.ts'
 
 /** A field both the workspace and Main changed, differently. */
@@ -49,12 +52,20 @@ export interface MergeFinding {
   key: string | null
   name: string
   says: string
+  /** What `says` tells that not everybody may be told (`findingsTold`, `blockersTold`). */
+  tells?: Tells
   /** Named, but not accepted: it stands in the way until the workspace settles it. */
   blocking?: boolean
   /** Story 913: how many items go with it, by kind: what is accepted, and asked again once there are more. */
   counts?: LossCounts
   /** Story 816: the pages `says` does not name, for whoever may open them (`findingsFor`). */
   using?: readonly PageUsing[]
+  /** Story 1273: the same of what keeps a Library folder (`folderUsesTold`). */
+  inUse?: readonly ItemInUse[]
+  /** Story 1302: the same where it names what the item was moved to (`movesTold`). */
+  movedTo?: { key: string; says: string; title: string }
+  /** In a few words, where its kind alone doesn't say it. */
+  title?: string
 }
 
 /** One page's part of the merge. */
@@ -81,6 +92,8 @@ export interface MergePlanOptions {
   goesWith?: ReadonlyMap<number, number>
   /** Story 926: a mark of the newer drafts in Main that go for good with each it deletes, by its node. */
   draftsLost?: ReadonlyMap<number, string>
+  /** Story 1119: those an undo gives back what was live of, whose draft in Main stays a version. */
+  draftsLeft?: ReadonlySet<string>
 }
 
 /** What waits for the merge, and whether it can go. */
@@ -106,6 +119,11 @@ export interface MergeNote {
   key: string | null
   name: string
   says: string
+  /**
+   * Of a Library folder (story 1302): what is said where its place is known, and where it isn't
+   * itself, and whether the publish deletes it.
+   */
+  folder?: { in: string | null; named: string; unnamed: string; goes: boolean }
 }
 
 /** A page's name: its own, or for a page in languages its name in the first (story 475). */
@@ -269,6 +287,8 @@ export interface InMain {
   head: number | null
   /** In the recycle bin, which the workspace doesn't take it out of. */
   binned?: boolean
+  /** Story 1302: where it was moved to since the workspace deleted it; absent where it was not. */
+  movedTo?: MovedTo
 }
 
 /** Story 1021: what became of what an item made in a workspace was in. */
@@ -335,12 +355,20 @@ const BELOW = {
   element: ['libraryItems', 'Library item', 'Library items'],
 } as const
 
+/** What stands for a place in an agreement, which names nothing. */
+const placeSeen = (to: MovedTo): string =>
+  new Bun.CryptoHasher('sha1')
+    .update(to?.key ?? 'top')
+    .digest('hex')
+    .slice(0, 12)
+
 /** Story 913: a deletion in words, with how many items go with it. */
 function deletedWith(
   { name, kind, objectKind }: WorkspacePending,
   below: number,
   drafts?: string,
-): Pick<MergeFinding, 'says' | 'counts'> {
+  movedTo?: MovedTo,
+): Pick<MergeFinding, 'says' | 'counts' | 'movedTo' | 'title'> {
   const [counts, one, many] = BELOW[objectKind as keyof typeof BELOW] ?? BELOW.document
   const does = kind === 'trash' ? 'moved to the recycle bin' : 'deleted'
   const along =
@@ -349,8 +377,20 @@ function deletedWith(
       : below === 1
         ? `, with the ${one} below it`
         : `, with the ${below} ${many} below it`
+  const rest = `${drafts ? ' Changes made in Main that were not published go with it.' : ''} Accept "page-deleted" to go ahead.`
+  const moved = movedTo !== undefined
   return {
-    says: `"${name}" is ${does}${along}.${drafts ? ' Changes made in Main that were not published go with it.' : ''} Accept "page-deleted" to go ahead.`,
+    says: `${moved ? movedWords({ name, kind }, along, movedTo === null ? null : undefined) : `"${name}" is ${does}${along}.`}${rest}`,
+    ...(moved ? { title: movedTitle(name, movedTo === null ? null : undefined) } : {}),
+    ...(movedTo
+      ? {
+          movedTo: {
+            key: movedTo.key,
+            title: movedTitle(name, movedTo),
+            says: `${movedWords({ name, kind }, along, movedTo)}${rest}`,
+          },
+        }
+      : {}),
     counts: {
       pages: 0,
       media: 0,
@@ -358,6 +398,7 @@ function deletedWith(
       libraryItems: 0,
       [counts]: below,
       ...(drafts ? { seen: drafts } : {}),
+      ...(moved ? { place: placeSeen(movedTo) } : {}),
     },
   }
 }
@@ -419,7 +460,8 @@ export function planWorkspaceMerge(
         says: `"${plan.name}" can't be published, because its id is already in use by something else in Main. Make it again, and delete this one.`,
         blocking: true,
       })
-    if (plan.publish && draftPublished(page, plan.publish.cultures))
+    const draftLeft = options.draftsLeft?.has(page.key) && page.sharedHead === page.baseEvent
+    if (plan.publish && !draftLeft && draftPublished(page, plan.publish.cultures))
       findings.push({
         id: `${SHARED_DRAFT}:${page.key}`,
         key: page.key,
@@ -455,6 +497,7 @@ export function planWorkspaceMerge(
           p.pending,
           options.goesWith?.get(p.pending.nodeId) ?? 0,
           options.draftsLost?.get(p.pending.nodeId),
+          shared.get(p.pending.nodeId)?.movedTo,
         ),
       })
   for (const p of pendingPlans)
@@ -598,11 +641,13 @@ export interface LossCounts {
   libraryItems: number
   /** Stands for all that goes, where more than these goes: it holds only while that is the same. */
   seen?: string
+  /** Story 1302: stands for where what goes was moved to, as `seen` does for the rest. */
+  place?: string
 }
 
 /** Story 842: what an agreement to a loss was to: "p12.m0.u0.l0", and what stands for it all. Pure. */
 export const lossVersion = (n: LossCounts): string =>
-  `p${n.pages}.m${n.media}.u${n.members}.l${n.libraryItems}${n.seen ? `.s${n.seen}` : ''}`
+  `p${n.pages}.m${n.media}.u${n.members}.l${n.libraryItems}${n.seen || n.place ? `.s${n.seen ?? ''}${n.place ?? ''}` : ''}`
 
 const VERSION = /^p(\d+)\.m(\d+)\.u(\d+)\.l(\d+)(?:\.s([0-9a-f]+))?$/
 
@@ -731,6 +776,7 @@ export interface MergeBlocker {
   says: string
   key: string | null
   nodeId?: number
+  tells?: Tells
 }
 
 /** What stands in a plan's way: conflicts, what is pending and cannot go, blocking findings, and every other not accepted. */
@@ -755,6 +801,7 @@ export function mergeBlockersOf(plan: MergePlan, accepted: readonly string[]): M
       .map((f) => ({
         key: f.key,
         says: f.says,
+        ...(f.tells ? { tells: f.tells } : {}),
         ...(f.id.startsWith('gone:') ? { nodeId: Number(f.id.slice('gone:'.length)) } : {}),
       })),
   ]

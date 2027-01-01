@@ -14,7 +14,7 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - **Moved into a page that the same change bins or deletes:** it stays live at its old place on the other site, unsaid.
 - **Put in order and binned by one change:** a server error (`stageOrder`).
 - **A Library folder binned in Main** isn't carried, unsaid.
-- **An undo that puts something back in the bin** isn't taken.
+- **An undo that puts something back in the bin** isn't taken. (Mended by `1279` for a restore undone.)
 - **Media binned by hand, deleted by a workspace, and that undone:** it comes out of the second's bin.
 - **Deleted for good out of the first's bin, then what it was in is taken out:** it comes out with it on the second. By `430` it is in the bin there, and stays there.
 - **Binned by itself out of what is in the bin, in a workspace taken while open:** it stays inside the other there.
@@ -93,6 +93,10 @@ They tried only a Library item's name. Pages, media and fields are to be covered
 - **Seed 341271761,** media: `one workspace: delete Below`, `Main: bin Item`, `one workspace: go live`, `Main: restoreTo Item`. *Below* and *Deep* come out with it on the second site.
 
 **A third, from the same runs, traced in `1082`.** Seed 341260014, pages: `Main: import Deep`, `Main: delete Deep`, `another: import Down`, `Main: undo step 2`. Main's undo puts back *Deep* alone, as a workspace has the imported pages by then. On the second site they were binned with *Deep*, and come out of the bin with it. It is on this story's list.
+
+**From `1119` on,** the kept sequence *a restore undone* passes, and is off the waiting list, kept as a test. By reading, what mended it is `7b8e5c29a`, or `1a988fb0a`, which had an undo's publish give back all it had. It was not run commit by commit.
+
+**Not here:** a folder that a change *makes*, an import's with nothing in it, is made by `1293`, on the site and on another that takes the change.
 
 ## Acceptance criteria
 

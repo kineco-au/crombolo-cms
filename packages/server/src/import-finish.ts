@@ -75,7 +75,7 @@ import { openSecret, sealSecret } from './secrets.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
 import {
-  cancelExpected,
+  endOtherExpected,
   markRunPending,
   reconcileSiteFiles,
   type SiteFileSource,
@@ -175,7 +175,7 @@ const importLeft = (run: string, folder: string): string =>
   `The import ${run} was cut short: its content is in, and not all of its files. Keep the folder .crombolo/transfer/${folder}: a server started with it finishes the import.`
 
 const importOvertaken = (run: string): string =>
-  `The import ${run} was cut short, and a later one has put in all it would have.`
+  `Import ${run} was cut short, but a later import has put in everything it was missing.`
 
 const importUndone = (run: string): string =>
   `The import ${run} was cut short, and has been reverted since.`
@@ -187,7 +187,7 @@ const importFilesGone = (run: string): string =>
   `the import ${run} was cut short, and its files aren’t on this server. Import the same package again, or revert the import.`
 
 export const importCleared = (run: string): string =>
-  `The import ${run}, which was cut short, has nothing left to finish: this one put in all it would have.`
+  `The earlier import, ${run}, was cut short. This one has put in everything it was missing.`
 
 const runsDir = (config: CromboloConfig) => join(config.siteDir, RUN_BACKUP_DIR)
 
@@ -245,8 +245,7 @@ export async function swapImport(
   await noteFilesIn(db, run)
   // Story 685: so are those that land with the restart, the code it brings.
   await markRunPending(db, run)
-  // Story 690: an import expected for another bundle waits no longer.
-  await cancelExpected(db, config.nodeId)
+  await endOtherExpected(db, toFinish.at)
   return { kept, plan, progress, stayed }
 }
 

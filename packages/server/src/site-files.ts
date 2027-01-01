@@ -9,6 +9,7 @@ import { isOldLayoutKey } from '@crombolo/core'
 import {
   type ChangeItemInput,
   ChangeRepository,
+  ChangeSourceRepository,
   type Db,
   deleteKeyValue,
   fileHash,
@@ -81,16 +82,79 @@ async function pendingRun(db: Db): Promise<string | undefined> {
 /**
  * Story 690: declares the import of a bundle to come, before the restart onto its files:
  * a run named by the bundle's id, which each start-up until the import files what it finds
- * into. One expected for another bundle ends as `cancelExpected` ends it.
+ * into. One expected for another bundle ends as that import's own change.
  */
-export async function expectImport(db: Db, bundleId: string, by: string): Promise<string> {
+export async function expectImport(
+  db: Db,
+  bundleId: string,
+  by: string,
+  /** What the import is called, where whoever declares it has read the bundle. */
+  label?: string,
+): Promise<string> {
   return db.transaction(async (tx) => {
     const changes = new ChangeRepository(tx)
-    if ((await changes.expected())?.bundleId !== bundleId)
-      await changes.endExpected(OUTSIDE_CHANGE_NAME, by)
-    return changes.expect(bundleId, by)
+    await endOther(changes, bundleId)
+    // What arrives now is this bundle's, not the last import's.
+    await clearPendingRun(tx)
+    return changes.expect(bundleId, by, label)
   })
 }
+
+/** Another bundle's import, expected and not come, is a finished change of its own (story 1119). */
+async function endOther(changes: ChangeRepository, bundleId: string): Promise<void> {
+  const held = await changes.expected()
+  if (held && held.bundleId !== bundleId)
+    await changes.finishExpected((await changes.byId(held.id))?.name ?? held.bundleId)
+}
+
+/** The bundles these workspaces were staged from. */
+export async function bundlesOf(db: Db, workspaceIds: readonly number[]): Promise<string[]> {
+  const sources = new ChangeSourceRepository(db)
+  const found = await Promise.all(workspaceIds.map((id) => sources.bundleOf(id)))
+  return found.filter((bundle) => bundle !== undefined)
+}
+
+/**
+ * An import written to Main has filled its own by now: any still expected is another's. Where its
+ * files go in later than its content did, at `at`, one declared since is still to come.
+ */
+export const endOtherExpected = (db: Db, at?: string): Promise<void> =>
+  db.transaction(async (tx) => {
+    const changes = new ChangeRepository(tx)
+    const held = await changes.expected()
+    if (held && (!at || held.since <= new Date(at))) await endOther(changes, '')
+  })
+
+/**
+ * Story 1119: these bundles, each staged in a workspace, are published as `changeId`, which takes
+ * in what start-ups filed into the run expected for it, and what the next one finds.
+ */
+export async function importPublishedAs(
+  tx: Db,
+  bundles: readonly string[],
+  changeId: string,
+): Promise<void> {
+  const changes = new ChangeRepository(tx)
+  for (const bundle of bundles)
+    if ((await changes.expected())?.bundleId === bundle) await changes.takeExpected(changeId)
+    else await endOther(changes, bundle)
+  if (bundles.length > 0) await markRunPending(tx, changeId)
+}
+
+/**
+ * Story 1119: an import with nothing left to stage is published nowhere: the run expected for it is
+ * its change, answered by its id where a start-up filed anything into it.
+ */
+export const importHadNothing = (
+  db: Db,
+  bundleId: string,
+  name: string,
+): Promise<string | undefined> =>
+  db.transaction(async (tx) => {
+    const changes = new ChangeRepository(tx)
+    await endOther(changes, bundleId)
+    return (await changes.expected()) ? changes.finishExpected(name) : undefined
+  })
 
 /**
  * Story 690: an expected import that is not coming. What start-ups filed into its run is a

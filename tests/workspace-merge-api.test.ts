@@ -13,7 +13,6 @@ import { join } from 'node:path'
 import { WorkspacePermissions } from '@crombolo/core'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { type CromboloConfig, REMOTE_API_PATH, REMOTE_DISCOVERY_PATH } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -333,15 +332,14 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     const clash = await send(h, 'POST', `${WORKSPACES}/publish`, { workspaces: [one.key, two.key] })
     expect(clash.status).toBe(409)
     expect(((await clash.json()) as { blockers: string[] }).blockers).toEqual([
-      '"Home": title is changed differently in "One" and "Two"; settle it in one of them.',
+      '"Home": title is changed differently in "One" and "Two"; resolve it in one of them.',
     ])
     expect(await titleOf(h, home)).toBe('Sale on')
   })
 })
 
 describe(`a site that still sets the retired setting (${dialectUnderTest}, story 670)`, () => {
-  test('starts, and nothing refuses a change to Main for want of it', async () => {
-    aboutMain('1119')
+  test('starts, and is as any other site', async () => {
     const env = Bun.env as Record<string, string | undefined>
     const before = env.CROMBOLO_WORKSPACES_REQUIRED
     env.CROMBOLO_WORKSPACES_REQUIRED = 'true'
@@ -354,15 +352,15 @@ describe(`a site that still sets the retired setting (${dialectUnderTest}, story
         contentLocked: false,
         editedAt: null,
         enabled: true,
-        mainWorkspaceOnly: false,
+        mainWorkspaceOnly: true,
       })
-      expect((await save(h, home, 'Directly')).status).toBe(200)
-      expect(await titleOf(h, home)).toBe('Directly')
+      expect(await titleOf(h, home)).toBe('Welcome')
       // The word for a person's own workspace names none now.
       expect((await save(h, home, 'Mine', 'mine')).status).toBe(404)
       const sale = await opened(h, 'Spring sale')
       const all = await h.json<{ items: Array<Record<string, unknown>> }>(`${WORKSPACES}?all=true`)
-      expect(all.items.map((w) => w.key)).toEqual(['main', sale.key])
+      const others = all.items.filter((w) => w.name !== 'Set up')
+      expect(others.map((w) => w.key)).toEqual(['main', sale.key])
       expect(all.items.some((w) => 'personal' in w)).toBe(false)
     } finally {
       if (before === undefined) delete env.CROMBOLO_WORKSPACES_REQUIRED

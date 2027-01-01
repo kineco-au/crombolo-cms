@@ -60,8 +60,11 @@ const holding = async (path: string, text: string) => {
   )
   return key
 }
-const publish = async (key: string, rehearse = false) => {
-  const answered = await site.send('POST', `${site.workspaces}/${key}/publish`, { rehearse })
+const publish = async (key: string, rehearse = false, accept: string[] = []) => {
+  const answered = await site.send('POST', `${site.workspaces}/${key}/publish`, {
+    rehearse,
+    accept,
+  })
   return {
     status: answered.status,
     ...((await answered.json()) as { changeId?: string; blockers?: string[] }),
@@ -98,13 +101,16 @@ describe(`the site's own code on several servers (${dialectUnderTest})`, () => {
 
     await running('other', { place: crypto.randomUUID() })
     const undo = `${BACKOFFICE}/crombolo/api/changes/${done.changeId}/revert`
-    const refused = await site.send('POST', undo, {})
+    const asked = await site.ok(await site.send('POST', undo, {}))
+    const { change } = (await asked.json()) as { change: { key: string } }
+    const refused = await publish(change.key, false, ['file-removed'])
     expect(refused.status).toBe(409)
-    expect(await refused.text()).toContain(APART)
+    expect(JSON.stringify(refused)).toContain(APART)
     expect(written()).toBe(true)
 
     await lastSeen('other', 120_000)
-    await site.ok(await site.send('POST', undo, {}))
+    const undone = await publish(change.key, false, ['file-removed'])
+    expect(undone.status, JSON.stringify(undone)).toBe(200)
     expect(written()).toBe(false)
   })
 
@@ -174,6 +180,23 @@ describe(`a deploy to several servers (${dialectUnderTest})`, () => {
     expect(site.text('package.json')).toBe(packages)
     expect(existsSync(join(site.root, 'crombolo.config.ts'))).toBe(false)
     expect(existsSync(join(site.root, 'routes', 'deployed.ts'))).toBe(false)
+  })
+
+  test('where nothing is installed while it runs, it is refused for a template too', async () => {
+    await running('other', { place: crypto.randomUUID() })
+    const config = site.h.server.config as { runtimeInstalls: boolean }
+    const before = site.text(CARD)
+    config.runtimeInstalls = false
+    try {
+      for (const dryRun of [true, false]) {
+        const { status, body } = await deploy({ [CARD]: card('Refused'), ...CODE }, { dryRun })
+        expect(status).toBe(409)
+        expect(body as unknown).toMatchObject({ code: 'installs-elsewhere', items: [CARD] })
+      }
+    } finally {
+      config.runtimeInstalls = true
+    }
+    expect(site.text(CARD)).toBe(before)
   })
 
   test('an import into a workspace leaves it out too, by name and with the reason', async () => {

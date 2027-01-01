@@ -14,6 +14,7 @@ import { DbDate } from '../dialect.ts'
 import { readKeyValue } from '../migrations.ts'
 import { grouped, inChunks } from '../read-ahead.ts'
 import { currentSchemaState } from '../schema-state.ts'
+import { ChangeSourceRepository } from './change-sources.ts'
 import { ContentEventRepository } from './content-events.ts'
 import { fileHash, LostTextError, namingTexts, textsOf, withTexts } from './kept-texts.ts'
 import {
@@ -700,21 +701,27 @@ export class ChangeRepository {
   }
 
   /** Story 690: the run expected for a bundle not yet imported, if one is. */
-  async expected(): Promise<{ id: string; bundleId: string } | undefined> {
+  async expected(): Promise<{ id: string; bundleId: string; since: Date } | undefined> {
     const row = await this.#db.q
       .selectFrom('content_transfer_run')
-      .select(['id', 'bundle_id'])
+      .select(['id', 'bundle_id', 'started_at'])
       .where('status', '=', EXPECTED)
       .orderBy('started_at', 'desc')
       .executeTakeFirst()
-    return row ? { id: String(row.id), bundleId: String(row.bundle_id) } : undefined
+    return row
+      ? {
+          id: String(row.id),
+          bundleId: String(row.bundle_id),
+          since: DbDate.fromDb(row.started_at) ?? new Date(0),
+        }
+      : undefined
   }
 
   /**
    * Story 690: a run for a bundle's import to come, which a start-up files what it finds
    * into until the import fills it. One already expected for the bundle is kept.
    */
-  async expect(bundleId: string, by: string | null): Promise<string> {
+  async expect(bundleId: string, by: string | null, label?: string): Promise<string> {
     const held = await this.expected()
     if (held?.bundleId === bundleId) return held.id
     const id = normaliseUuid(crypto.randomUUID())
@@ -724,7 +731,7 @@ export class ChangeRepository {
       .values({
         id,
         bundle_id: bundleId,
-        bundle_label: null,
+        bundle_label: label ?? null,
         direction: 'import',
         reverts_run_id: null,
         schema_state_id: state.id,
@@ -771,6 +778,65 @@ export class ChangeRepository {
         .where('id', '=', held.id)
         .execute()
     return held.id
+  }
+
+  /**
+   * Story 1119: ends the wait of a run whose import is published nowhere else: what start-ups filed
+   * into it is a finished change of the import's, called `name`; one holding nothing is removed.
+   * Answers the change, by its id.
+   */
+  async finishExpected(name: string | null): Promise<string | undefined> {
+    const held = await this.expected()
+    if (!held) return undefined
+    if ((await this.#itemPaths(held.id)).length === 0) {
+      await this.#db.q.deleteFrom('content_transfer_run').where('id', '=', held.id).execute()
+      return undefined
+    }
+    const now = DbDate.toDb(new Date())
+    await this.#db.q
+      .updateTable('content_transfer_run')
+      .set({ status: 'applied', name, finished_at: now, closed_at: now })
+      .where('id', '=', held.id)
+      .execute()
+    return held.id
+  }
+
+  /** Story 1119: puts what start-ups filed into the expected run in the change its import was published as. */
+  async takeExpected(changeId: string): Promise<void> {
+    const held = await this.expected()
+    if (!held) return
+    const already = new Set(await this.#itemPaths(changeId))
+    const items = await this.#db.q
+      .selectFrom('change_item')
+      .select(['id', 'path', 'before_hash'])
+      .where('run_id', '=', held.id)
+      .execute()
+    for (const { id, path, before_hash } of items)
+      if (already.has(String(path))) {
+        // Changed by both, it was before either what the start-up found.
+        await this.#db.q
+          .updateTable('change_item')
+          .set({ before_hash })
+          .where('run_id', '=', changeId)
+          .where('path', '=', String(path))
+          .execute()
+        await this.#db.q.deleteFrom('change_item').where('id', '=', id).execute()
+      } else
+        await this.#db.q
+          .updateTable('change_item')
+          .set({ run_id: changeId })
+          .where('id', '=', id)
+          .execute()
+    await this.#db.q.deleteFrom('content_transfer_run').where('id', '=', held.id).execute()
+  }
+
+  async #itemPaths(runId: string): Promise<string[]> {
+    const rows = await this.#db.q
+      .selectFrom('change_item')
+      .select('path')
+      .where('run_id', '=', runId)
+      .execute()
+    return rows.map((row) => String(row.path))
   }
 
   /** Marks an applied whole site as replacing everything the site held (story 383). */
@@ -1057,6 +1123,25 @@ export class ChangeRepository {
     return true
   }
 
+  /** The newest version Main has of each of these items, or had at a time, by key. */
+  async newestVersions(keys: Iterable<string>, at?: Date | null): Promise<Map<string, number>> {
+    const out = new Map<string, number>()
+    for (const some of inChunks(new Set([...keys].map(normaliseUuid)))) {
+      const rows = await this.#db.q
+        .selectFrom('node as n')
+        .innerJoin('content_version as v', 'v.node_id', 'n.id')
+        .select(['n.unique_id', (eb) => eb.fn.max('v.id').as('head')])
+        .where('n.unique_id', 'in', some)
+        .where('n.workspace_id', 'is', null)
+        .where('v.workspace_id', 'is', null)
+        .$if(at != null, (qb) => qb.where('v.version_date', '<=', DbDate.toDb(at as Date)))
+        .groupBy('n.unique_id')
+        .execute()
+      for (const row of rows) out.set(normaliseUuid(String(row.unique_id)), Number(row.head))
+    }
+    return out
+  }
+
   /**
    * Story 1015: items a person made at once straight in Main, as a copy with what is below it is,
    * or took out of the recycle bin together: in their open change, each as it is now.
@@ -1069,20 +1154,7 @@ export class ChangeRepository {
   ): Promise<void> {
     const id = await this.#openEdit(madeBy, now, { page: items[0]?.key })
     for (const some of inChunks(items)) {
-      const keys = some.map(({ key }) => normaliseUuid(key))
-      const heads = new Map(
-        (
-          await this.#db.q
-            .selectFrom('node as n')
-            .innerJoin('content_version as v', 'v.node_id', 'n.id')
-            .select(['n.unique_id', (eb) => eb.fn.max('v.id').as('head')])
-            .where('n.unique_id', 'in', keys)
-            .where('n.workspace_id', 'is', null)
-            .where('v.workspace_id', 'is', null)
-            .groupBy('n.unique_id')
-            .execute()
-        ).map((row) => [normaliseUuid(String(row.unique_id)), Number(row.head)]),
-      )
+      const heads = await this.newestVersions(some.map(({ key }) => key))
       await this.#keptNoMore(id, some)
       await this.#db.q
         .insertInto('content_transfer_change')
@@ -2107,10 +2179,14 @@ export class ChangeRepository {
 
   /**
    * The paths a change touched that a later change, still applied, touched again.
-   * A later change since reverted no longer stands in the way, and neither does
-   * its revert.
+   * A later change since undone no longer stands in the way, and neither does
+   * what undid it, where that put the path back as the later change found it.
    */
-  async laterTouching(changeId: string): Promise<Array<{ path: string; changeId: string }>> {
+  async laterTouching(
+    changeId: string,
+    same: (path: string, one: string | null, other: string | null) => boolean = (_, a, b) =>
+      a === b,
+  ): Promise<Array<{ path: string; changeId: string }>> {
     const change = await this.byId(changeId)
     if (!change) return []
     const own = (await this.itemsOf(changeId)).map((i) => i.path)
@@ -2125,8 +2201,19 @@ export class ChangeRepository {
       .where('r.status', '=', 'applied')
       .where('r.started_at', '>', DbDate.toDb(change.startedAt))
       .execute()
+    const later = new Set(rows.map((r) => normaliseUuid(String(r.run_id))))
+    const settled = new Set<string>()
+    for (const [undone, by] of await new ChangeSourceRepository(this.#db).tookBack(later)) {
+      const back = new Map((await this.itemsOf(by)).map((i) => [i.path, i.after]))
+      for (const { path, before } of await this.itemsOf(undone)) {
+        const now = back.get(path)
+        if (now === undefined || !same(path, now, before)) continue
+        for (const id of [undone, by]) settled.add(`${id} ${path}`)
+      }
+    }
     return rows
       .filter((r) => {
+        if (settled.has(`${normaliseUuid(String(r.run_id))} ${r.path}`)) return false
         if (r.change_kind !== 'revert') return true
         const reverted = DbDate.fromDb(r.reverted_started_at)
         return !reverted || reverted.getTime() <= change.startedAt.getTime()

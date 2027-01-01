@@ -2,12 +2,16 @@
  * Story 957 from the command line, in a site's folder and on a hosted one: an import reverted and
  * put back is the one `site revert --last` takes again, and a change undone three times is undone.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { NodeRepository } from '@crombolo/data'
 import { type ContentSet, exportBundle, importBundle } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { undoneByCommand } from './support/undone.ts'
 import { WAYS, type Way } from './support/workspace-ways.ts'
+
+// On a hosted site each undo and each publish is a job, looked at every 2 seconds.
+setDefaultTimeout(60_000)
 
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
 
@@ -81,16 +85,11 @@ for (const [where, start] of WAYS)
       await s.publishing(here)
       const last = async () =>
         (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
-      const change = await last()
-      for (const [now, status] of [
-        [name, 'reverted'],
-        [newer, 'applied'],
-        [name, 'reverted'],
-      ] as const) {
-        const done = await way.run(['revert', await last(), '--yes'])
-        expect(done.code, done.err).toBe(0)
+      for (const now of [name, newer, name]) {
+        const change = await last()
+        await undoneByCommand(way.run, change)
         expect(await served(key)).toBe(now)
-        expect(await s.read(`${CHANGES}/${change}`)).toMatchObject({ status })
+        expect(await s.read(`${CHANGES}/${await last()}`)).toMatchObject({ undoes: { id: change } })
       }
     })
   })

@@ -58,7 +58,6 @@ async function site() {
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
-      mainWorkspaceOnly: true,
     },
   })
   open.push(h)

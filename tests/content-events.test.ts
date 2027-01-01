@@ -27,7 +27,6 @@ import {
   outgoingResults,
   PUBLISHED_EVENT,
 } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { createPage, type TreeSite, treeOps, treeSite } from './support/content-tree.ts'
 import { V1 } from './support/harness.ts'
 
@@ -81,9 +80,9 @@ describe('a change and what it announces commit together', () => {
   })
 
   test('a change that rolls back leaves neither the change nor its event', async () => {
-    aboutMain('1119')
     const { s, db } = await site()
     const page = await createPage(s, 'Home')
+    await treeOps(s).unpublish(page)
     const before = (await events(s)).length
     const failing = createDocumentOperations({
       db,
@@ -118,7 +117,6 @@ describe('a change and what it announces commit together', () => {
   })
 
   test('saving media records its webhook event in the same way', async () => {
-    aboutMain('1119')
     const { s } = await site()
     const created = await s.h.post(`${V1}/media`, {
       mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },

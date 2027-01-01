@@ -20,6 +20,7 @@ import {
   usingOf,
 } from '@crombolo/data'
 import type { Actor, MediaActor } from './actor.ts'
+import { ofPage } from './blockers-told.ts'
 import { mayAt, mayChangeMedia, opensAt } from './policy.ts'
 import type { MergeFinding, MergePlan } from './workspace-merge.ts'
 
@@ -58,6 +59,18 @@ export async function openInBin(
     const [tree, place] = [TREES[node.objectType ?? ''], places.get(node.id)]
     return !tree || (place && opensAt(actor.principal, tree, place.chain, place.trashed))
   })
+}
+
+/** Whether a person may open an item or a Library folder, by its key; nobody else is told. */
+export function personOpens(db: Db, actor: Actor): (key: string) => Promise<boolean> {
+  return async (key) => {
+    if (actor.kind !== 'user') return false
+    const node = await new NodeRepository(db).byKey(key)
+    const tree = TREES[node?.objectType ?? '']
+    if (!node || !tree) return false
+    const place = (await nodePlaces(db, [node])).get(node.id)
+    return place !== undefined && opensAt(actor.principal, tree, place.chain, place.trashed)
+  }
 }
 
 /** Whether something is in the recycle bin where this actor may not open it. */
@@ -139,6 +152,7 @@ export async function accessFindings(
         name: page.name,
         blocking: true,
         says: missingWords(page.name, which, key, use),
+        tells: ofPage(page.key, page.name),
       })
   }
   for (const [nodeId, pages] of using)

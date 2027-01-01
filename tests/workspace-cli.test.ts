@@ -19,6 +19,7 @@ import { RemoteError } from '../packages/cli/src/remote/client.ts'
 import { ownSettings } from './support/own-settings.ts'
 import { commandBesideLive, commandLive } from './support/published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 let root: string
 const siteA = () => join(root, 'a')
@@ -291,9 +292,28 @@ describe('workspaces from the command line', () => {
     const { items } = json<{ items: Array<{ id: string; kind: string }> }>(siteA(), 'changes')
     const merge = items.find((c) => c.kind === 'published-workspace') as { id: string }
     expect(merge).toBeDefined()
-    const reverted = json<{ reverted: boolean }>(siteA(), 'revert', merge.id, '--yes')
-    expect(reverted.reverted).toBe(true)
+    await undoneByCommand((args) => cli(siteA(), [...args]), merge.id)
     expect(await titleIn(siteA(), HOME())).toBe('Edited in Main')
+  }, 120_000)
+
+  test('the conflicts of a change with no workspace are listed and settled on it (story 1333)', async () => {
+    const { items } = json<{ items: Array<{ id: string; name: string }> }>(siteA(), 'changes')
+    const { undoWorkspace } = json<{ undoWorkspace: string }>(
+      siteA(),
+      'revert',
+      items[0]?.id as string,
+      '--yes',
+    )
+    await sharedEdit(siteA(), HOME(), 'Edited since')
+    const name = `Undo ${items[0]?.name}`
+    const met = cli(siteA(), ['workspace', 'conflicts', name, '-o', 'json'])
+    expect(met.code, met.err).toBe(OUTCOMES.conflicts_found.code)
+    const [{ item }] = (JSON.parse(met.out) as { items: [{ item: string }] }).items
+    ok(siteA(), 'workspace', 'resolve', name, item, '--mine')
+    expect(cli(siteA(), ['workspace', 'conflicts', undoWorkspace]).code).toBe(0)
+    ok(siteA(), 'changes', 'publish', undoWorkspace, '--yes')
+    expect(await titleIn(siteA(), HOME())).toBe('Spring sale')
+    await sharedEdit(siteA(), HOME(), 'Edited in Main')
   }, 120_000)
 
   test('changes check renders what the site shares, and refuses a change it does not hold', () => {
@@ -373,7 +393,15 @@ describe('workspaces from the command line', () => {
     ok(siteB(), 'workspace', 'publish', pushed.workspace, '--yes')
     expect(await titleIn(siteB(), HOME())).toBe('Summer')
 
-    const pulled = json<{ applied: string[] }>(siteA(), 'workspace', 'pull', '--from', 'b', '--yes')
+    const pulled = json<{ applied: string[] }>(
+      siteA(),
+      'workspace',
+      'pull',
+      '--from',
+      'b',
+      '--publish',
+      '--yes',
+    )
     expect(pulled.applied.length).toBeGreaterThan(0)
   }, 180_000)
 

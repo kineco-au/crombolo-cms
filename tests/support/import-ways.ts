@@ -1,6 +1,6 @@
 /**
- * A site whose own earlier file is given back to it, written straight to Main or staged and
- * published at once, so that the two can be held to one answer (stories 978, 981).
+ * A site whose own earlier file is given back to it, written straight to Main, as a new site's first
+ * content is, or staged and published at once, so that the two can be held to one answer (stories 978, 981).
  */
 import { expect } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -153,14 +153,13 @@ export async function importingSite(way: Way) {
   const staged = way === 'staged and published'
   const h = await signedInServer({
     eachPublished: true,
-    server: { asBefore669: true },
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
       mediaDir: join(root, 'media'),
       sqliteFile: join(root, 'site.sqlite'),
-      ...(staged ? { workspaces: true, mainWorkspaceOnly: true } : {}),
+      ...(staged ? { workspaces: true } : {}),
     } as Partial<CromboloConfig>,
   })
   open.push(h)
@@ -301,6 +300,8 @@ export async function importingSite(way: Way) {
     options: Partial<Parameters<typeof contentImport>[1]> = {},
     /** Whether staging it is to find nothing to change. */
     nothing = false,
+    /** What keeps it waiting instead of being published. */
+    held?: string,
   ) => {
     const stager = importStager(h.server.config, { server: h.server, publishes: true })
     try {
@@ -309,13 +310,16 @@ export async function importingSite(way: Way) {
         publish: true,
         ...(options.replace ? {} : { resolveAll: 'take-bundle' as const }),
         backupTaken: true,
-        stage: stager.stage,
+        ...(staged ? { stage: stager.stage } : { firstContent: true }),
         server: h.server,
         ...options,
       })
       expect(result.problems).toEqual([])
       if (staged && nothing) expect(result.staged).toBeNull()
-      else if (staged) {
+      else if (staged && held) {
+        expect(result.staged?.notSent?.items.join(' ')).toContain(held)
+        expect(result.staged?.publishedToMain).toBeFalsy()
+      } else if (staged) {
         expect(result.staged?.notSent).toBeUndefined()
         expect(result.staged?.publishedToMain?.changeId).toBeTruthy()
       } else {
@@ -335,6 +339,7 @@ export async function importingSite(way: Way) {
       bundle,
       publish: true,
       backupTaken: true,
+      firstContent: true,
       server: h.server,
     })
     expect(runId).toBeUndefined()

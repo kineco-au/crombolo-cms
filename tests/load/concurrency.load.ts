@@ -119,13 +119,12 @@ describe(`concurrent editing (${dialectUnderTest}, seed ${SEED})`, () => {
       const root = writeTreeSite()
       roots.push(root)
       const multiNode = dialectUnderTest === 'postgres'
-      const a = await treeSite({ root, writesMain: '1119', config: { nodeId: 'node-a' } })
+      const a = await treeSite({ root, config: { nodeId: 'node-a' } })
       sites.push(a)
       const nodes = [a]
       if (multiNode) {
         const b = await treeSite({
           root,
-          writesMain: '1119',
           keepDatabase: true,
           config: { nodeId: 'node-b' },
         })

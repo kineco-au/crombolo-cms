@@ -52,17 +52,6 @@ export const WITHOUT_APPROVAL_HEADER = 'crombolo-without-approval'
 /** Story 672: beside it, an administrator's reason, URI-encoded. */
 export const WITHOUT_APPROVAL_REASON_HEADER = 'crombolo-without-approval-reason'
 
-/**
- * Story 716: beside a back-office save of a covered page in Main, an administrator's plain
- * *Save*, which keeps the draft in Main.
- */
-export const DRAFT_IN_MAIN_HEADER = 'crombolo-draft-in-main'
-
-/** Story 716: the covering workflows an administrator's draft in Main went past, noted by the gate. */
-export interface DraftInMain {
-  workflows: string[]
-}
-
 /** Story 672: the reason a header carries, decoded; undefined where there is none. */
 export function reasonFromHeader(value: string | null): string | undefined {
   if (value === null) return undefined
@@ -78,8 +67,6 @@ type WithoutApprovalAsked = {
   skipApproval?: boolean
   withoutApproval?: boolean
   reason?: string
-  /** Story 716: an administrator's plain Save of a covered page in Main. */
-  draftInMain?: boolean
 }
 
 const withoutApprovalOf = (options: WithoutApprovalAsked) =>
@@ -101,9 +88,13 @@ export type Actor =
       kind: 'user'
       principal: ContentPrincipal
       origin: ActorOrigin
+      /**
+       * The site's own code writes as them, or it is an extension acting as itself: they write in
+       * Main where no workspace is named (stories 298, 308).
+       */
+      siteCode?: true
       skipApproval?: boolean
       withoutApproval?: WithoutApproval
-      draftInMain?: DraftInMain
     }
   /**
    * Someone at the command line on the box: no permission checks, since they hold
@@ -162,17 +153,20 @@ export const memberActor = (
   }
 }
 
+/** What the id of an extension acting as itself starts with; a person's is a UUID. */
+export const EXTENSION_ACTOR = 'extension:'
+
 export const userActor = (
   principal: ContentPrincipal,
   origin: Partial<ActorOrigin> = {},
-  options: WithoutApprovalAsked = {},
+  options: WithoutApprovalAsked & { siteCode?: true } = {},
 ): Actor => ({
   kind: 'user',
   principal,
   origin: { source: 'request', ...origin },
+  ...(options.siteCode || principal.id.startsWith(EXTENSION_ACTOR) ? { siteCode: true } : {}),
   ...(options.skipApproval ? { skipApproval: true } : {}),
   ...withoutApprovalOf(options),
-  ...(options.draftInMain ? { draftInMain: { workflows: [] } } : {}),
 })
 
 /** Whose a change is that the command line makes with nobody signed in. */

@@ -9,16 +9,21 @@ import { atStopPoints } from '@crombolo/core'
 import { restartPending, siteStatus } from '@crombolo/server'
 import { cutShort } from '../packages/server/src/cut-short.ts'
 import { installBeforeStart } from '../packages/server/src/folder-install.ts'
-import { packagesWait, waitingWith } from '../packages/server/src/packages-wait.ts'
+import {
+  NOT_INSTALLED_YET,
+  packagesWait,
+  waitingWith,
+} from '../packages/server/src/packages-wait.ts'
 import { foldersInstalled } from '../packages/server/src/published-code.ts'
 import { pendingSince } from '../packages/server/src/restart-pending.ts'
 import { installPackages } from '../packages/server/src/site-packages.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite } from './support/deploying-site.ts'
-import { BACKOFFICE } from './support/harness.ts'
+import { BACKOFFICE, V1 } from './support/harness.ts'
 import type { Cleanup } from './support/one-language-sites.ts'
 import { type TestRegistry, testRegistry } from './support/package-registry.ts'
 import { stoppable } from './support/stops.ts'
+import { undo } from './support/undone.ts'
 
 const WAITS = 'Its code takes effect once the site restarts.'
 
@@ -43,9 +48,10 @@ const publish = async ({ json, lock }: Word) => {
   const done = await site.ok(await site.send('POST', `${site.workspaces}/${key}/publish`, {}))
   return (await done.json()) as { changeId: string; warnings: string[] }
 }
-const undo = async (id: string) => {
+const undoAndPublish = async (id: string) => {
+  const { change } = await undo(site.h, id)
   const done = await site.ok(
-    await site.send('POST', `${BACKOFFICE}/crombolo/api/changes/${id}/revert`, {}),
+    await site.send('POST', `${site.workspaces}/${change?.key}/publish`, {}),
   )
   return (await done.json()) as { warnings: string[] }
 }
@@ -59,6 +65,22 @@ const published = async () =>
       .where('action', '=', 'Publish')
       .execute()
   ).length
+/** What Health Check says of the site's code, and whether Bundles asks for a restart. */
+const shown = async () => {
+  const answer = await site.ok(await site.send('POST', `${V1}/health-check-group/Site/check`, {}))
+  const { checks } = (await answer.json()) as {
+    checks: { id: string; results: { message: string; resultType: string }[] }[]
+  }
+  const listed = await site.ok(
+    await site.send('GET', `${BACKOFFICE}/crombolo/api/bundles/installed`),
+  )
+  const { restartPending: asked } = (await listed.json()) as { restartPending: unknown }
+  return {
+    said: checks.find(({ id }) => id.endsWith('000000000009'))?.results ?? [],
+    bundles: asked !== null,
+  }
+}
+const ASKS = 'runs once the site restarts'
 const unfinished = () => cutShort(site.h.server.db, site.h.server.config)
 
 describe(`the packages of a change (${dialectUnderTest})`, () => {
@@ -91,7 +113,7 @@ describe(`the packages of a change (${dialectUnderTest})`, () => {
     expect(installed(second)).toBe(true)
     // An install leaves what nothing asks for any more.
     rmSync(join(site.root, 'node_modules'), { recursive: true })
-    expect((await undo(two.changeId)).warnings).toEqual([WAITS])
+    expect((await undoAndPublish(two.changeId)).warnings).toEqual([WAITS])
     expect([installed(first), installed(second)]).toEqual([true, false])
     expect(await unfinished()).toEqual([])
   }, 60_000)
@@ -111,8 +133,19 @@ describe(`the packages of a change (${dialectUnderTest})`, () => {
     expect(line).toContain('Don’t restart the site')
     const status = await siteStatus(site.h.server.config)
     expect(status.warnings.join()).toContain('aren’t installed yet')
+    expect(status.warnings.join()).not.toContain(ASKS)
+    // Story 1328: neither asks for the restart that would take the site down.
+    const missing = await shown()
+    expect(missing.said).toContainEqual({ resultType: 'Warning', message: NOT_INSTALLED_YET })
+    expect(missing.said.some(({ message }) => message.includes(ASKS))).toBe(false)
+    expect(missing.bundles).toBe(false)
     watching()
-    await undo(done.changeId)
+    await undoAndPublish(done.changeId)
+    const there = await shown()
+    expect(there.said.some(({ message }) => message.includes(ASKS))).toBe(true)
+    expect(there.said.some(({ message }) => message === NOT_INSTALLED_YET)).toBe(false)
+    expect(there.bundles).toBe(true)
+    expect((await siteStatus(site.h.server.config)).warnings.join()).toContain(ASKS)
     expect(site.text('package.json')).toBe(before.json)
     expect(installed(before)).toBe(true)
     expect(await unfinished()).toEqual([])
@@ -204,14 +237,12 @@ describe(`a server killed as it installs packages (${dialectUnderTest})`, () => 
       const { items } = await h.json<{ items: Array<{ id: string }> }>(
         `${BACKOFFICE}/crombolo/api/changes`,
       )
-      return items[0]?.id
+      return (await undo(h, items[0]?.id as string)).change?.key
     })
     expect(
       await s.killed({
         point: 'packages:install',
-        requests: [
-          { method: 'POST', path: `${BACKOFFICE}/crombolo/api/changes/${change}/revert`, body: {} },
-        ],
+        requests: [{ method: 'POST', path: `${workspaces}/${change}/publish`, body: {} }],
       }),
       s.answered(),
     ).toBe(true)

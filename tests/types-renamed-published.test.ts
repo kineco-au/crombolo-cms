@@ -4,8 +4,9 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
-import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
+import { changesOf, closeChanges } from './support/operation-site.ts'
 import { expectUndamaged } from './support/undamaged.ts'
+import { undone } from './support/undone.ts'
 import { makeType, PAGE, property, type TypeKind } from './support/workspace-definition-tries.ts'
 import {
   ACCEPT,
@@ -90,8 +91,7 @@ describe(`renamed in a workspace and published (${dialectUnderTest}, story 1026)
         expect(await words(s, kind, key)).toEqual([`words: ${name}`])
       await expectUndamaged(s.h)
 
-      const back = await reverted(s, await lastChange(s))
-      expect(back.status, await back.clone().text()).toBe(200)
+      await undone(s.h, await lastChange(s))
       expect(await s.read<Model>(`/${of.path}/${type}`)).toMatchObject({ alias: 'early' })
       expect(await words(s, kind, inMain)).toEqual(['words: In Main'])
       expect(await words(s, kind, binned)).toEqual(['words: In the bin'])
@@ -122,8 +122,7 @@ describe(`renamed in a workspace and published (${dialectUnderTest}, story 1026)
     expect((await s.read<Model>(`/data-type/${data}`)).name).toBe('Later words')
     expect(await words(s, 'document', page)).toEqual(['words: In Main'])
     expect(await words(s, 'document', there)).toEqual(['words: There'])
-    const back = await reverted(s, await lastChange(s))
-    expect(back.status, await back.clone().text()).toBe(200)
+    await undone(s.h, await lastChange(s))
     expect((await s.read<Model>(`/data-type/${data}`)).name).toBe('Early words')
     expect(await words(s, 'document', page)).toEqual(['words: In Main'])
     await expectUndamaged(s.h)
@@ -200,8 +199,7 @@ describe(`moved through the Management API (${dialectUnderTest}, story 1026)`, (
         const [change, ...more] = (await changesOf(s)).filter((c) => !had.includes(c))
         expect([says, change !== undefined, more]).toEqual([says, true, []])
         await closeChanges(s)
-        const back = await reverted(s, change as string)
-        expect(back.status, await back.clone().text()).toBe(200)
+        await undone(s.h, change as string)
         expect([says, file(from), file(to)]).toEqual([says, true, false])
         await closeChanges(s)
         await s.ok('PUT', address, body)
@@ -240,8 +238,7 @@ describe(`a folder leaves nothing behind (${dialectUnderTest}, story 1026)`, () 
       const moved = (await folders()).filter((one) => !one.endsWith('/Empty'))
       expect(moved).toEqual(under('Other', 'Other/Store', 'Store/Inside'))
       await closeChanges(s)
-      const back = await reverted(s, await lastChange(s))
-      expect(back.status, await back.clone().text()).toBe(200)
+      await undone(s.h, await lastChange(s))
       if (path === 'member-type') return
       await closeChanges(s)
       const before = await folders()
@@ -252,8 +249,7 @@ describe(`a folder leaves nothing behind (${dialectUnderTest}, story 1026)`, () 
       expect(await folders()).toEqual(before)
       await s.publish(here)
       expect((await folders()).filter((one) => one.includes(at))).toEqual([])
-      const undone = await reverted(s, await lastChange(s))
-      expect(undone.status, await undone.clone().text()).toBe(200)
+      await undone(s.h, await lastChange(s))
       expect(await folders()).toEqual(before)
     })
 })

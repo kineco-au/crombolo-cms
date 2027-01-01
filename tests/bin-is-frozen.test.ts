@@ -3,7 +3,6 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createDocumentOperations, createMediaOperations, systemActor } from '@crombolo/content'
 import type { Db } from '@crombolo/data'
 import { createContentEventSink } from '../packages/server/src/content-events.ts'
-import { aboutMain } from './support/about-main.ts'
 import { beforeLock } from './support/before-lock.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
@@ -360,13 +359,14 @@ for (const kind of KINDS)
 for (const kind of ['document', 'media', 'folder'] as const)
   describe(`${kind} deleted with what it was in (${dialectUnderTest}, story 1150)`, () => {
     test('is not restored or deleted by itself, and what it went with is', async () => {
-      aboutMain('1119')
       const s = await site(kind)
       await s.bin()
       const before = await kept(s.h.server.db)
       const bin = `${V1}/recycle-bin/${AT[kind]}`
       const target = { target: { id: s.home } }
       const refused = '409 "Within" was deleted with "Top".'
+      const [without, again] =
+        kind === 'folder' ? [refused, '200 '] : [BINNED.within, BINNED.within]
       expect({
         restored: await says(await s.send(s.h, 'PUT', `${bin}/${s.within}/restore`, target)),
         deleted: await says(await s.send(s.h, 'DELETE', `${bin}/${s.within}`)),
@@ -374,7 +374,7 @@ for (const kind of ['document', 'media', 'folder'] as const)
         again: await says(
           await s.send(s.h, 'PUT', `${V1}/${AT[kind]}/${s.within}/move-to-recycle-bin`, {}),
         ),
-      }).toEqual({ restored: refused, deleted: refused, without: refused, again: '200 ' })
+      }).toEqual({ restored: refused, deleted: refused, without, again })
       expect(await kept(s.h.server.db)).toEqual(before)
       await s.ok('PUT', `${bin}/${s.top}/restore`, { target: null })
       await s.bin()
@@ -492,7 +492,6 @@ describe(`binned between the asking and the lock (${dialectUnderTest}, story 115
 })
 
 test(`a Library item in a folder in the bin goes and comes with the folder (${dialectUnderTest}, story 1150)`, async () => {
-  aboutMain('1119')
   const s = await site('folder')
   const item = await inMain(s.h, async (main) => {
     const answer = await main.post(`${V1}/element`, s.body('Item', s.within))
@@ -511,7 +510,8 @@ test(`a Library item in a folder in the bin goes and comes with the folder (${di
     changed: `${refused} Restore "Top" first.`,
     restored: refused,
     deleted: refused,
-    again: '200 ',
+    // Main takes no deletion, and a workspace says what it was deleted with.
+    again: `${refused} Restore "Top" first.`,
   })
   expect(await kept(s.h.server.db)).toEqual(before)
 })

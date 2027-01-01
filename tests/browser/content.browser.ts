@@ -8,6 +8,7 @@ import {
   expectEveryPropertyEditorRenders,
   expectSavedIn,
   goToSection,
+  inMain,
   publishWorkspace,
   saveInWorkspace,
   settle,
@@ -144,15 +145,18 @@ test("the create dialog under a page offers that type's allowed children, not th
     defaultTemplate: { id: string } | null
   }
   const NAME = `Parent ${Math.random().toString(36).slice(2, 7)}`
-  const created = await page.request.post(`${API}/document`, {
-    data: {
-      documentType: { id: homeType.id },
-      template: detail.defaultTemplate,
-      parent: null,
-      values: [{ alias: 'title', culture: null, segment: null, value: NAME }],
-      variants: [{ culture: null, segment: null, name: NAME }],
-    },
-  })
+  const created = await inMain(page, (headers) =>
+    page.request.post(`${API}/document`, {
+      headers,
+      data: {
+        documentType: { id: homeType.id },
+        template: detail.defaultTemplate,
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: NAME }],
+        variants: [{ culture: null, segment: null, name: NAME }],
+      },
+    }),
+  )
   expect(created.status()).toBe(201)
 
   await page.goto('/crombolo/section/content')

@@ -4,14 +4,15 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { cpSync, existsSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { atStopPoints } from '@crombolo/core'
-import { ContentTypeRepository, writeKeyValue } from '@crombolo/data'
+import { ChangeRepository, ContentTypeRepository, writeKeyValue } from '@crombolo/data'
 import { cutShort } from '../packages/server/src/cut-short.ts'
 import { finishImports, importsToFinish } from '../packages/server/src/import-finish.ts'
 import { revertImport } from '../packages/server/src/revert-import.ts'
+import { expectImport } from '../packages/server/src/site-files.ts'
 import { beforeUndo, leftOut, type Unfinished } from '../packages/server/src/undo-unfinished.ts'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { V1 } from './support/harness.ts'
+import { giveAdminsInstallCode, V1 } from './support/harness.ts'
 import {
   ALL_IN,
   brought,
@@ -21,6 +22,7 @@ import {
   NONE_IN,
   OURS,
 } from './support/import-cut-short.ts'
+import { importPublished } from './support/import-published.ts'
 import { meanwhile } from './support/stopped-at.ts'
 
 setDefaultTimeout(60_000)
@@ -55,6 +57,10 @@ async function ready() {
   await named('Ours')
   const transfers = join(root, '.crombolo', 'transfer')
   return {
+    h,
+    bundle,
+    /** The site's own file, which no import names. */
+    own: () => existsSync(join(root, 'components/content-types/contentPage.tsx')),
     db,
     config,
     named,
@@ -241,6 +247,35 @@ describe(`an import undone before its files are in (${dialectUnderTest}, story 1
       await undoneBefore(s, run, times)
       expect(await s.starts()).toEqual([run])
       expect([await s.stands(), await s.waiting()]).toEqual([theirs, []])
+    })
+
+  test('one that goes into a workspace has the folders of an earlier one put in first', async () => {
+    const s = await ready()
+    await s.killed('import:step', 4)
+    expect(s.own()).toBe(false)
+    await giveAdminsInstallCode(s.h)
+    await importPublished(s.h, {
+      ...{ bundle: s.bundle, installTemplates: true, installCode: true, replaceFiles: true },
+      ...{ resolveAll: 'take-bundle', backupTaken: true },
+    })
+    expect(s.own()).toBe(true)
+    expect(filesOf(s.h.server.config.siteDir)).toMatchObject({
+      'components/parts/shown.tsx': ALL_IN['components/parts/shown.tsx'],
+    })
+  })
+
+  for (const how of ['a start', 'its undo'] as const)
+    test(`an import declared since is still awaited after ${how} puts its folders in`, async () => {
+      const s = await ready()
+      const run = await s.killed('import:step', 4)
+      const declared = await expectImport(s.db, 'another-bundle', 'test')
+      if (how === 'a start') await s.starts()
+      else await s.undo(run)
+      expect(await s.waiting()).toEqual([])
+      expect(await new ChangeRepository(s.db).expected()).toMatchObject({
+        id: declared,
+        bundleId: 'another-bundle',
+      })
     })
 
   test('one that can’t be finished is left for the next to try, and can be undone', async () => {

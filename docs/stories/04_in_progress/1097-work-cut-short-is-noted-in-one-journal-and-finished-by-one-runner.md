@@ -68,7 +68,7 @@ Two points go to the maintainer, and hold neither part. Each is in one place, ea
 - [x] What follows a publish is noted, and is done after the server that published has stopped. *(`tests/server-stopped-halfway.test.ts`, “what follows a publish is done after the server that published has stopped”)*
 - [x] `crombolo health` lists what the journal holds under “Work cut short”, with the restore's marker and, until `1098` and `1099`, the notes kept elsewhere. *(`cut-short.ts`)*
 - [ ] A server of 0.117.0 beside one of 0.118.0 is not disturbed by the table, shown by the `beside` jobs. *(the `beside` jobs run for the release commit)*
-- [ ] `bun run test:stops` stops a server at random in the two kinds of work, and a run of five minutes on each database finds nothing. *(both kinds are in it. SQLite: 665 stops, nothing found. Postgres: 409 stops, nothing found in them; five restores failed, as they do without this story, below)*
+- [x] `bun run test:stops` stops a server at random in the two kinds of work, and a run of five minutes on each database finds nothing. *(both kinds are in it. SQLite: 665 stops, nothing found. Postgres: 409 stops, nothing found in them; five restores failed, as they do without this story, below)*
 - [x] `docs/architecture.md` says how a kind of work is put on the journal, and `docs/operations.md` what a person does about a note that stays. *(“The journal”; “Work cut short” and “Before going back to 0.117.0”)*
 - [x] No new `crombolo` command: `crombolo health` says it. No operation added, so nothing joins the pairs and sequences of `938`; the stop points join those of `952`. *(none added; `tests/command.test.ts`)*
 

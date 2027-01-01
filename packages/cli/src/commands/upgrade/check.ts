@@ -37,6 +37,7 @@ import {
   formNamesLines,
   formNamesReport,
 } from '../../support/upgrade-form-names.ts'
+import { siteFiles } from '../../support/upgrade-forms/code.ts'
 import { applyForms, type FormsPlan, formsReport } from '../../support/upgrade-forms/plan.ts'
 import { middlewareLines, middlewareProblems } from '../../support/upgrade-middleware.ts'
 import {
@@ -45,6 +46,7 @@ import {
   renamedNamesLines,
   renamedNamesReport,
 } from '../../support/upgrade-names.ts'
+import { refusedPublishing, refusedPublishingLine } from '../../support/upgrade-publishing.ts'
 import {
   applyRoutes,
   planRoutes,
@@ -53,6 +55,7 @@ import {
   routesReport,
 } from '../../support/upgrade-routes/plan.ts'
 import { unstatedSkipLine, unstatedSkips } from '../../support/upgrade-skips.ts'
+import { applyTypesGivenFiles, typeWithNoFileLine } from '../../support/upgrade-types.ts'
 
 export default class UpgradeCheck extends BaseCommand {
   static override summary = "what the deployed definitions would do to this database's data"
@@ -69,6 +72,8 @@ export default class UpgradeCheck extends BaseCommand {
     'CROMBOLO_WORKSPACES=false is named first: a site with it does not start until it is removed, as Main is changed through workspaces.',
     'A setting under its name of before 0.111 is named with what it is called now: a site with one does not start.',
     'What is in components/middleware/ and is no middleware is named with where to move it: every module there is run as one now, and a site with any other does not start.',
+    "Back-office code of the site's that publishes or schedules a page by itself is named with what to call in its place: a page goes live with its workspace.",
+    "A type that an earlier release left with no file is named. It stays as it is; --fix writes its file, unless the site's other files have changed since.",
     'How many items are in the recycle bin is said, with how many were changed there and the day from which they go by themselves.',
     'Drafts in Main are counted, with how many workspaces the upgrade moves them into, one for each person.',
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
@@ -391,6 +396,33 @@ export default class UpgradeCheck extends BaseCommand {
         ],
       },
       {
+        name: 'refusedPublishing',
+        type: 'array',
+        description:
+          "each of the site's files that publishes or schedules a page by itself, refused now (story 1119)",
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'file', type: 'string' },
+            { name: 'calls', type: 'array', items: { type: 'string' } },
+          ],
+        },
+      },
+      {
+        name: 'typesWithNoFile',
+        type: 'array',
+        description:
+          'each type with no file, which stays as it is, and the file --fix writes where nothing else in the files has changed (story 1285)',
+        items: {
+          type: 'object',
+          fields: [
+            { name: 'alias', type: 'string' },
+            { name: 'name', type: 'string' },
+            { name: 'file', type: 'string' },
+          ],
+        },
+      },
+      {
         name: 'unstatedSkip',
         type: 'array',
         description: 'each workflow whose file does not say publishersMaySkip, now off (story 671)',
@@ -544,6 +576,11 @@ export default class UpgradeCheck extends BaseCommand {
       // Story 687: workflows off, nothing of them is listed.
       const unstatedSkip = report.workflowsOn ? unstatedSkips(config, loadTypes(config)) : []
       for (const held of unstatedSkip) this.say(unstatedSkipLine(held))
+      const noFile = await ops.typesWithNoFilePlan(config)
+      for (const one of noFile.types)
+        this.say(typeWithNoFileLine(one, noFile.edits.length > 0 ? 'fixes' : 'left'))
+      const publishing = refusedPublishing(siteFiles(config).code)
+      for (const held of publishing) this.say(refusedPublishingLine(held))
       const retired = retiredSettings(config)
       for (const name of retired)
         this.say(`  setting  ${name} is no longer read: ${retiredSettingAdvice(name)}`)
@@ -596,6 +633,8 @@ export default class UpgradeCheck extends BaseCommand {
         filesLeft: report.filesLeft,
         unopened: report.unopened,
         recycleBin: report.recycleBin,
+        refusedPublishing: publishing,
+        typesWithNoFile: noFile.types,
         unstatedSkip,
         retiredSettings: retired,
         mergeChoices,
@@ -631,6 +670,8 @@ export default class UpgradeCheck extends BaseCommand {
     if (written.length > 0 && renamed.groupFiles.some(({ dropped }) => dropped.length > 0))
       await raiseVersion(this, config, { dropped: true })
     for (const line of renamedNamesLines(renamed, written)) this.say(line)
+    const noFile = await ops.typesWithNoFilePlan(config)
+    await applyTypesGivenFiles(this, config, noFile)
     const waits =
       actions.blocks.length > 0 ||
       forms.left.length > 0 ||
@@ -658,6 +699,7 @@ export default class UpgradeCheck extends BaseCommand {
       refusedSettings,
       deprecated: [],
       groupsLosing: fix.groupsLosing,
+      typesWithNoFile: noFile.types,
     }
   }
 }

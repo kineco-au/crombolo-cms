@@ -14,11 +14,13 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { seedKey, VERSION } from '@crombolo/server'
-import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
+import { languagesFirst } from '../packages/server/src/import-held.ts'
 import { commandBeside } from './support/command.ts'
 import { signInAsGroup } from './support/harness.ts'
 import { hostedContent } from './support/hosted-content.ts'
 import { writeFiles } from './support/schema-files.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 const HOME = (title: string) => `import { page } from '@crombolo/crombolo/content'
 import { contentPage } from '../../components/content-types/contentPage.type.ts'
@@ -130,9 +132,7 @@ describe('site deploy (story 1120)', () => {
     expect(readFileSync(config, 'utf8')).toContain('Deployed')
     const items = await new ChangeRepository(site.db).itemsOf(change as string)
     expect(items.map((item) => item.path)).toContain('site/crombolo.config.ts')
-    const undone = await run(site.token, ['revert', change as string, '--yes'])
-    expect(undone.code, undone.out + undone.err).toBe(0)
-    expect(undone.out).toContain('Its code takes effect once the site restarts.')
+    await undoneByCommand((args) => run(site.token, [...args]), change as string, ['file-removed'])
     expect(existsSync(config)).toBe(false)
     git('rm', '--quiet', 'crombolo.config.ts', 'package.json', 'bun.lock')
     commit('From CI')
@@ -244,9 +244,58 @@ describe('site deploy (story 1120)', () => {
     expect(ran.code, ran.out + ran.err).toBe(0)
     const { change } = JSON.parse(ran.out) as Deployed
     expect(await live()).toBe('By hand')
-    const undone = await run(site.token, ['revert', change as string, '--yes'])
-    expect(undone.code, undone.out + undone.err).toBe(0)
+    await undoneByCommand((args) => run(site.token, [...args]), change as string, ['file-removed'])
     expect(await live()).toBe('From CI')
+  }, 60_000)
+
+  test('content in a language the site lacks stops it at the check, saying what to do', async () => {
+    commit('By hand', {
+      'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English (United States)', default: true })
+export const daDK = language({ iso: 'da-DK', name: 'Danish' })
+`,
+      'components/content-types/varied.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const varied = pageType({ name: 'Varied', allowAtRoot: true, variesByCulture: true })
+`,
+      'content/pages/varied.ts': `import { page } from '@crombolo/crombolo/content'
+import { varied } from '../../components/content-types/varied.type.ts'
+
+export default page(varied, { name: { 'en-US': 'House', 'da-DK': 'Hus' } })
+`,
+    })
+    const ran = await run(site.token, ['site', 'deploy', '--yes', '--no-restart'])
+    expect(ran.code, ran.out + ran.err).toBe(OUTCOMES.blocked.code)
+    expect(ran.out + ran.err).toContain(languagesFirst(['da-DK']))
+    expect(await live()).toBe('From CI')
+    git(
+      'rm',
+      '--quiet',
+      'schema/languages.ts',
+      'components/content-types/varied.type.ts',
+      'content/pages/varied.ts',
+    )
+    commit('From CI')
+  }, 60_000)
+
+  test('a page in the recycle bin there stops it at the check, with nothing left on the site', async () => {
+    const pages = new DocumentRepository(site.db, {
+      nodeState: { version: '1.0.0', revision: '0' },
+    })
+    const open = async () => (await new WorkspaceRepository(site.db).all()).map(({ key }) => key)
+    const before = await open()
+    await pages.moveToRecycleBin(KEY)
+    try {
+      commit('Over a binned page')
+      const ran = await run(site.token, ['site', 'deploy', '--yes', '--no-restart'])
+      expect(ran.code, ran.out + ran.err).toBe(OUTCOMES.blocked.code)
+      expect(ran.out + ran.err).toContain('"Deployed" is in the recycle bin here')
+      expect(await open()).toEqual(before)
+    } finally {
+      await pages.move(KEY, null)
+      await pages.publish(KEY, null)
+    }
   }, 60_000)
 
   test('one stopped at its check names each reason, and ends as before (story 1309)', async () => {

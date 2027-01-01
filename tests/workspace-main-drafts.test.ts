@@ -9,6 +9,7 @@ import { ChangeRepository, DocumentRepository } from '@crombolo/data'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { undone } from './support/undone.ts'
 import { makeType, PAGE, property } from './support/workspace-definition-tries.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
@@ -302,7 +303,7 @@ for (const kind of ['document', 'element'] as const) {
       expect(await served(kind, key)).toEqual(both)
     })
 
-    test('undoing a publish that took a draft puts back what was live, and the draft', async () => {
+    test('undoing a publish that took a draft puts back what was live', async () => {
       aboutMain('1123')
       const key = await live(kind, BEGAN)
       const draft = { ...BEGAN, intro: 'Drafted' }
@@ -310,12 +311,12 @@ for (const kind of ['document', 'element'] as const) {
       const here = await s.opened()
       await save(kind, key, { title: 'There' }, here)
       await publishAsked(here, kind, key)
-      await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {})
+      await undone(s.h, await lastChange())
       expect(await served(kind, key)).toEqual(BEGAN)
-      expect(await read(kind, key)).toEqual(draft)
+      expect(await read(kind, key)).toEqual(BEGAN)
     })
 
-    test('undoing one that put it in the recycle bin brings back what was live, and the draft', async () => {
+    test('undoing one that put it in the recycle bin brings back what was live', async () => {
       aboutMain('1123')
       const key = await live(kind, BEGAN)
       const draft = { ...BEGAN, intro: 'Drafted' }
@@ -323,22 +324,22 @@ for (const kind of ['document', 'element'] as const) {
       const here = await s.opened()
       await s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`, undefined, here)
       await s.publishing(here)
-      await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {})
+      await undone(s.h, await lastChange())
       expect(await served(kind, key)).toEqual(BEGAN)
-      expect(await read(kind, key)).toEqual(draft)
+      expect(await read(kind, key)).toEqual(BEGAN)
     })
 
     // A Library item deleted straight in Main is not in the list of changes to undo.
     if (kind === 'document')
-      test('undoing one deleted straight in Main brings back what was live, and the draft', async () => {
+      test('undoing one deleted straight in Main brings back what was live', async () => {
         aboutMain('1123')
         const key = await live(kind, BEGAN)
         const draft = { ...BEGAN, intro: 'Drafted' }
         await save(kind, key, draft)
         await s.ok('DELETE', `/${kind}/${key}`)
-        await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {})
+        await undone(s.h, await lastChange())
         expect(await served(kind, key)).toEqual(BEGAN)
-        expect(await read(kind, key)).toEqual(draft)
+        expect(await read(kind, key)).toEqual(BEGAN)
       })
 
     test('undoing one recorded before what was live was kept brings it back as a draft, and says so', async () => {
@@ -358,33 +359,13 @@ for (const kind of ['document', 'element'] as const) {
         return JSON.stringify(before)
       })
       expect(kept).toBe(1)
-      const undone = await (await s.ok('POST', `${CHANGES}/${id}/revert`, {})).json()
-      expect(JSON.stringify(undone)).toContain(key)
+      const back = await undone(s.h, id)
+      expect(JSON.stringify(back)).toContain(key)
       expect(await served(kind, key)).toBeNull()
       expect(await read(kind, key)).toEqual(draft)
     })
 
-    test('undone in a workspace, one deleted is live there as it was, its draft said not to be back', async () => {
-      aboutMain('1123')
-      const key = await live(kind, BEGAN)
-      await save(kind, key, { intro: 'Drafted' })
-      const here = await s.opened()
-      await s.ok('DELETE', `/${kind}/${key}`, undefined, here)
-      await s.publishing(here)
-      const undone = await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {
-        inWorkspace: true,
-      })
-      const { undoWorkspace, notBack } = (await undone.json()) as {
-        undoWorkspace: { key: string }
-        notBack: Array<{ what: string }>
-      }
-      expect(notBack.map((n) => n.what)).toEqual(['draft'])
-      await s.publishing(undoWorkspace.key)
-      expect(await served(kind, key)).toEqual(BEGAN)
-      expect(await read(kind, key)).toEqual(BEGAN)
-    })
-
-    test('undoing one that deleted it brings back what was live, and the draft', async () => {
+    test('undoing one that deleted it brings back what was live', async () => {
       aboutMain('1123')
       const key = await live(kind, BEGAN)
       const draft = { ...BEGAN, intro: 'Drafted' }
@@ -393,9 +374,9 @@ for (const kind of ['document', 'element'] as const) {
       await s.ok('DELETE', `/${kind}/${key}`, undefined, here)
       await s.publishing(here)
       expect(await served(kind, key)).toBeNull()
-      await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {})
+      await undone(s.h, await lastChange())
       expect(await served(kind, key)).toEqual(BEGAN)
-      expect(await read(kind, key)).toEqual(draft)
+      expect(await read(kind, key)).toEqual(BEGAN)
     })
 
     for (const act of ['binned', 'deleted'] as const)
@@ -535,7 +516,7 @@ for (const kind of ['document', 'element'] as const) {
       await s.publishing(here)
       expect(await read(kind, key)).toEqual({ name: BEGAN.name, title: 'Began' })
       expect(await served(kind, key)).toEqual({ name: BEGAN.name, title: 'Began' })
-      await s.ok('POST', `${CHANGES}/${await lastChange()}/revert`, {})
+      await undone(s.h, await lastChange())
       expect(await read(kind, key)).toMatchObject({ intro: 'Drafted' })
       expect(await served(kind, key)).toEqual({ name: BEGAN.name, title: 'Began' })
     })

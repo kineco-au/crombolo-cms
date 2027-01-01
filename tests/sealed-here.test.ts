@@ -86,11 +86,11 @@ describe('what a secret opens', () => {
       `CRM's setting Token ${CANT} Type it again.`,
       `The e-mail key ${CANT} Type it again.`,
       `The client secret of the sign-in provider "Acme ID" ${CANT} Type it again.`,
-      `The two-factor sign-in of Bo ${CANT} So that they can set it up again: crombolo users reset-2fa Bo`,
-      `The shop sign-in of Ann ${CANT} They sign in again.`,
+      `The two-factor sign-in of Bo ${CANT} To let them set it up again, run \`crombolo users reset-2fa Bo\`.`,
+      `The shop sign-in of Ann ${CANT} They need to sign in again.`,
     ])
     expect(said(...people.map((name) => thing('two-factor', name)))).toEqual([
-      `The two-factor sign-ins of Ann, Bo, Cy and 2 more ${CANT} So that each can set it up again: crombolo users reset-2fa, or crombolo members reset-2fa.`,
+      `The two-factor sign-ins of Ann, Bo, Cy and 2 more ${CANT} To let them set it up again, run \`crombolo users reset-2fa\` or \`crombolo members reset-2fa\` for each.`,
     ])
   })
 })

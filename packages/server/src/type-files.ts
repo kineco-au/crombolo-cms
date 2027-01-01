@@ -44,8 +44,6 @@ export interface TypeFilesOptions {
   inWorkspace: boolean
   /** The workspace whose types these are, with the folders above its own copy of the files. */
   workspace?: WorkspaceScope | undefined
-  /** Story 906: whether Main takes changes only from a workspace, so a source is read-only here too. */
-  workspaceOnly?: boolean
   /** Changes the files in a copy, which the database takes or refuses; `kept` runs as it does. */
   apply: (change: {
     edit(copy: DefinitionDirs): Promise<void>
@@ -103,12 +101,9 @@ async function definedAs(
     : undefined
 }
 
-/** Whether a definition's file may be written here; a member type's is Main's whatever Main asks. */
+/** Whether a definition's file may be written here: a member type's alone, which is Main's. */
 const sourceEditable = (options: TypeFilesOptions, file?: string, of?: SourceKind): boolean =>
-  options.may.source &&
-  !options.inWorkspace &&
-  (options.workspaceOnly !== true || of === 'member') &&
-  Boolean(file)
+  options.may.source && !options.inWorkspace && of === 'member' && Boolean(file)
 
 function sourceOf(options: TypeFilesOptions, file: string | undefined) {
   return file && existsSync(file)

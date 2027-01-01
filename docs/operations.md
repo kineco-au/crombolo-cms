@@ -336,9 +336,16 @@ Three things follow from the interface rather than from any one store:
   committed, so a save that is refused can be sent again with the same upload
   (story 963).
 - **Files' uploads.** The body of a File in the content tree is kept under
-  `files/`, each version its own. The hourly clean-up, where version clean-up is
-  on, removes one no version names once it has gone unnamed for an hour, so
-  never one that is being saved.
+  `files/`, each version its own, at an address with a random number for each
+  upload ([`rendering.md`](rendering.md), "Where the bytes live"). The hourly
+  clean-up, where version clean-up is on, removes one no version names once it
+  has gone unnamed for an hour, so never one that is being saved.
+- **No file is waited for inside a transaction.** A save copies its uploads
+  before its transaction, with no lock held, so the site goes on however long
+  the store takes (story 1314). It then runs from its start: what the person may
+  do, where the item goes and what its fields ask are read again. A save that
+  isn't made takes its copies out again. One a server stopped in leaves them to
+  the next start or the hourly clean-up.
 
 Writing another store is implementing those four verbs;
 `tests/media-store.test.ts` drives the whole media library against one backed by
@@ -855,7 +862,7 @@ counts each as an error, so it ends with 20.
 | The e-mail key | No e-mail is sent, and each send says why | Enter it again in Settings → E-mail |
 | A sign-in provider's client secret | The provider can't be used, or uses the config's | Enter it again |
 | Two-factor sign-in | The app's codes are refused; recovery codes still work | `crombolo users reset-2fa` or `members reset-2fa`, then they set it up again |
-| A customer's sign-in to the shop | They are signed out of the shop at their next visit | They sign in again |
+| A customer's sign-in to the shop | They are signed out of the shop at their next visit | They need to sign in again |
 
 What is short-lived is left out: a waiting job, a send, a half-filled form. A site with no
 `CROMBOLO_SECRET_KEY` at all has nothing to try, so nothing is listed.
@@ -1382,7 +1389,9 @@ files. `users groups new` takes no `--profile`: a group is made in the site's fi
   line so no node passes it over as its own; each node acts at its next poll.
   Only the database has to be reachable.
 - `crombolo health [--group <name>]` runs Settings › Health Check, and exits 20
-  when a check fails, for a monitor or a deploy to gate on.
+  when a check fails, for a monitor or a deploy to gate on. A type file that would
+  stop the next start is named as a warning, which exits 0 (story 1285,
+  [`diagnostics.md`](diagnostics.md)).
 - `crombolo recycle-bin empty [--content|--media] [--older-than <days>]`
   deletes what is in the bin for good, media files included, asking first unless
   `--yes`; `--dry-run` lists it. An item's trash date is recorded from 0.16.0

@@ -108,12 +108,12 @@ export function unopenedOf(sealed: readonly Sealed[], names: SealedNames): Unope
     ...typed('email-key', () => 'The e-mail key'),
     ...typed('sign-in-provider', (ref) => `The client secret of the sign-in provider "${ref}"`),
     ...ofPeople('two-factor', people('two-factor'), 'two-factor sign-in', {
-      one: ({ reset }) => `So that they can set it up again: ${reset}`,
-      many: 'So that each can set it up again: crombolo users reset-2fa, or crombolo members reset-2fa.',
+      one: ({ reset }) => `To let them set it up again, run \`${reset}\`.`,
+      many: 'To let them set it up again, run `crombolo users reset-2fa` or `crombolo members reset-2fa` for each.',
     }),
     ...ofPeople('shop-sign-in', people('shop-sign-in'), 'shop sign-in', {
-      one: () => 'They sign in again.',
-      many: 'They sign in again.',
+      one: () => 'They need to sign in again.',
+      many: 'They need to sign in again.',
     }),
   ]
 }

@@ -110,7 +110,7 @@ async function put(s: OperationsSite, bytes: Uint8Array, query: string): Promise
   return { status: answer.status, body: (await answer.json()) as Answer['body'] }
 }
 const applied = async (s: OperationsSite, bytes: Uint8Array) => {
-  const done = await put(s, bytes, '')
+  const done = await put(s, bytes, '?publish=true')
   expect(done, JSON.stringify(done.body)).toMatchObject({ status: 200, body: { ok: true } })
   return done.body
 }
@@ -141,9 +141,9 @@ const asWorkSite = (s: OperationsSite): WorkSite => {
 
 /** Two sites with a page type `kept`, made in the first and taken by the second. */
 async function pair() {
-  const from = await operationsSite({ writesMain: '1119', config: CONFIG })
+  const from = await operationsSite({ config: CONFIG })
   sites.push(from)
-  const to = await beside(() => operationsSite({ writesMain: '1119', config: CONFIG }))
+  const to = await beside(() => operationsSite({ config: CONFIG }))
   sites.push(to)
   for (const s of [from, to]) {
     await giveAdminsInstallCode(s.h)
@@ -294,8 +294,8 @@ describe(`a change without what is set in Main alone (${dialectUnderTest}, story
     const [here, there] = [asWorkSite(to), asWorkSite(from)]
     const said: string[] = []
     const io = { say: (line: string) => void said.push(line) } as unknown as Io
-    const lacked = (await changesLacked(here, there)).changes
-    expect(await bringChanges(io, here, there, lacked)).toMatchObject({
+    const lacked = await changesLacked(here, there)
+    expect(await bringChanges(io, here, there, lacked, { publish: true })).toMatchObject({
       conflicts: [],
       stopped: false,
     })

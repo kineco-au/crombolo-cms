@@ -33,6 +33,7 @@ import {
   type MediaLanguages,
   type MediaSaved,
   type MediaTypeLanguages,
+  mediaFiles,
   mediaLanguagesOf,
   normaliseUuid,
   ObjectTypes,
@@ -58,6 +59,7 @@ import {
   withBlocksExposed,
   withSharedFieldsNamed,
 } from '@crombolo/core'
+import { keyMade, withBeforehand } from '../beforehand.ts'
 import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.ts'
 import {
   allPlaces,
@@ -107,6 +109,7 @@ import type { CoreTables } from '../tables.gen.ts'
 import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { nodeSlices } from '../tree-invariants.ts'
 import { fromStorage, toStorage } from '../value-columns.ts'
+import { assertOpen } from '../workspace-open.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
 import { binnedFrom } from './binned-from.ts'
 import { assertOutOfBin, whyNotOutOfBin } from './binned-types.ts'
@@ -115,7 +118,13 @@ import { propertyAliasOf } from './content-types.ts'
 import { keepBelowInBin } from './deleted-from-bin.ts'
 import { languagesDown } from './languages-down.ts'
 import { putOwnMediaLimits } from './limits-opened.ts'
-import { fileOwners, MediaAccessRepository, recordFiles, recordNodeFiles } from './media-access.ts'
+import {
+  answerForFiles,
+  fileOwners,
+  MediaAccessRepository,
+  recordFiles,
+  recordNodeFiles,
+} from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
 import { type ConvertValue, keptInMain, NotKeptInMain, readInWorkspace } from './recast-fields.ts'
@@ -532,6 +541,46 @@ export interface KeptVersion {
   from?: string
   values?: DocumentValue[]
   variants?: DocumentVariant[]
+}
+
+/** Says whose and from when each of a node's versions after one is, in their order. */
+async function versionsAsTheyWere(
+  db: Db,
+  nodeId: number,
+  after: number,
+  versions: readonly KeptVersion[],
+): Promise<void> {
+  const people = new Map<string, number>()
+  for (const some of inChunks(new Set(versions.flatMap(({ by }) => by ?? []))))
+    for (const row of await db.q
+      .selectFrom('user_account')
+      .select(['id', 'key'])
+      .where('key', 'in', some)
+      .execute())
+      people.set(normaliseUuid(String(row.key)), Number(row.id))
+  const made = await db.q
+    .selectFrom('content_version')
+    .select('id')
+    .where('node_id', '=', nodeId)
+    .where('workspace_id', 'is', null)
+    .where('id', '>', after)
+    .orderBy('id')
+    .execute()
+  for (const [n, { at, by, kind, keep, from }] of versions.entries()) {
+    const id = made[n]?.id
+    if (id === undefined) continue
+    await db.q
+      .updateTable('content_version')
+      .set({
+        version_date: DbDate.toDb(new Date(at)),
+        user_id: (by && people.get(normaliseUuid(by))) || null,
+        kind,
+        prevent_cleanup: db.dialect.boolValue(keep) as boolean,
+        rolled_back_to: from ? DbDate.toDb(new Date(from)) : null,
+      })
+      .where('id', '=', id)
+      .execute()
+  }
 }
 
 /** Whether what is live is older than the draft, in any language. */
@@ -1183,7 +1232,9 @@ export class DocumentRepository {
    * it, so several writes commit together or not at all (story 170).
    */
   async atomically<T>(fn: (repo: DocumentRepository, tx: Db) => Promise<T>): Promise<T> {
-    return this.#withTree(() => this.#db.transaction((tx) => fn(this.#child(tx, []), tx)))
+    return withBeforehand(() =>
+      this.#withTree(() => this.#db.transaction((tx) => fn(this.#child(tx, []), tx))),
+    )
   }
 
   /** The same repository, on the same handle and inside the same lock, for another kind (story 390). */
@@ -3195,10 +3246,15 @@ export class DocumentRepository {
   async everyChild(parentKey: string | null, { inBin = false } = {}): Promise<NodeRow[]> {
     const every = Number.MAX_SAFE_INTEGER
     const parent = inBin && parentKey ? await this.#nodes.byKey(parentKey) : undefined
-    const { items } = parent?.trashed
-      ? await this.trashed(parentKey, 0, every)
-      : await this.children(parentKey, 0, every)
-    return items
+    if (!parent?.trashed) return (await this.children(parentKey, 0, every)).items
+    const { items } = await this.trashed(parentKey, 0, every)
+    if (this.#workspace === undefined || (await this.placeOf(parent)).binned) return items
+    // The workspace has it out of the bin: with what it made there, without what stays binned.
+    const all = [...items, ...(await this.children(parentKey, 0, every)).items]
+    const places = await this.placesOf(all)
+    return all
+      .filter((row) => !places.get(row.id)?.binned)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
   }
 
   /** The order of a parent's children, by key, as a change records it (story 1215). */
@@ -4136,7 +4192,14 @@ export class DocumentRepository {
     await this.#create(input, false)
   }
 
-  async #create(sent: SaveDocumentInput, answer: boolean): Promise<DocumentAggregate | undefined> {
+  #create(sent: SaveDocumentInput, answer: boolean): Promise<DocumentAggregate | undefined> {
+    return withBeforehand(() => this.#createOnce(sent, answer))
+  }
+
+  async #createOnce(
+    sent: SaveDocumentInput,
+    answer: boolean,
+  ): Promise<DocumentAggregate | undefined> {
     return this.#withTree(async () =>
       this.#db.transaction(async (tx) => {
         const repo = this.#child(tx)
@@ -4160,7 +4223,7 @@ export class DocumentRepository {
           : await repo.#namedAt(normaliseUuid(input.key), parentId, input.variants)
         const name = (await repo.#treeName(variants)) ?? ''
         const node = await repo.nodes.create({
-          key: input.key,
+          key: input.key ?? keyMade(),
           parentId,
           // A page made in a workspace is its own until it is merged (story 375).
           objectType:
@@ -4632,7 +4695,7 @@ export class DocumentRepository {
     input: SaveDocumentInput,
     options: WriteAnswer = {},
   ): Promise<DocumentAggregate | undefined> {
-    return this.#withTree(() => this.#update(input, options.answer))
+    return withBeforehand(() => this.#withTree(() => this.#update(input, options.answer)))
   }
 
   async #update(sent: SaveDocumentInput, answer = true): Promise<DocumentAggregate | undefined> {
@@ -4895,11 +4958,12 @@ export class DocumentRepository {
 
   /**
    * Of the pages live in Main, those this workspace's publish could give another address (story
-   * 945), and whether it reorders the top level, which decides the home page.
+   * 945), whether it reorders the top level, which decides the home page, and whether it `opens`
+   * or closes any: a page or a language it makes live, takes down or deletes.
    */
-  async workspaceAddresses(): Promise<{ moves: string[]; topLevel: boolean }> {
+  async workspaceAddresses(): Promise<{ moves: string[]; topLevel: boolean; opens: boolean }> {
     const workspace = this.#workspace
-    if (workspace === undefined) return { moves: [], topLevel: false }
+    if (workspace === undefined) return { moves: [], topLevel: false, opens: false }
     const moves = new Set<string>()
     let topLevel = false
     const pending = await this.#db.q
@@ -4907,11 +4971,12 @@ export class DocumentRepository {
       .innerJoin('node as n', 'n.id', 'p.node_id')
       .select(['n.unique_id', 'n.parent_id', 'p.kind'])
       .where('p.workspace_id', '=', workspace)
-      .where('p.kind', 'in', ['move', 'sort'])
       .where('n.node_object_type', '=', this.objectType)
       .execute()
+    let opens = false
     for (const row of pending)
       if (row.kind === 'move') moves.add(normaliseUuid(String(row.unique_id)))
+      else if (row.kind !== 'sort') opens = true
       else if (Number(row.parent_id) === SystemNodes.Root) topLevel = true
     const touched = (
       await this.#db.q
@@ -4942,10 +5007,15 @@ export class DocumentRepository {
         slice.map(({ key }) => key),
       )) {
         const wd = await reader.#workspaceDocument(node.id)
-        if (!served || moves.has(key) || !wd || !(await reader.#liveHere(node.id, wd))) continue
-        const row = await reader.#workspacePublishedRow(node, wd)
-        if (!row) continue
+        if (moves.has(key) || !wd) continue
+        const live = served && (await reader.#liveHere(node.id, wd))
+        const row = live ? await reader.#workspacePublishedRow(node, wd) : null
+        if (!served || !row) {
+          opens = true
+          continue
+        }
         const names = new Map(row.cultures.map((c) => [c.toLowerCase(), row.names[c]]))
+        opens ||= [...names.keys()].some((c) => !served.names.has(c))
         const stays = (value: DocumentValue) =>
           !value.culture || names.has(value.culture.toLowerCase())
         const same =
@@ -4964,7 +5034,7 @@ export class DocumentRepository {
         if (!same) moves.add(key)
       }
     }
-    return { moves: [...moves], topLevel }
+    return { moves: [...moves], topLevel, opens }
   }
 
   /**
@@ -5300,6 +5370,22 @@ export class DocumentRepository {
     }
   }
 
+  /** What of an item differs between two of its versions: a name, or anything else it says (story 1302). */
+  async changedBetween(one: number, other: number): Promise<{ name: boolean; text: boolean }> {
+    const target = await this.#versionRow(one)
+    if (!target || !this.#mayReadEvent(target.workspace_id)) return { name: false, text: true }
+    const plan = await this.#rollbackRows(
+      Number(target.node_id),
+      one,
+      { exact: true, against: other },
+      target.workspace_id,
+    )
+    return {
+      name: plan.invariantName || plan.names.size > 0 || plan.dropped.size > 0,
+      text: plan.valuesDiffer,
+    }
+  }
+
   /** The values a rollback replaces, and those it leaves in their place, in scope (story 991). */
   async rollbackValues(
     versionId: string,
@@ -5606,6 +5692,7 @@ export class DocumentRepository {
     // One written before its property varied as it does now shows nowhere, so clearing it is no change.
     for (const [key, row] of currentByKey)
       if (!seen.has(key) && !this.#otherWay(row, properties)) touched.add(row.languageId)
+    const valuesDiffer = touched.size > 0
     // Names: each language's, and the page's own name, as the scope takes them.
     const textAt = async (eventId: number) =>
       String(
@@ -5648,7 +5735,18 @@ export class DocumentRepository {
     const invariantName =
       (picked ? picked.has('@name\u0000') : !cultures) && thenName !== (head?.name ?? '')
     if (invariantName) touched.add(null)
-    return { target, current, names, thenNames, dropped, invariantName, thenName, touched, notes }
+    return {
+      target,
+      current,
+      names,
+      thenNames,
+      dropped,
+      invariantName,
+      thenName,
+      touched,
+      valuesDiffer,
+      notes,
+    }
   }
 
   /** Whether a row was written while its property varied by language otherwise. */
@@ -5743,7 +5841,10 @@ export class DocumentRepository {
   async #assertRevision(nodeId: number, expected: string | undefined): Promise<void> {
     if (expected === undefined) return
     const actual = await this.#revision(nodeId)
-    if (actual !== expected) throw new StaleRevisionError(expected, actual)
+    if (actual === expected) return
+    // Published meanwhile, its copy is gone: nobody else changed the page.
+    if (this.#workspace !== undefined) await assertOpen(this.#db, [this.#workspace], 'none')
+    throw new StaleRevisionError(expected, actual)
   }
 
   async #rollback(
@@ -9589,36 +9690,34 @@ export class DocumentRepository {
         )
       const node = await tx.nodes.byKey(item.key)
       if (!node) return
-      const people = new Map<string, number>()
-      for (const some of inChunks(new Set(versions.flatMap(({ by }) => by ?? []))))
-        for (const row of await db.q
-          .selectFrom('user_account')
-          .select(['id', 'key'])
-          .where('key', 'in', some)
-          .execute())
-          people.set(normaliseUuid(String(row.key)), Number(row.id))
-      const made = await db.q
+      await versionsAsTheyWere(db, node.id, 0, versions)
+    })
+  }
+
+  /** Story 1119: gives an item these versions ahead of the one it is to be saved as next. */
+  async earlierVersionsBack(
+    item: SaveDocumentInput,
+    versions: readonly KeptVersion[],
+  ): Promise<void> {
+    if (versions.length === 0) return
+    await this.atomically(async (tx, db) => {
+      const node = await tx.nodes.byKey(item.key)
+      if (!node) return
+      const last = await db.q
         .selectFrom('content_version')
-        .select('id')
+        .select((eb) => eb.fn.max('id').as('id'))
         .where('node_id', '=', node.id)
         .where('workspace_id', 'is', null)
-        .orderBy('id')
-        .execute()
-      for (const [n, { at, by, kind, keep, from }] of versions.entries()) {
-        const id = made[n]?.id
-        if (id === undefined) continue
-        await db.q
-          .updateTable('content_version')
-          .set({
-            version_date: DbDate.toDb(new Date(at)),
-            user_id: (by && people.get(normaliseUuid(by))) || null,
-            kind,
-            prevent_cleanup: db.dialect.boolValue(keep) as boolean,
-            rolled_back_to: from ? DbDate.toDb(new Date(from)) : null,
-          })
-          .where('id', '=', id)
-          .execute()
-      }
+        .executeTakeFirst()
+      for (const { values, variants } of versions)
+        await tx.update(
+          values && variants ? { ...item, values, variants, keepNames: true } : item,
+          { answer: false },
+        )
+      await versionsAsTheyWere(db, node.id, Number(last?.id ?? 0), versions)
+      // It answers for the files they had, which a write among others notes for its last alone.
+      const files = versions.flatMap(({ values = [] }) => mediaFiles(values).map(({ src }) => src))
+      await answerForFiles(db, node.id, files)
     })
   }
 

@@ -8,7 +8,6 @@
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import { typeTemplateKey } from '@crombolo/core'
-import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { notShipped, SHIPPED_IN_LIBRARY } from './support/shipped.ts'
 
@@ -147,7 +146,6 @@ describe('content types', () => {
   })
 
   test('persists tabs and properties, in order', async () => {
-    aboutMain('1119')
     const h = await harness()
     const contentTab = crypto.randomUUID()
     const seoTab = crypto.randomUUID()
@@ -218,11 +216,12 @@ describe('content types', () => {
 
     expect(loaded.properties.map((p) => p.alias)).toEqual(['title', 'metaDescription'])
     const [title, meta] = loaded.properties
-    expect(title?.container?.id).toBe(contentTab)
+    const tab = loaded.containers.find((c) => c.name === 'Content')
+    expect(title?.container?.id).toBe(tab?.id as string)
     expect(title?.dataType.id).toBe(TEXTSTRING)
     expect(title?.validation.mandatory).toBe(true)
     expect(title?.validation.mandatoryMessage).toBe('Required')
-    expect(meta?.container?.id).toBe(seoTab)
+    expect(meta?.container?.id).toBe(loaded.containers.find((c) => c.name === 'SEO')?.id as string)
     expect(meta?.appearance.labelOnTop).toBe(true)
   })
 
@@ -366,38 +365,6 @@ describe('content types', () => {
     expect(atRoot.items.map((i) => i.alias)).toEqual(['homePage', 'fileItem', 'fileFolder'])
   })
 
-  test('flipping a type to an element drops what a route needs, so the file stays valid', async () => {
-    aboutMain('1119')
-    const h = await harness()
-    // A page type with a template and children, as an ordinary one has.
-    const created = await h.post(
-      `${V1}/document-type`,
-      contentType({ alias: 'article', name: 'Article', allowedAsRoot: true }),
-    )
-    const key = created.headers.get('umb-generated-resource') as string
-
-    // Ticking "Is Element Type" on a type that already had those keeps them in the
-    // body the editor sends; the save drops them, because a file carrying them
-    // would be refused at the next boot by the schema validation.
-    const read = await h.json<Record<string, unknown>>(`${V1}/document-type/${key}`)
-    expect((await h.put(`${V1}/document-type/${key}`, { ...read, isElement: true })).status).toBe(
-      200,
-    )
-
-    const after = await h.json<{
-      isElement: boolean
-      allowedAsRoot: boolean
-      allowedTemplates: unknown[]
-      defaultTemplate: unknown
-      allowedDocumentTypes: unknown[]
-    }>(`${V1}/document-type/${key}`)
-    expect(after.isElement).toBe(true)
-    expect(after.allowedAsRoot).toBe(false)
-    expect(after.allowedTemplates).toEqual([])
-    expect(after.defaultTemplate).toBeNull()
-    expect(after.allowedDocumentTypes).toEqual([])
-  })
-
   test('an element type becomes available in the library only once that flag is set', async () => {
     const h = await harness()
     // The journey an editor takes: tick "Is Element Type" on the Settings tab,
@@ -442,22 +409,21 @@ describe('content types', () => {
   })
 
   test('offers only flagged element types in the library', async () => {
-    aboutMain('1119')
     const h = await harness()
     await h.post(
       `${V1}/document-type`,
       contentType({ alias: 'quote', name: 'Quote', isElement: true, allowedInLibrary: true }),
     )
-    // An element type without the flag, and a flagged type that is not an
-    // element: Umbraco requires both, so neither is offered.
+    // An element type without the flag is not offered, and a page type is not given it.
     await h.post(
       `${V1}/document-type`,
       contentType({ alias: 'banner', name: 'Banner', isElement: true, allowedInLibrary: false }),
     )
-    await h.post(
+    const article = await h.post(
       `${V1}/document-type`,
       contentType({ alias: 'article', name: 'Article', isElement: false, allowedInLibrary: true }),
     )
+    expect(article.status).toBe(400)
 
     const library = await h.json<{
       total: number

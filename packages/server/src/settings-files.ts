@@ -134,6 +134,16 @@ export const extensionSettingsFiles: DatabaseFileKind = {
   merge: mergeKeyedLines,
 }
 
+/** An extension's settings as a file of them would leave them: what is secret stays as it is kept. */
+export function settingsWith(
+  held: Readonly<Record<string, unknown>>,
+  text: string | null,
+): Record<string, unknown> {
+  const secret = Object.entries(held).filter(([, value]) => isSealed(value))
+  const written = keyedChanges(null, text).put.map(({ key, value }) => [key, value] as const)
+  return { ...Object.fromEntries(written), ...Object.fromEntries(secret) }
+}
+
 /** A folder's or item's rule, as the media access file holds it. */
 interface RuleLine {
   key: string

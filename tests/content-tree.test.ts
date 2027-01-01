@@ -14,7 +14,6 @@ import {
   mediaWebhookFor,
   operatorActor,
   systemActor,
-  userActor,
 } from '@crombolo/content'
 import {
   DocumentPermissions as D,
@@ -23,15 +22,9 @@ import {
   type StartNodes,
   typeTemplateKey,
 } from '@crombolo/core'
-import {
-  AuditLog,
-  ContentTypeRepository,
-  DocumentRepository,
-  NodeRepository,
-  RedirectRepository,
-} from '@crombolo/data'
+import { AuditLog, ContentTypeRepository, DocumentRepository, NodeRepository } from '@crombolo/data'
 import { createMediaEventSink, siteDocumentOperations } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
+import { codeActor, codeAs } from './support/code-actor.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -107,11 +100,14 @@ async function site() {
     h.server.cache.invalidate()
     return doc.key
   }
+  /** One that isn't live: of pages in Main, the site's code changes only those. */
+  const draft = (name: string, parentKey: string | null, type?: string) =>
+    page(name, parentKey, type, false)
   const { operations } = await siteDocumentOperations(db, h.server.config)
   const parentOf = async (key: string) => (await docs.byKey(key))?.parentKey ?? null
   const audit = async (key: string) =>
     (await new AuditLog(db).query({ entityKey: key }, { skip: 0, take: 50 })).items
-  return { h, db, docs, input, page, operations, parentOf, audit, typeKey }
+  return { h, db, docs, input, page, draft, operations, parentOf, audit, typeKey }
 }
 
 const group = (defaults: string[]) => ({
@@ -127,7 +123,7 @@ const editor = (
   media: StartNodes = ROOT_ACCESS,
   verbs: string[] = [...Object.values(D), M.Update],
 ) =>
-  userActor({
+  codeActor({
     id: crypto.randomUUID(),
     name: 'Ed',
     isAdmin: false,
@@ -148,7 +144,7 @@ describe('an item goes only where its parent allows it', () => {
     const atTop = await operations.create(editor(), await input('Loose', null, 'post'))
     expect(atTop).toMatchObject({ ok: false, kind: 'invalid', status: 400 })
     if (!atTop.ok) expect(atTop.reason).toBe(`"Post" isn't allowed at the top level.`)
-    const underPost = await operations.create(operatorActor('ci'), await input('Child', post))
+    const underPost = await operations.create(codeAs('ci'), await input('Child', post))
     expect(underPost.ok).toBe(false)
     if (!underPost.ok) expect(underPost.reason).toBe(`"Page" isn't allowed under "Hello".`)
 
@@ -187,12 +183,12 @@ describe('an item goes only where its parent allows it', () => {
 
 describe('a selection is checked whole, then written in one go', () => {
   test('one page that cannot move stops them all, and says which and why', async () => {
-    const { page, operations, parentOf } = await site()
+    const { draft: page, operations, parentOf } = await site()
     const home = await page('Home', null)
     const blog = await page('Blog', home)
     const about = await page('About', home)
     const post = await page('Hello', blog, 'post')
-    const result = await operations.moveMany(operatorActor('ci'), [about, post], null)
+    const result = await operations.moveMany(codeAs('ci'), [about, post], null)
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.reason).toBe('1 of 2 page(s) cannot be moved there, so nothing was moved.')
@@ -203,21 +199,21 @@ describe('a selection is checked whole, then written in one go', () => {
     expect(await parentOf(about)).toBe(home)
   })
 
-  test('moves them in the order named, leaves one already there, and records each redirect', async () => {
-    const { h, db, page, operations, parentOf, audit } = await site()
+  test('moves them in the order named, leaves one already there', async () => {
+    const { db, draft: page, operations, parentOf, audit } = await site()
     const home = await page('Home', null)
     const archive = await page('Archive', home)
     const old = await page('Old', home)
     const older = await page('Older', home)
     const kept = await page('Kept', archive)
 
-    const dry = await operations.moveMany(operatorActor('ci'), [older, old, kept], archive, {
+    const dry = await operations.moveMany(codeAs('ci'), [older, old, kept], archive, {
       dryRun: true,
     })
     expect(dry).toEqual({ ok: true, changed: [older, old], unchanged: [kept] })
     expect(await parentOf(old)).toBe(home)
 
-    const done = await operations.moveMany(operatorActor('ci'), [older, old, kept], archive)
+    const done = await operations.moveMany(codeAs('ci'), [older, old, kept], archive)
     expect(done).toEqual({ ok: true, changed: [older, old], unchanged: [kept] })
     const children = await new NodeRepository(db).children(
       (await new NodeRepository(db).byKey(archive))?.id as number,
@@ -226,11 +222,8 @@ describe('a selection is checked whole, then written in one go', () => {
       10,
     )
     expect(children.items.map((n) => n.text)).toEqual(['Kept', 'Older', 'Old'])
-    h.server.cache.invalidate()
-    const redirects = await new RedirectRepository(db).byDocument(old, { take: 10 })
-    expect(redirects.items.map((r) => r.pattern)).toContain('/old')
     expect((await audit(old)).find((e) => e.action === 'Move')).toMatchObject({
-      source: 'cli',
+      source: 'request',
       userName: 'ci',
     })
     expect((await audit(kept)).some((e) => e.action === 'Move')).toBe(false)
@@ -242,15 +235,15 @@ describe('a selection is checked whole, then written in one go', () => {
     const blog = await page('Blog', home)
     const first = await page('First', blog, 'post')
     const gone = await page('Gone', home)
-    await operations.trash(operatorActor('ci'), gone)
+    await operations.trash(codeAs('ci'), gone)
 
-    const dry = await operations.trashMany(operatorActor('ci'), [blog, first, gone], {
+    const dry = await operations.trashMany(codeAs('ci'), [blog, first, gone], {
       dryRun: true,
     })
     expect(dry).toEqual({ ok: true, changed: [blog, first], unchanged: [gone] })
     expect((await new NodeRepository(db).byKey(blog))?.trashed).toBe(false)
 
-    const done = await operations.trashMany(operatorActor('ci'), [blog, first, gone])
+    const done = await operations.trashMany(codeAs('ci'), [blog, first, gone])
     expect(done).toEqual({ ok: true, changed: [blog, first], unchanged: [gone] })
     const nodes = new NodeRepository(db)
     expect((await nodes.byKey(blog))?.trashed).toBe(true)
@@ -270,20 +263,20 @@ describe('a selection is checked whole, then written in one go', () => {
   })
 
   test('a dry run of a copy or a sort writes nothing', async () => {
-    const { db, page, operations } = await site()
+    const { db, draft: page, operations } = await site()
     const home = await page('Home', null)
     const a = await page('A', home)
     const b = await page('B', home)
     const before = (await new NodeRepository(db).byKey(a))?.sortOrder
     expect(
-      await operations.copy(operatorActor('ci'), a, home, {
+      await operations.copy(codeAs('ci'), a, home, {
         includeDescendants: true,
         dryRun: true,
       }),
     ).toEqual({ ok: true, key: null })
     expect(
       await operations.sort(
-        operatorActor('ci'),
+        codeAs('ci'),
         home,
         [
           { key: b, sortOrder: 0 },
@@ -302,14 +295,14 @@ describe('a selection is checked whole, then written in one go', () => {
 })
 
 test('a copy in Main takes all that is below the page, in order', async () => {
-  const { db, page, operations } = await site()
+  const { db, draft: page, operations } = await site()
   const home = await page('Home', null)
   const about = await page('About', home)
   const [first, second] = [await page('First', about), await page('Second', about)]
   await page('Deep', first)
   const sorting = [second, first].map((key, sortOrder) => ({ key, sortOrder }))
-  expect((await operations.sort(operatorActor('ci'), about, sorting)).ok).toBe(true)
-  const copied = await operations.copy(operatorActor('ci'), about, home, {
+  expect((await operations.sort(codeAs('ci'), about, sorting)).ok).toBe(true)
+  const copied = await operations.copy(codeAs('ci'), about, home, {
     includeDescendants: true,
   })
   if (!copied.ok) throw new Error('The copy was refused.')
@@ -414,13 +407,12 @@ describe('media goes through its own operations', () => {
     )
   })
 
-  test('through the backoffice, a media write is recorded once', async () => {
-    aboutMain('1119')
+  test('through the backoffice, a media write is recorded in the workspace and as it is published', async () => {
     const { h, create, folderType, imageType, audit } = await media()
     const brand = await create('Brand', null, folderType)
     const logo = await create('Logo', null, imageType)
     expect((await h.put(`${V1}/media/${logo}/move`, { target: { id: brand } })).status).toBe(200)
-    expect((await audit(logo)).filter((e) => e.action === 'Move')).toHaveLength(1)
+    expect((await audit(logo)).filter((e) => e.action === 'Move')).toHaveLength(2)
     const refused = await h.put(`${V1}/media/${brand}/move`, { target: { id: logo } })
     expect(refused.status).toBe(400)
   })

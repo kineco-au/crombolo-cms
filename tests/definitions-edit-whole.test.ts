@@ -26,7 +26,6 @@ import {
   type Site,
   site,
   sitesUndamaged,
-  type,
   workflow,
 } from './support/waiting-workspaces.ts'
 
@@ -355,9 +354,9 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
     const s = await site()
     await onOlderFiles(s)
     const before = await stateOf(s)
-    const note = await new ContentTypeRepository(s.db).byAlias('note')
-    const answer = await s.call(s.admin, 'PUT', `${API}/types/${note?.key}/source`, {
-      content: type('note', 'Memo'),
+    const guest = await new ContentTypeRepository(s.db, { kind: 'member' }).byAlias('guest')
+    const answer = await s.call(s.admin, 'PUT', `${API}/types/member/${guest?.key}/source`, {
+      content: GUEST.replace("name: 'phone'", "name: 'Mobile'"),
     })
     expect(answer.status).toBe(409)
     expect(((await answer.json()) as { message: string }).message).toBe(OLDER)

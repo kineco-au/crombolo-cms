@@ -59,6 +59,8 @@ export interface HeldLong {
 }
 
 export interface LockManager {
+  /** How long a lock is waited for before the write is answered busy. */
+  readonly timeoutMs: number
   /** Runs `fn` while holding the named lock. Re-entrant within one chain. */
   withLock<T>(id: LockId, fn: () => Promise<T>): Promise<T>
   /** Calls `listener` each time a request holds a lock past its bound; returns the way to stop. */
@@ -373,13 +375,13 @@ function guarded<T>(fn: () => Promise<T>, retry: RetryPolicy): Promise<T> {
 
 class SqliteLockManager implements LockManager {
   #queue = new LockQueue()
-  #timeoutMs: number
+  readonly timeoutMs: number
   #retry: RetryPolicy
   #watch: HeldWatch
 
   constructor(options: LockOptions) {
     this.#watch = new HeldWatch(options.longMs)
-    this.#timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS
     this.#retry = options.retry ?? DEFAULT_RETRY
   }
 
@@ -387,7 +389,7 @@ class SqliteLockManager implements LockManager {
     return reentrant(
       id,
       fn,
-      (run) => guarded(() => this.#queue.hold(id, this.#timeoutMs, run), this.#retry),
+      (run) => guarded(() => this.#queue.hold(id, this.timeoutMs, run), this.#retry),
       this.#watch,
     )
   }
@@ -418,7 +420,7 @@ interface PostgresTransactions {
 class PostgresLockManager implements LockManager {
   #db: Db
   #queue = new LockQueue()
-  #timeoutMs: number
+  readonly timeoutMs: number
   #retry: RetryPolicy
   #watch: HeldWatch
 
@@ -428,7 +430,7 @@ class PostgresLockManager implements LockManager {
     this.#watch = new HeldWatch(options.longMs)
     this.#idleMs = options.idleMs ?? LOCK_IDLE_MS
     this.#db = db
-    this.#timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS
     this.#retry = options.retry ?? DEFAULT_RETRY
   }
 
@@ -453,7 +455,7 @@ class PostgresLockManager implements LockManager {
         },
         async (tx) => {
           await tx.exec('SELECT pg_advisory_xact_lock(?)', [id])
-          const every = { everyMs: this.#idleMs / 4, answerMs: this.#timeoutMs + 5000 }
+          const every = { everyMs: this.#idleMs / 4, answerMs: this.timeoutMs + 5000 }
           working = keptAlive(tx, lost, every, run).finally(() => {
             ended = true
           })
@@ -469,15 +471,15 @@ class PostgresLockManager implements LockManager {
   }
 
   withLock<T>(id: LockId, fn: () => Promise<T>): Promise<T> {
-    const timeout = Math.max(1, Math.round(this.#timeoutMs))
+    const timeout = Math.max(1, Math.round(this.timeoutMs))
     const take = async (tx: Db) => {
       await tx.exec(`SET LOCAL lock_timeout = ${timeout}`)
       await tx.exec('SELECT pg_advisory_xact_lock(?)', [id])
     }
     const acquire = (run: () => Promise<T>) => {
       const joined = this.#joined()
-      if (!joined) return this.#queue.hold(id, this.#timeoutMs, () => this.#inOwn(id, timeout, run))
-      return this.#queue.hold(id, this.#timeoutMs, async () => {
+      if (!joined) return this.#queue.hold(id, this.timeoutMs, () => this.#inOwn(id, timeout, run))
+      return this.#queue.hold(id, this.timeoutMs, async () => {
         // The enclosing transaction keeps its own lock timeout for the rest of its work.
         const [was] = await joined.query<{ timeout: string }>(
           "SELECT current_setting('lock_timeout') AS timeout",

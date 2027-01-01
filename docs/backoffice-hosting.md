@@ -144,7 +144,8 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
     - the list beside an item's name takes the text colour, in every theme, and shows *Open in split
       view* after each language's name, where it covered it on hover;
     - its button says *Languages*, and side by side each names its language, cut short where the side is
-      narrow; the button's name to a screen reader starts with what it shows, and the one that closes a side has a name;
+      narrow; the button's name to a screen reader starts with what it shows, *Read-only*
+      included (story 1119), and the one that closes a side has a name;
     - the name field gives way to the tabs on a narrow side, which it ran under;
     - a shared field's tag always shows, not only on hover or focus;
     - a type's design tags each property that varies *Varies by language*, and the editor link's name has its tags;

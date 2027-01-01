@@ -1,7 +1,8 @@
 /**
  * Story 1045: each operation of a workspace on what another workspace has since put in the bin,
  * itself or with what it is in, the two published and taken one after the other on a second site;
- * and on what that site alone has in its bin, which the change takes out (story 430).
+ * and on what that site alone has in its bin, which the change takes out (story 430). Story 1279:
+ * and what is restored in Main, taken by a site that had deleted it for good.
  */
 import { describe, expect, test } from 'bun:test'
 import { settleAnswers } from './answers.ts'
@@ -18,7 +19,13 @@ import {
   step,
 } from './operation-pairs.ts'
 import { breaks, closedText, type Fault, type State, stateOf } from './operation-rules.ts'
-import { type SequenceSite, sequenceSite, type Tree } from './operation-site.ts'
+import {
+  CHANGES,
+  closeChanges,
+  type SequenceSite,
+  sequenceSite,
+  type Tree,
+} from './operation-site.ts'
 import { OPERATIONS, type Place } from './operations.ts'
 import { expectUndamaged } from './undamaged.ts'
 
@@ -34,6 +41,9 @@ const runOf = (s: SequenceSite, began: State, workspace: string): Run => ({
   closed: closedText(began),
   began,
 })
+
+/** What the first site makes of it is the pairs' to judge. */
+const onTaking = ({ rule }: Fault) => ['carried', 'damage', 'server error'].includes(rule)
 
 async function tried(tree: Tree, subject: Subject, operation: string, binned: Binned) {
   const [s, second] = [await sequenceSite(tree), await sequenceSite(tree)]
@@ -93,9 +103,38 @@ async function tried(tree: Tree, subject: Subject, operation: string, binned: Bi
     faults.push(...breaks('server error', await settleAnswers()))
     for (const each of [s, second]) await each.close().catch(() => {})
   }
-  // What the first site makes of it is the pairs' to judge.
-  const ours = faults.filter(({ rule }) => ['carried', 'damage', 'server error'].includes(rule))
-  return { steps, faults: plain({ faults: ours }, s) }
+  return { steps, faults: plain({ faults: faults.filter(onTaking) }, s) }
+}
+
+/** One restored, and taken by a second site that has it in its bin, or had deleted it for good. */
+async function restored(tree: Tree, subject: Subject, forGood: boolean) {
+  const [s, second] = [await sequenceSite(tree), await sequenceSite(tree)]
+  const kind = kindOf(tree, subject)
+  const key = subject === 'leaf' ? s.keys.deep : s.keys.item
+  const at = kind === 'folder' ? 'element/folder' : kind
+  const run = runOf(s, await stateOf(s), '')
+  try {
+    for (const each of [s, second]) {
+      await each.ok('PUT', `/${at}/${key}/move-to-recycle-bin`)
+      await closeChanges(each)
+    }
+    s.binnedFrom.set(key, run.began.get(key)?.parent ?? null)
+    if (forGood) await second.ok('DELETE', `/recycle-bin/${kind === 'folder' ? 'element' : kind}`)
+    const before = await stateOf(s)
+    await step(run, { operation: 'restore', key, kind, inWorkspace: false })
+    await closeChanges(s)
+    const { items } = await s.read<{ items: Array<{ id: string }> }>(`${CHANGES}?skip=0&take=1`)
+    const taken = { change: items[0]?.id, before, after: await stateOf(s) }
+    run.faults.push(...(await carried(s, second, taken, run.steps)))
+  } finally {
+    for (const each of [s, second])
+      await expectUndamaged(each.h).catch((error: Error) => {
+        run.faults.push(...breaks('damage', [error.message]))
+      })
+    run.faults.push(...breaks('server error', await settleAnswers()))
+    for (const each of [s, second]) await each.close().catch(() => {})
+  }
+  return { steps: run.steps, faults: plain({ faults: run.faults.filter(onTaking) }, s) }
 }
 
 const SAY = Bun.env.CROMBOLO_PAIRS === 'say'
@@ -125,6 +164,23 @@ export function tryOnBinned(tree: Tree): void {
             expect(left.length === 0 ? '' : [...steps, ...left].join('\n')).toBe('')
           })
         }
+      }
+  })
+}
+
+/** What is restored, for one that holds others and for one that doesn't. */
+export function tryRestored(tree: Tree): void {
+  describe(`${tree} restored, on a site that had deleted it (${dialectUnderTest}, story 1279)`, () => {
+    for (const subject of SUBJECTS[tree])
+      for (const forGood of [false, true]) {
+        const name = `${subject === 'leaf' ? 'leaf: ' : ''}restore, ${forGood ? 'deleted for good' : 'in its bin'}`
+        test(name, async () => {
+          const { faults, steps } = await restored(tree, subject, forGood)
+          const id = `${tree} on the other site: ${name}`
+          if (SAY) console.log(`PAIR ${JSON.stringify({ id, steps, faults })}`)
+          const left = settled(id, faults)
+          expect(left.length === 0 ? '' : [...steps, ...left].join('\n')).toBe('')
+        })
       }
   })
 }

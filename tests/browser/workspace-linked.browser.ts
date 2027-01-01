@@ -5,6 +5,8 @@
  */
 import { expect, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
 const REMOTE = '/crombolo/remote/v1/environments/production'
@@ -95,7 +97,7 @@ test('a linked workspace says where its other half is, and settles what both cha
     timeout: 20_000,
   })
   await expect(fact).toContainText('1 to send')
-  await banner.getByRole('button', { name: 'Settle' }).click()
+  await banner.getByRole('button', { name: 'Resolve' }).click()
   await expect(detail).toContainText('Conflicts with staging.harbourstone.example')
   const card = detail.locator('.conflict-card', { hasText: `Register ${id}` })
   await expect(card).toContainText('Sign up here')
@@ -103,7 +105,7 @@ test('a linked workspace says where its other half is, and settles what both cha
   await expect(detail.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
   await card.getByRole('button', { name: "Keep staging.harbourstone.example's" }).click()
   await expect(detail.locator('.card.settled')).toContainText(
-    "Settled: kept staging.harbourstone.example's.",
+    "Resolved: kept staging.harbourstone.example's.",
   )
   await expect(detail.locator('.conflict-card')).toHaveCount(0)
 

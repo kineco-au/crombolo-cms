@@ -3,8 +3,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { WorkspaceFileRepository } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
+import { UnfinishedWorkRepository, WorkspaceFileRepository } from '@crombolo/data'
 import { expectServerError } from './support/answers.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -12,6 +11,7 @@ import { closeTypeSites, KINDS, madeKey, PAGE, typeSite } from './support/type-s
 
 afterEach(closeTypeSites)
 
+const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const TREE = `${BACKOFFICE}/crombolo/api/types`
 const DATA = { what: 'data', path: 'data-type', dir: 'components/data-types', of: 'data' }
 /** Every kind there is, with what Settings calls it. */
@@ -111,15 +111,26 @@ async function keptWhole(s: Site, change: () => Promise<Response>, status = 500)
 describe('a store that fails', () => {
   for (const kind of ALL) {
     test(`leaves a ${kind.what} type that was to be deleted`, async () => {
-      aboutMain('1119')
       const s = await storedSite()
       const key = await makeSteady(s, kind)
-      const remove = () => s.send('DELETE', `${kind.path}/${key}`)
+      const space = kind.what === 'member' ? undefined : await s.workspace()
+      if (space) await ok(await s.send('DELETE', `${kind.path}/${key}`, undefined, space))
       s.store.down = true
-      expectServerError(kind.path)
-      await keptWhole(s, remove)
-      s.store.down = false
-      await ok(await remove())
+      if (space) {
+        // Published, and taken out of the store once that answers again.
+        await ok(
+          await s.send('POST', `${WORKSPACES}/${space}/publish`, { accept: ['data-type-removed'] }),
+        )
+        s.store.down = false
+        await s.h.server.runScheduledWorkspaces()
+        expect(await new UnfinishedWorkRepository(s.db).all()).toEqual([])
+      } else {
+        const remove = () => s.send('DELETE', `${kind.path}/${key}`)
+        expectServerError(kind.path)
+        await keptWhole(s, remove)
+        s.store.down = false
+        await ok(await remove())
+      }
       expect(existsSync(join(s.root, kind.dir, 'steady.type.ts'))).toBe(false)
     })
 

@@ -76,6 +76,8 @@ export interface WorkSiteOptions {
    * the sentence says what needs them.
    */
   needsPerson?: string
+  /** Goes on beside a broken route, action or middleware file, so that a workspace can mend it (story 1283). */
+  besideBroken?: boolean
 }
 
 /** Main's key, which the workspace routes answer it by and no workspace has. */
@@ -281,13 +283,13 @@ export async function workSite(
     throw new CliError('auth', `${options.needsPerson} Sign in first.`, { hint: 'crombolo login' })
   const config = await siteConfig()
   if (await neverStarted(config))
-    throw new CliError('not_found', "This site hasn't been started yet.", {
-      hint: 'Start it with `crombolo start`.',
+    throw new CliError('not_found', 'This site has no database yet.', {
+      hint: 'Run `crombolo start` once to create it.',
     })
   const database = databaseNamed(config)
   const server = await createServer(
     { ...config, role: 'web' },
-    { watchSiteFiles: false, besideSite: true },
+    { watchSiteFiles: false, besideSite: true, showsNothing: options.besideBroken },
   )
   const person = await localPerson(server)
   const env = config.remote.environment

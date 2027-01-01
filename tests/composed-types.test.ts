@@ -10,7 +10,6 @@ import { RemotePermissions } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
 import { loadSchemaDirectory, siteFiles, validateSchemaSet } from '@crombolo/schema'
 import { bootstrapDatabase } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { localSite } from './support/local-site.ts'
@@ -349,7 +348,6 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
   })
 
   test('one of a type that ships, left without a file, is given one when it is saved', async () => {
-    aboutMain('1119')
     const s = await site()
     const menu = await s.keyOf('Menu')
     const leaflet = await s.type('leaflet', [menu], { allowedAsRoot: true })
@@ -363,31 +361,26 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
     // An earlier release wrote none.
     rmSync(join(s.root, 'components/content-types/leaflet.type.ts'))
     const at = await s.opened('Cards')
-    const refused = await s.post('elsewhere', [], {}, at)
-    expect(refused.status).toBe(409)
-    expect(await refused.text()).toContain('leaflet')
+    await s.type('elsewhere', [], {}, at)
     await s.ok(await s.compose(leaflet, [menu]))
     expect(s.inFile('leaflet')).toEqual(['menu'])
-    await s.type('elsewhere', [], {}, at)
     await s.publish(at)
     expect(await s.composedOf(leaflet)).toEqual(['Menu'])
   })
 
-  test("a form's type already of a page: a workspace says which type, and Main takes it off", async () => {
-    aboutMain('1119')
+  test("a form's type already of a page: a workspace says which type, and a publish takes it off", async () => {
     const s = await site()
     const asked = await s.keyOf('asked')
     // As an earlier release wrote it.
     writeFiles(s.root, ASKED_OF_NEWS)
     const at = await s.opened('Cards')
-    const refused = await s.post('elsewhere', [], {}, at)
-    const said = await refused.text()
-    expect(refused.status, said).toBe(409)
+    const saved = await s.ok(await s.post('elsewhere', [], {}, at), 201)
+    const said = saved.headers.get('umb-notifications') ?? ''
     expect(said).toContain('asked')
     expect(said).toContain('news')
     await s.ok(await s.compose(asked, []))
     expect(s.kept().problems).toEqual([])
-    await s.type('elsewhere', [], {}, at)
+    await s.type('beyond', [], {}, at)
   })
 })
 
@@ -422,7 +415,7 @@ test('a change from another site brings a block type of another (story 904)', as
     permissions: [...group.permissions, RemotePermissions.InstallCode],
   })
   const headers = { 'crombolo-sha256': sha, 'content-type': 'application/gzip' }
-  await here.ok(await send(here, CHANGES, { method: 'PUT', body, headers }))
+  await here.ok(await send(here, `${CHANGES}?publish=true`, { method: 'PUT', body, headers }))
   expect(here.inFile('promo')).toEqual(['card'])
   expect(await here.composedOf(await here.keyOf('promo'))).toEqual(['card'])
   await here.type('elsewhere', [], {}, await here.opened('Others'))

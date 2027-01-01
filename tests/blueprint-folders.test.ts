@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { importStager } from '@crombolo/cli'
 import { ObjectTypes } from '@crombolo/core'
 import {
   ContentTypeRepository,
@@ -12,7 +13,7 @@ import {
   NodeRepository,
   type NodeRow,
 } from '@crombolo/data'
-import { exportSite, REMOTE_API_PATH } from '@crombolo/server'
+import { exportSite, installBundleContent, REMOTE_API_PATH } from '@crombolo/server'
 import {
   type ChangeBundle,
   exportBundle,
@@ -25,7 +26,10 @@ import {
 import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { expectUndamaged } from './support/undamaged.ts'
+import { publishedAs, undo, undone } from './support/undone.ts'
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const TYPES = `import { blockType, pageType, textstring } from '@crombolo/crombolo/schema'
@@ -240,6 +244,30 @@ const options = (roots: NodeRow[]) => ({
 })
 
 describe(`blueprint folders in a bundle (${dialectUnderTest})`, () => {
+  test('an import published makes those with nothing in them, each in the one it was in (story 1293)', async () => {
+    const source = await site()
+    const later = await source.folder('Later')
+    const inside = await source.folder('Autumn', later)
+    const { bytes } = await source.packed()
+    await source.close()
+
+    const here = await site()
+    const stager = importStager(here.h.server.config, { server: here.h.server, publishes: true })
+    const done = await installBundleContent(here.db, here.h.server.config, {
+      bundle: await unpacked(bytes),
+      withoutSchema: true,
+      withoutFiles: true,
+      backupTaken: true,
+      publish: true,
+      allowMissingBlobs: true,
+      stage: stager.stage,
+    })
+    await stager.close()
+    expect(done.problems).toEqual([])
+    expect((await here.row(later))?.objectType).toBe(ObjectTypes.DocumentBlueprintContainer)
+    expect(await here.parentOf(inside)).toBe(later)
+  })
+
   test('a whole-site export carries them, and an import makes them once, keys kept', async () => {
     const source = await site()
     const { outer, inner, sale, plain } = await filled(source)
@@ -358,6 +386,31 @@ for (const kind of ['document-blueprint', 'element'] as const) {
       expect(await third.parentOf(sale)).toBe(inner)
     }, 90_000)
 
+    test('undone, the folders it made go too, but for one with something else in it (story 1302)', async () => {
+      const { outer, inner, sale, bytes } = await change()
+      const here = await site()
+      await here.merged((await here.put('changes?stage=true', bytes)).workspace)
+      const mine = await here.item('Mine', outer, { type, kind })
+      const { items } = await here.h.json<{ items: Array<{ id: string; name: string }> }>(
+        `${BACKOFFICE}/crombolo/api/changes`,
+      )
+      const made = items.find(({ name }) => name === 'Spring sale')?.id as string
+      const { left, change: undoing } = await undo(here.h, made)
+      expect(left).toEqual(['Left as it is, as something else is in it now: "Campaigns".'])
+      expect(await here.row(inner)).toBeDefined()
+      await publishedAsMade(here.h, undoing?.key as string)
+      const goes = async (key: string) => {
+        const node = await here.row(key)
+        return node === undefined || node.trashed
+      }
+      expect([await goes(sale), await goes(inner), await goes(outer)]).toEqual([true, true, false])
+      expect(await here.parentOf(mine)).toBe(outer)
+      await expectUndamaged(here.h)
+      await undone(here.h, await publishedAs(here.h, undoing?.key as string))
+      expect(await here.parentOf(sale)).toBe(inner)
+      expect(await here.parentOf(inner)).toBe(outer)
+    }, 90_000)
+
     test('a discarded workspace leaves no folder, and a site with them uses its own', async () => {
       const { outer, inner, sale, bytes } = await change()
       const here = await site()
@@ -432,9 +485,10 @@ for (const kind of ['document-blueprint', 'element'] as const) {
       await source.close()
       const here = await site()
       const staged = await here.put('changes/from-site?source=ci&into=CI&base=now', bytes)
-      expect(staged.leftOut).toEqual([`nodes/${empty}.json`])
+      expect(staged.leftOut).toEqual([])
       await here.merged(staged.workspace)
       expect(await here.parentOf(sale)).toBe(outer)
+      expect(Boolean((await here.row(empty))?.trashed ?? true)).toBe(false)
     }, 60_000)
   })
 }

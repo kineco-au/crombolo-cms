@@ -84,7 +84,7 @@ describe('what a workspace takes away, from the command line (story 842)', () =>
           access: 'content',
         },
       },
-      { asBefore669: true },
+      {},
       { eachPublished: true },
     )
     listening = Bun.serve({ port: 0, fetch: (request) => h.server.fetch(request) })

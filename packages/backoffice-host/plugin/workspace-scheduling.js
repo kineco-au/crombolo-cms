@@ -64,10 +64,12 @@ import {
   passedOverWords,
   publishingDoes,
   readsAsk,
+  resolvedAfter,
   schedulingButtons,
   schedulingLines,
   schedulingState,
   settleFirst,
+  settlesConflicts,
   stillTicked,
   takesDownAgain,
   untilWrong,
@@ -779,20 +781,20 @@ export class CromboloSchedulingElement extends UmbLitElement {
   /** What it and Main, or it and its copy on another site, both changed. */
   #conflicts() {
     const { conflicts = [], linked = [] } = this._read.plan
-    // A change from another site is answered by whoever may apply it.
-    const { staged, mayPublish, covered } = this.workspace ?? {}
-    const mayKeep = staged !== true || mayPublish === true || covered === true
+    const first = resolvedAfter(this.#about, this._read.request)
+    const mayKeep = !first && settlesConflicts(this.workspace)
     const settled = (site) => this._settled.filter((one) => Boolean(one.site) === site)
     const block = (title, open, done, other) =>
       open.length + done.length === 0
         ? nothing
         : html`<div class="block">
             ${title ? html`<h3>${title}</h3>` : nothing}
+            ${first && open.length > 0 ? html`<p class="quiet">${first}</p>` : nothing}
             ${open.map((one) => this.#conflict(one, other(one), mayKeep))}
             ${done.map(
               (one) => html`<div class="card settled">
                 <span><strong>${one.name ?? one.key}</strong>${one.kind === 'file' ? nothing : html` · ${fieldOf(one)}`}</span>
-                <span class="quiet">Settled: ${one.side === 'mine' ? this.#sideWords().kept : `kept ${one.site ?? 'Main'}'s`}.</span>
+                <span class="quiet">Resolved: ${one.side === 'mine' ? this.#sideWords().kept : `kept ${one.site ?? 'Main'}'s`}.</span>
               </div>`,
             )}
           </div>`
@@ -1095,6 +1097,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
     const ready = !asked || this.#agreed()
     const refused = this.workspace?.asks?.told ? this.workspace.asks.refusals : []
     return html`${asked ? this.#inTheWay(false) : nothing}
+      ${this._read && !this.release && this.conflicts !== 'apart' ? this.#conflicts() : nothing}
       ${refused.map((says) => html`<crombolo-callout kind="warning">${this.#said(says)}</crombolo-callout>`)}
       ${this.#row(
         this.release

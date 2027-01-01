@@ -1,8 +1,10 @@
 /** Story 1015: what is copied, rolled back or restored in Main is a change like any other. */
+
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, ORIGIN } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { below, children, reasonOf, type State, stateOf } from './support/operation-rules.ts'
 import {
   CHANGES,
@@ -17,7 +19,6 @@ import { expectUndamaged } from './support/undamaged.ts'
 setDefaultTimeout(60_000)
 
 /** A restore is a change with no workspace, published at once (story 1151). */
-const RESTORED = 'published-workspace'
 
 const KIND = { pages: 'document', media: 'media', library: 'element' } as const
 const REMOTE = {
@@ -80,32 +81,38 @@ const acting = (s: SequenceSite, tree: Tree) => {
         }),
       ),
     /** The one change that `act` made, whose own it is and what was announced of it. */
-    async changeOf(act: () => Promise<unknown>, kind = 'edit') {
+    async changeOf(act: () => Promise<unknown>) {
       await closeChanges(s)
       const before = new Set((await changes()).map((c) => c.id))
       await act()
       const made = (await changes()).filter((c) => !before.has(c.id))
       expect(made.length).toBe(1)
       const [change] = made as [Listed]
-      expect(change.kind).toBe(kind)
+      expect(change.kind).toBe('published-workspace')
       expect(change.madeBy).toBeTruthy()
       const events = await s.db.q
         .selectFrom('content_event')
         .select('facts')
-        .where('kind', '=', 'change-published')
+        .where('kind', 'in', ['change-published', 'workspace-merged'])
         .execute()
       const announced = events
         .map(
           (e) =>
-            (JSON.parse(String(e.facts)) as { webhook: { change: { key: string; kind?: string } } })
-              .webhook.change,
+            (
+              JSON.parse(String(e.facts)) as {
+                webhook: { change?: { key: string; kind?: string } }
+              }
+            ).webhook.change,
         )
-        .filter((c) => c.key === change.key)
+        .flatMap((c) => (c?.key === change.key ? [c] : []))
       return { ...change, announced: announced.map((c) => c.kind ?? 'publish') }
     },
     undo: async (id: string) => {
       const answer = await s.send('POST', `${CHANGES}/${id}/revert`, {})
-      return answer.ok ? '' : reasonOf(answer)
+      if (!answer.ok) return reasonOf(answer)
+      const { change } = (await answer.json()) as { change?: { key: string } }
+      if (change) await publishedAsMade(s.h, change.key)
+      return ''
     },
     async take(id: string) {
       const answer = await remote(`changes/${id}/bundle`)
@@ -121,12 +128,18 @@ const acting = (s: SequenceSite, tree: Tree) => {
     async apply(change: { body: Uint8Array<ArrayBuffer>; headers: Record<string, string> }) {
       const answer = await remote('changes?accept=page-deleted', { method: 'PUT', ...change })
       expect(answer.status, await answer.clone().text()).toBe(200)
+      const { notes, workspace } = (await answer.json()) as {
+        notes?: Array<{ says: string }>
+        workspace: string
+      }
+      await publishedAsMade(s.h, workspace)
+      return notes ?? []
     },
   }
 }
 
 async function inMain(tree: Tree, act: (t: ReturnType<typeof acting>) => Promise<void>) {
-  const s = await sequenceSite(tree)
+  const s = await sequenceSite(tree, {}, undefined, true)
   try {
     await act(acting(s, tree))
     await expectUndamaged(s.h)
@@ -143,6 +156,36 @@ const branch = (state: State, key: string) =>
     .map((item) => [item.name, item.parent, item.binned, item.live !== null])
     .sort(([one], [other]) => String(one).localeCompare(String(other)))
 
+/** What is at an item and below it, as both of two sites should have it. */
+const whole = (state: State, name: string, { key }: { key: (name: string) => string }) =>
+  [key(name), ...below(state, key(name))]
+    .flatMap((each) => state.get(each) ?? [])
+    .map(({ name: called, title, parent, binned, rule, file }) => ({
+      called,
+      title,
+      in: state.get(parent ?? '')?.name ?? null,
+      binned,
+      closed: rule !== null,
+      file: file?.replace(/^.*\//, '') ?? null,
+    }))
+    .sort((one, other) => one.called.localeCompare(other.called))
+
+/** Two sites that began alike, the second taking what the first did. */
+async function onTwo(
+  tree: Tree,
+  act: (here: ReturnType<typeof acting>, there: ReturnType<typeof acting>) => Promise<void>,
+) {
+  const here = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)
+  const there = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)
+  try {
+    await act(here, there)
+    await expectUndamaged(there.s.h)
+  } finally {
+    await here.s.close()
+    await there.s.close()
+  }
+}
+
 describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
   describe('copied', () => {
     for (const [tree, name] of [
@@ -156,7 +199,7 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
           const change = await changeOf(async () => {
             copied = await copy(name, 'target')
           })
-          expect(change.announced).toEqual([])
+          expect(change.announced).toEqual(['publish'])
           const now = await state()
           const made = [copied, ...below(now, copied)]
           expect(made.length).toBe(1 + below(was, key(name)).length)
@@ -186,21 +229,22 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
             .executeTakeFirstOrThrow()
           const versions = await s.db.q
             .selectFrom('content_version')
-            .select('id')
+            .select(['id', 'text'])
             .where('node_id', '=', Number(node.id))
             .orderBy('id', 'desc')
             .execute()
+          const first = versions.find(({ text }) => text === 'First')?.id
           const change = await changeOf(() =>
             s.ok(
               'POST',
               tree === 'media'
-                ? `${BACKOFFICE}/crombolo/api/media-history/${key(name)}/versions/${versions[1]?.id}/rollback`
-                : `/${of}-version/${versions[1]?.id}/rollback`,
+                ? `${BACKOFFICE}/crombolo/api/media-history/${key(name)}/versions/${first}/rollback`
+                : `/${of}-version/${first}/rollback`,
               tree === 'media' ? {} : undefined,
             ),
           )
-          // Media has no draft: what is put back is live at once.
-          expect(change.announced).toEqual(tree === 'media' ? ['publish'] : [])
+          // It is a workspace's, so what it puts back is live once that is published.
+          expect(change.announced).toEqual(['publish'])
           expect((await state()).get(key(name))?.name).toBe('First')
           expect(await undo(change.id)).toBe('')
           expect((await state()).get(key(name))?.name).toBe('Second')
@@ -208,14 +252,15 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
   })
 
   describe('restored', () => {
-    // Moving media and Library items is in no change, so nothing later says that they moved.
     for (const tree of ['media', 'library'] as const)
       test(`${tree}: something moved out of it since stops the undo, and stays where it is`, () =>
         inMain(tree, async ({ bin, restore, changeOf, undo, state, key, s }) => {
           await bin('item')
-          const change = await changeOf(() => restore('item', 'above'), RESTORED)
+          const change = await changeOf(() => restore('item', 'above'))
           await s.ok('PUT', `/${KIND[tree]}/${key('deep')}/move`, { target: { id: key('target') } })
-          expect(await undo(change.id)).toBe('Something it changed was changed again since.')
+          expect(await undo(change.id)).toBe(
+            'Something changed later touches the same things; revert that first.',
+          )
           const deep = (await state()).get(key('deep'))
           expect([deep?.parent, deep?.binned]).toEqual([key('target'), false])
         }))
@@ -231,10 +276,10 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
         inMain(tree, async ({ bin, restore, changeOf, undo, state, key, changes }) => {
           await bin(name)
           const binned = await state()
-          const change = await changeOf(() => restore(name, from), RESTORED)
+          const change = await changeOf(() => restore(name, from))
           const restored = await state()
           expect(change.state).toBe('published')
-          expect(change.announced).toEqual(['move'])
+          expect(change.announced).toEqual(['publish'])
           expect((await state()).get(key(name))?.parent).toBe(key(from))
           expect(await undo(change.id)).toBe('')
           expect(branch(await state(), key(name))).toEqual(branch(binned, key(name)))
@@ -244,14 +289,14 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
         }))
 
       test(`${tree}: ${name} is restored on the site that takes the change`, async () => {
-        const here = acting(await sequenceSite(tree, REMOTE), tree)
-        const there = acting(await sequenceSite(tree, REMOTE), tree)
+        const here = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)
+        const there = acting(await sequenceSite(tree, REMOTE, undefined, true), tree)
         try {
           const gone = await here.binned(name)
           // Media binned by hand is in no change (docs/changes.md).
           if (gone) await there.apply(await here.take(gone))
           else await there.bin(name)
-          const change = await here.changeOf(() => here.restore(name, from), RESTORED)
+          const change = await here.changeOf(() => here.restore(name, from))
           await there.apply(await here.take(change.id))
           const [mine, theirs] = [await here.state(), await there.state()]
           expect(branch(theirs, there.key(name))).toEqual(branch(mine, here.key(name)))
@@ -265,36 +310,75 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
         }
       })
 
-      // Fails for `item` until story 1279: what is in it isn't sent with it.
-      if (tree !== 'pages')
-        test(`${tree}: ${name} is made again, with what is below it, where it was deleted`, async () => {
-          const here = acting(await sequenceSite(tree, REMOTE), tree)
-          const there = acting(await sequenceSite(tree, REMOTE), tree)
-          try {
-            await here.bin(name)
-            await there.bin(name)
-            await there.emptyBin()
-            const change = await here.changeOf(() => here.restore(name, from), RESTORED)
-            await there.apply(await here.take(change.id))
-            const [mine, theirs] = [await here.state(), await there.state()]
-            const names = (state: State, key: string) =>
-              branch(state, key)
-                .map((item) => item?.[0])
-                .sort()
-            expect(names(theirs, there.key(name))).toEqual(names(mine, here.key(name)))
-            await expectUndamaged(there.s.h)
-          } finally {
-            await here.s.close()
-            await there.s.close()
-          }
-        })
+      test(`${tree}: ${name} is made again, with what is below it, where it was deleted`, () =>
+        onTwo(tree, async (here, there) => {
+          await here.bin(name)
+          await there.bin(name)
+          await there.emptyBin()
+          const change = await here.changeOf(() => here.restore(name, from))
+          await there.apply(await here.take(change.id))
+          expect(whole(await there.state(), name, there)).toEqual(
+            whole(await here.state(), name, here),
+          )
+          // Undone here, it is in the bin whole on both.
+          expect(await here.undo(change.id)).toBe('')
+          const [undone] = await here.changes()
+          await there.apply(await here.take(undone?.id as string))
+          const inBin = whole(await here.state(), name, here)
+          expect(inBin.every(({ binned }) => binned)).toBe(true)
+          expect(whole(await there.state(), name, there)).toEqual(inBin)
+        }))
+
+      test(`${tree}: ${name} taken without what is below it is whole once it is restored again`, () =>
+        onTwo(tree, async (here, there) => {
+          await here.bin(name)
+          await there.bin(name)
+          await there.emptyBin()
+          const change = await here.changeOf(() => here.restore(name, from))
+          await there.apply(await here.take(change.id))
+          // As a site that took it before story 1279 has it.
+          const had = await there.state()
+          for (const { key, kind } of children(had, there.key(name)))
+            await there.s.ok(
+              'PUT',
+              `/${kind === 'folder' ? 'element/folder' : kind}/${key}/move-to-recycle-bin`,
+            )
+          await there.emptyBin()
+          const binned = await here.binned(name)
+          if (binned) await there.apply(await here.take(binned))
+          else await there.bin(name)
+          const again = await here.changeOf(() => here.restore(name, from))
+          await there.apply(await here.take(again.id))
+          expect(whole(await there.state(), name, there)).toEqual(
+            whole(await here.state(), name, here),
+          )
+        }))
     }
+
+    test('what a change holds and cannot read is named where it is taken', () =>
+      onTwo('media', async (here, there) => {
+        await here.bin('item')
+        await there.bin('item')
+        await there.emptyBin()
+        const change = await here.changeOf(() => here.restore('item', 'above'))
+        await here.s.db.q
+          .updateTable('content_transfer_change')
+          .set({ before_event_id: null, event_id: null })
+          .where('run_id', '=', change.id)
+          .where('node_key', '!=', here.key('item'))
+          .execute()
+        const notes = (await there.apply(await here.take(change.id))).map(({ says }) => says)
+        for (const name of ['Below', 'Deep'])
+          expect(notes).toContain(
+            `"${name}" isn’t in "Restore Item": it couldn’t be read on the site the change came from.`,
+          )
+      }))
 
     for (const tree of ['media', 'library'] as const)
       test(`${tree}: something made in it since stops the undo`, () =>
         inMain(tree, async ({ s, bin, restore, changeOf, undo, state, key }) => {
           await bin('item')
-          const change = await changeOf(() => restore('item', 'above'), RESTORED)
+          const change = await changeOf(() => restore('item', 'above'))
           await s.make(KIND[tree], 'Since', key('below'))
           expect(await undo(change.id)).toBe('Something it changed was changed again since.')
           expect((await state()).get(key('item'))?.binned).toBe(false)

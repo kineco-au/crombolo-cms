@@ -36,12 +36,7 @@ export const undoOf = (id) => `undo:${id}`
  */
 export async function undoPublished(id, name) {
   const path = `/${encodeURIComponent(id)}/revert`
-  const preview = await changes(path)
-  const model = undoDialog(
-    name,
-    preview,
-    preview.mayChoose ? await changes(`${path}?inWorkspace=true`) : undefined,
-  )
+  const model = undoDialog(name, await changes(path))
   return new Promise((resolve) => {
     let done
     const problem = document.createElement('p')

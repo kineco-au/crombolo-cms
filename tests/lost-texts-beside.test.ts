@@ -319,6 +319,7 @@ describe(`beside a workspace whose file lost its text (${dialectUnderTest})`, ()
       const installed = await installBundleContent(s.db, s.admin.server.config, {
         bundle: join(s.root, 'unpacked'),
         backupTaken: true,
+        firstContent: true,
         skipWorkflows: true,
       })
       expect(installed.problems).toEqual([])

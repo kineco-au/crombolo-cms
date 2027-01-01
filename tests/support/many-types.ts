@@ -109,7 +109,7 @@ async function started(count: number, options: { development?: boolean }) {
   dirs.push(root)
   writeFiles(root, manyTypes(count))
   const h = await signedInServer({
-    writesMain: '1119',
+    eachPublished: true,
     config: {
       ...options,
       siteDir: root,

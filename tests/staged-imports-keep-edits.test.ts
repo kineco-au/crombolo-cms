@@ -8,6 +8,7 @@ import { WorkspaceRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { closeSites, importingSite, type TypeAlias, WAYS } from './support/import-ways.ts'
+import { undone } from './support/undone.ts'
 
 setDefaultTimeout(90_000)
 afterEach(closeSites)
@@ -222,28 +223,19 @@ describe(`what a staged import remembers (story 980, ${dialectUnderTest})`, () =
     expect((await s.draft(key))?.title).toBe('Editor')
   })
 
-  test.each(['straight to Main', 'in a workspace'])(
-    'it is forgotten once its publish is undone %s, and remembered again when that is',
-    async (where) => {
-      const { s, key, file } = await site()
-      const published = (await s.take(file, UNANSWERED)).staged?.publishedToMain?.changeId as string
-      const undo = async (change: string) => {
-        const inWorkspace = where === 'in a workspace'
-        const done = await post(s, `changes/${change}/revert`, { inWorkspace })
-        if (!inWorkspace) return done.revertId as string
-        return (await publishWorkspace(s, done.undoWorkspace.key)).changeId as string
-      }
-      const undone = await undo(published)
-      expect((await s.draft(key))?.title).toBe('Here')
-      const check = await checked(s, file)
-      expect(check.check.findings.map((f) => f.code)).toContain('replaced-here')
-      await undo(undone)
-      expect((await s.draft(key))?.title).toBe('File')
-      await edit(s, 'plain', key, { title: 'Editor' })
-      await s.take(file, UNANSWERED, true)
-      expect((await s.draft(key))?.title).toBe('Editor')
-    },
-  )
+  test('it is forgotten once its publish is undone, and remembered again when that is', async () => {
+    const { s, key, file } = await site()
+    const published = (await s.take(file, UNANSWERED)).staged?.publishedToMain?.changeId as string
+    const { revertId } = await undone(s.h, published)
+    expect((await s.draft(key))?.title).toBe('Here')
+    const check = await checked(s, file)
+    expect(check.check.findings.map((f) => f.code)).toContain('replaced-here')
+    await undone(s.h, revertId)
+    expect((await s.draft(key))?.title).toBe('File')
+    await edit(s, 'plain', key, { title: 'Editor' })
+    await s.take(file, UNANSWERED, true)
+    expect((await s.draft(key))?.title).toBe('Editor')
+  })
 
   test('one that finds nothing to change remembers that the file and Main are alike', async () => {
     const s = await importingSite(STAGED)

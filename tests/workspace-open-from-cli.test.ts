@@ -199,7 +199,7 @@ describe('a workspace started from another site (story 732)', () => {
   }, 120_000)
 
   test('it brings what was merged there, then opens the two, linked', () => {
-    const run = ok('local', ...from('Spring', '--yes'))
+    const run = ok('local', ...from('Spring', '--publish', '--yes'))
     expect(run.out).toContain('brought 2 change(s)')
     expect(run.out).toMatch(/opened "Spring" \([0-9a-f-]{36}\)/)
     expect(run.out).toContain('linked to an empty "Spring" on shared.example')
@@ -229,7 +229,7 @@ describe('a workspace started from another site (story 732)', () => {
     ok('local', 'workspace', 'pull', 'Spring', '--yes')
     expect(value('local', 'intro', 'Spring')).toBe('From the team')
 
-    ok('second', 'workspace', 'pull', '--from', 'shared', '--yes')
+    ok('second', 'workspace', 'pull', '--from', 'shared', '--publish', '--yes')
     const copy = ok('local', 'workspace', 'push', 'Spring', '--to', 'second', '--yes')
     expect(copy.out).toContain(
       'not linked: this is a second site, and "Spring" stays linked to "Spring" on shared.example',
@@ -240,7 +240,7 @@ describe('a workspace started from another site (story 732)', () => {
   }, 180_000)
 
   test('level already, it brings nothing and opens the two', () => {
-    const run = json<Opened>('local', ...from('Summer', '--yes'))
+    const run = json<Opened>('local', ...from('Summer', '--publish', '--yes'))
     expect(run).toMatchObject({ name: 'Summer', changes: [], applied: [], linked: true })
     expect(run.key).not.toBeNull()
     expect(run.partner).toBe(opened('shared').find((w) => w.name === 'Summer')?.key as string)
@@ -250,7 +250,7 @@ describe('a workspace started from another site (story 732)', () => {
     merged('shared', 'Three', 'intro=Three')
     merged('shared', 'Four', 'title=Four')
     merged('local', 'Ours', 'title=Ours')
-    const stopped = cli('local', [...from('Autumn', '--yes'), '-o', 'json'])
+    const stopped = cli('local', [...from('Autumn', '--publish', '--yes'), '-o', 'json'])
     expect(stopped.code, stopped.all).toBe(22)
     const said = JSON.parse(stopped.out) as Opened
     expect(said).toMatchObject({ key: null, linked: false, partner: null })
@@ -263,7 +263,7 @@ describe('a workspace started from another site (story 732)', () => {
     expect(names('local')).toEqual(['Spring', 'Summer'])
 
     ok('local', 'workspace', 'discard', 'Four', '--yes')
-    const again = cli('local', from('Autumn', '--yes'))
+    const again = cli('local', from('Autumn', '--publish', '--yes'))
     expect(again.code, again.all).toBe(22)
     expect(again.out).toMatch(/left in "Four" here to settle \([0-9a-f-]{36}\)/)
     expect(again.out).toContain('"Autumn" was not opened here or on shared.example')

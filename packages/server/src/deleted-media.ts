@@ -111,17 +111,16 @@ export function deletedMedia(db: Db, files: MediaFileStore, days: number) {
 
     /**
      * Puts these files where they are served from again, those that are kept. Each is still kept
-     * for its time, as the workspace they may come back in can be dropped. `on`: the transaction
-     * this is asked in.
+     * for its time, as the workspace they may come back in can be dropped.
      */
-    async bringBack(srcs: Iterable<string>, on: Db = db): Promise<void> {
-      const kept = [...(await filesKept(on, srcs)).values()]
+    async bringBack(srcs: Iterable<string>): Promise<void> {
+      const kept = [...(await filesKept(db, srcs)).values()]
       // Said first: one an undo then has no use for is taken away again.
       await keepFiles(
-        on,
+        db,
         kept.filter((file) => !file.back).map((file) => ({ ...file, back: true })),
       )
-      for (const file of kept) await files.bringBack(file.src, file.place)
+      await each(kept, (file) => files.bringBack(file.src, file.place))
     },
 
     /** Deletes those whose time is up; `now` null: all of them. Answers how many. */

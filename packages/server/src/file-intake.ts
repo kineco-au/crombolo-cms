@@ -14,7 +14,14 @@ import {
   IMAGE_CROPPER_EDITOR_ALIAS,
   toStoredUpload,
 } from '@crombolo/core'
-import { afterCommit, type Db, type ValueIntake } from '@crombolo/data'
+import {
+  afterCommit,
+  beforehand,
+  type Db,
+  filesNotNeeded,
+  MediaAccessRepository,
+  type ValueIntake,
+} from '@crombolo/data'
 import type { MediaFileStore, PlacedFile } from './media-files.ts'
 
 const AUTO_FILL = {
@@ -35,62 +42,116 @@ const temporaryIdOf = (value: unknown): string | undefined => {
   return typeof id === 'string' && id ? id : undefined
 }
 
+/** An upload that a save's values name: a File's is kept apart from media (story 450). */
+export interface UploadNamed {
+  id: string
+  as: 'file' | 'media'
+}
+
+/** The uploads these values name, each once however many languages it is given to. Pure. */
+export function uploadsNamed(
+  values: readonly DocumentValue[],
+  editorOf: ReadonlyMap<string, string>,
+): UploadNamed[] {
+  const named = new Map<string, UploadNamed>()
+  for (const { alias, value } of values) {
+    const editor = editorOf.get(alias)
+    const id = temporaryIdOf(value)
+    if (!id || !editor) continue
+    const as = editor === FILE_BODY_EDITOR_ALIAS ? 'file' : 'media'
+    if (as === 'media' && !FILE_VALUE_EDITORS.has(editor)) continue
+    named.set(`${as}:${id}`, { id, as })
+  }
+  return [...named.values()]
+}
+
+interface Placed {
+  files: Map<string, FileUpload | 'missing' | { tooLarge: number }>
+  media: Map<string, PlacedFile | 'missing'>
+}
+
 export function createFileIntake(db: Db, store: MediaFileStore): ValueIntake {
   /** Used up once the save it is in has committed: one refused is sent again with it (story 963). */
   const usedUp = (id: string) =>
     afterCommit(db, async () => void (await store.deleteTemporary(id).catch(() => {})))
+
+  const placeFile = async (id: string, itemKey: string | undefined) => {
+    const temporary = await store.temporary(id)
+    if (!temporary || !itemKey) return 'missing' as const
+    if (temporary.size > FILE_UPLOAD_MAX_BYTES) return { tooLarge: temporary.size }
+    // An address of its own, as the version it is for isn't made yet: a number, by which a change
+    // finds the file in what it carries, on a site of an earlier release too.
+    const [high = 0, low = 0] = crypto.getRandomValues(new Uint32Array(2))
+    const key = fileObjectKey(itemKey, (high % 2 ** 20) * 2 ** 32 + low, temporary.fileName)
+    const placed = await store.placeAt(id, key, { keep: true })
+    if (!placed) return 'missing' as const
+    return {
+      src: key,
+      name: temporary.fileName,
+      size: placed.bytes,
+      contentType: placed.contentType,
+    }
+  }
+
+  const placeAll = async (named: readonly UploadNamed[], itemKey?: string): Promise<Placed> => {
+    const placed: Placed = { files: new Map(), media: new Map() }
+    for (const { id, as } of named)
+      if (as === 'file') placed.files.set(id, await placeFile(id, itemKey))
+      else placed.media.set(id, (await store.place(id, { keep: true })) ?? 'missing')
+    return placed
+  }
+
+  /** Those of these that nothing saved names: a save may be in though its answer was lost. */
+  const unsaved = async (placed: readonly string[]): Promise<string[]> => {
+    const access = new MediaAccessRepository(db)
+    const out: string[] = []
+    for (const src of await filesNotNeeded(db, placed))
+      if (!(await access.inAnyValue(src))) out.push(src)
+    return out
+  }
+
   return async (values, propertyTypes, item) => {
     const editorOf = new Map(propertyTypes.map((p) => [p.alias, p.editorAlias]))
     const result: DocumentValue[] = [...values]
     const fills: DocumentValue[] = []
-    // One upload given to several languages is placed once.
-    const placedBy = new Map<string, PlacedFile>()
+    const named = uploadsNamed(values, editorOf)
+    // Story 1314: copied in the store with no transaction open, as the others wait for that.
+    const all =
+      named.length > 0
+        ? (
+            await beforehand(
+              `uploads:${item?.key}:${named.map(({ id, as }) => `${as}:${id}`).join()}`,
+              () => store.placed(() => placeAll(named, item?.key), unsaved),
+              ({ placed }) => store.takeBack(placed, unsaved),
+            )
+          ).done
+        : undefined
+    for (const { id } of named) await usedUp(id)
 
     for (const [index, value] of result.entries()) {
       const editor = editorOf.get(value.alias)
-      // Story 450: a File's upload is kept apart from media, by item and version.
       if (editor === FILE_BODY_EDITOR_ALIAS) {
         const temporaryId = temporaryIdOf(value.value)
         if (!temporaryId) continue
-        const temporary = await store.temporary(temporaryId)
-        if (!temporary || !item)
+        const placed = all?.files.get(temporaryId)
+        if (!placed || placed === 'missing')
           throw new TemporaryFileMissingError(
             'The upload has expired or does not exist; upload it again.',
           )
-        if (temporary.size > FILE_UPLOAD_MAX_BYTES)
+        if ('tooLarge' in placed)
           throw new FileUploadTooLargeError(
-            `The upload is ${megabytes(temporary.size)}; a File takes at most ${megabytes(FILE_UPLOAD_MAX_BYTES)}.`,
+            `The upload is ${megabytes(placed.tooLarge)}; a File takes at most ${megabytes(FILE_UPLOAD_MAX_BYTES)}.`,
           )
-        const key = fileObjectKey(item.key, item.version, temporary.fileName)
-        const placed = await store.placeAt(temporaryId, key, { keep: true })
-        if (!placed)
-          throw new TemporaryFileMissingError(
-            'The upload has expired or does not exist; upload it again.',
-          )
-        await usedUp(temporaryId)
-        const stored: FileUpload = {
-          src: key,
-          name: temporary.fileName,
-          size: placed.bytes,
-          contentType: placed.contentType,
-        }
-        result[index] = { ...value, value: stored }
+        result[index] = { ...value, value: placed }
         continue
       }
       if (!editor || !FILE_VALUE_EDITORS.has(editor)) continue
       const temporaryId = temporaryIdOf(value.value)
-      let placed: PlacedFile | undefined
-      if (temporaryId) {
-        placed = placedBy.get(temporaryId) ?? (await store.place(temporaryId, { keep: true }))
-        if (!placed)
-          throw new TemporaryFileMissingError(
-            `The upload for '${value.alias}' has expired or does not exist; upload it again.`,
-          )
-      }
-      if (temporaryId && placed && !placedBy.has(temporaryId)) {
-        placedBy.set(temporaryId, placed)
-        await usedUp(temporaryId)
-      }
+      const placed = temporaryId ? all?.media.get(temporaryId) : undefined
+      if (placed === 'missing')
+        throw new TemporaryFileMissingError(
+          `The upload for '${value.alias}' has expired or does not exist; upload it again.`,
+        )
       let stored: unknown
       if (editor === IMAGE_CROPPER_EDITOR_ALIAS) {
         const incoming = (value.value ?? {}) as Record<string, unknown>

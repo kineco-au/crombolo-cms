@@ -169,7 +169,7 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
     await holdStaged(store, key, file, bytes('older'))
     const db = s.admin.server.db as Db
     const workspace = await new WorkspaceRepository(db).byKey(key)
-    await noteToPutLive(db, store, workspace as NonNullable<typeof workspace>)
+    await noteToPutLive(db, workspace as NonNullable<typeof workspace>, [file])
     const other = await connect()
     closing.push(() => other.close())
     let once = true

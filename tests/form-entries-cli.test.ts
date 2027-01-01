@@ -446,6 +446,20 @@ export const rejected = onRejected(trade, ({ values }) => wrote('rejected ' + va
   }, 120_000)
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
+  test('beside a broken route, an entry is not approved without its action (story 1283)', () => {
+    const { entry } = json<{ entry: { id: string } }>(
+      run('entries', 'add', 'trade', 'name=Cy', '-o', 'json'),
+    )
+    const route = join(here.dir, 'components', 'routes', 'helpers.ts')
+    writeFiles(here.dir, { 'components/routes/helpers.ts': 'export const format = String\n' })
+    const stopped = run('entries', 'approve', '--id', entry.id)
+    rmSync(route)
+    expect(stopped.code).not.toBe(0)
+    expect(stopped.out + stopped.err).toContain('These views cannot serve')
+    expect(run('entries', 'show', entry.id).out).not.toContain('approved')
+    expect(run('entries', 'delete', 'trade', '--where', 'name=Cy', '--yes').code).toBe(0)
+  })
+
   test('approve and reject run what the type has, show says a failure, and retry tries again', async () => {
     const add = (name: string) =>
       json<{ entry: { id: string } }>(run('entries', 'add', 'trade', `name=${name}`, '-o', 'json'))

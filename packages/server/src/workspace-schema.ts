@@ -43,6 +43,7 @@ import {
 } from '@crombolo/core'
 import {
   AnswerOutdatedError,
+  appendCacheInstruction,
   asServer,
   type BlocksAsked,
   behindError,
@@ -93,15 +94,16 @@ import {
   DefinitionWriteError,
   describeDefinitionChange,
   describeFileChange,
+  emptySyncReport,
   exportSchemaSet,
   nextSchemaVersion,
   type SchemaContentType,
   type SchemaLanguage,
+  type SchemaProblem,
   type SyncReport,
   siteFiles,
   siteFormsIn,
   syncSchema,
-  validateSchemaSet,
 } from '@crombolo/schema'
 import { isPlainFilePath } from '@crombolo/transfer'
 import { diff3Merge } from 'node-diff3'
@@ -126,7 +128,8 @@ import {
   WORKSPACE_LANGUAGES,
   writeLanguagesFile,
 } from './adapters/workspace-languages.ts'
-import { checkComponents } from './components.ts'
+import { brokenBefore, brokenBeforeWords, heldBackWords } from './broken-before.ts'
+import { type ComponentCheckReport, checkComponents } from './components.ts'
 import { type CromboloConfig, contentFilesLocked, contentLocked } from './config.ts'
 import {
   applyDatabaseFile,
@@ -156,6 +159,7 @@ import {
   unreadable,
   withMainOnly,
 } from './definition-tree.ts'
+import { type Beside, besideBroken, keyedProblems, leftOutWords } from './definitions-beside.ts'
 import { importedBySite } from './extension-process.ts'
 import {
   FileMergeRefused,
@@ -197,6 +201,7 @@ import {
   type RouteChange,
   routeChanges,
 } from './route-changes.ts'
+import { saidBeside } from './said-beside.ts'
 import { syncOptionsFor } from './schema.ts'
 import { filesHeldBack } from './schema-follow.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
@@ -210,8 +215,11 @@ import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { foldersGone, type MovedFolder, moveFolders, placeByFiles } from './type-tree.ts'
 import {
+  typesInMain,
+  typesWithNoFile,
   type UnfiledType,
   unfiledAt,
+  unfiledNotBack,
   unfiledPlace,
   unfiledText,
   unfiledTypes,
@@ -255,6 +263,10 @@ export interface FileMergePlan {
   conflicts: FileConflict[]
   /** What the merged components would break (story 377), each saying where. */
   problems: string[]
+  /** What was broken before it, in files it doesn't write: said, and stops nothing (story 1283). */
+  brokenBefore: string[]
+  /** Which of that stops it, as the live site would take only part of what it brings. */
+  heldBack?: string[]
   /** Story 769: the addresses the merge adds, takes away or changes. */
   routes: RouteChange[]
   /** Story 771: the middleware it adds, takes away or changes, with what stays off. */
@@ -478,6 +490,7 @@ export function createWorkspaceSchema(
 ) {
   const publicBytes = publicBytesFor(db, config)
   const areas = fileAreasOf(config)
+  const componentsArea = areas.find((a) => a.prefix === 'components/') as FileArea
   const areaOf = (key: string) => areas.find((a) => key.startsWith(a.prefix))
   /** A path as people read it: a definition by its place in the schema folder. */
   const shown = (key: string) =>
@@ -795,20 +808,14 @@ export function createWorkspaceSchema(
   }
 
   /**
-   * What Main's components would be with the merge's laid over them: compiled
-   * and imported, as a render does, so a component that no longer works with
-   * Main's is found before anything is written (story 377). Story 769: and what of the site's
-   * routes would change; and its middleware as merged (story 771), where a component is written.
+   * Main's components with these files laid over them, checked in a folder of their own, which is
+   * gone once `use` is done with it.
    */
-  async function componentProblems(writes: Record<string, string | null>): Promise<{
-    problems: string[]
-    routes: RouteChange[]
-    lost: string[]
-    middleware?: readonly LoadedMiddleware[]
-  }> {
-    const area = areas.find((a) => a.prefix === 'components/') as FileArea
-    const own = Object.entries(writes).filter(([key]) => key.startsWith(area.prefix))
-    if (own.length === 0) return { problems: [], routes: [], lost: [] }
+  async function checkedWith<T>(
+    files: ReadonlyArray<readonly [string, string | null]>,
+    use: (report: ComponentCheckReport, components: string) => T | Promise<T>,
+  ): Promise<T> {
+    const area = componentsArea
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     const dir = mkdtempSync(join(process.cwd(), 'output', 'workspace-merge-views-'))
     try {
@@ -825,8 +832,7 @@ export function createWorkspaceSchema(
           ? []
           : [[WORKSPACE_SCHEMA_PREFIX, join(dir, beside)] as [string, string]]),
       ]
-      const under = [...(laid.getStore() ?? [])]
-      for (const [key, text] of [...under, ...own]) {
+      for (const [key, text] of files) {
         const [prefix, place] = places.find(([start]) => key.startsWith(start)) ?? []
         if (prefix === undefined || place === undefined) continue
         const target = join(place, ...key.slice(prefix.length).split('/'))
@@ -846,6 +852,40 @@ export function createWorkspaceSchema(
         backOfficePath: config.backOfficePath,
         types: false,
       })
+      // A message names a file by where this copy of it is.
+      const problems = report.problems.map((p) => ({
+        ...p,
+        message: p.message.replaceAll(`${dir}/`, ''),
+      }))
+      return await use({ ...report, problems }, components)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  /**
+   * What Main's components would be with the merge's laid over them: compiled
+   * and imported, as a render does, so a component that no longer works with
+   * Main's is found before anything is written (story 377). Story 769: and what of the site's
+   * routes would change; and its middleware as merged (story 771), where a component is written.
+   */
+  async function componentProblems(writes: Record<string, string | null>): Promise<{
+    problems: string[]
+    /** What was broken before it, in files it doesn't write (story 1283). */
+    brokenBefore: string[]
+    /** Which of that the live site would hold what it brings back for. */
+    heldBack?: string[]
+    routes: RouteChange[]
+    lost: string[]
+    middleware?: readonly LoadedMiddleware[]
+    /** Main's, as its files have it, where one of those is broken. */
+    middlewareBefore?: readonly LoadedMiddleware[]
+  }> {
+    const area = componentsArea
+    const own = Object.entries(writes).filter(([key]) => key.startsWith(area.prefix))
+    if (own.length === 0) return { problems: [], brokenBefore: [], routes: [], lost: [] }
+    const under = [...(laid.getStore() ?? [])]
+    return checkedWith([...under, ...own], async (report, components) => {
       // Story 723: a component still importing an action the merge removes, said as that.
       const removed = own.filter(([key, text]) => text === null && isActionPath(key))
       const orphans =
@@ -861,12 +901,24 @@ export function createWorkspaceSchema(
       const named = new Set(orphans.map((o) => o.file))
       // One Main has already that no module is loaded from: nothing this publish does.
       const beyond = (file: string) => file.includes('?') && !(file in writes)
-      const problems = [
-        ...orphans,
-        ...report.problems.filter((p) => !named.has(p.file) && !beyond(p.file)),
-      ].map((p) => `${p.file}: ${p.message}`)
-      if (problems.length > 0) return { problems, routes: [], lost: [] }
-      const before = await siteRoutesNow(config)
+      const found = report.problems.filter((p) => !named.has(p.file) && !beyond(p.file))
+      const main = found.length > 0 ? await checkedWith(under, (asItIs) => asItIs) : undefined
+      const { stops, before } = brokenBefore(
+        found,
+        main?.problems ?? [],
+        new Set(own.map(([key]) => key)),
+      )
+      const heldBack = heldBackWords(
+        before,
+        own.flatMap(([key]) => (isDefinitionKey(key) ? [] : [key])),
+        config.componentMiddleware,
+      )
+      const brokenWords = heldBack.length > 0 ? [] : brokenBeforeWords(before)
+      const problems = [...orphans, ...stops].map((p) => `${p.file}: ${p.message}`)
+      if (problems.length + heldBack.length > 0)
+        return { problems, brokenBefore: brokenWords, heldBack, routes: [], lost: [] }
+      // What a broken file answered isn't taken away by this publish.
+      const routesBefore = main?.routes ?? (await siteRoutesNow(config))
       const others = routesBeside(config)
       // What of the site may call an address: its components as merged, and its scripts.
       const scripts = areas.find((a) => a.prefix === 'scripts/')
@@ -885,13 +937,13 @@ export function createWorkspaceSchema(
         }
       return {
         problems,
-        routes: routeChanges(before, report.routes, others, files),
+        brokenBefore: brokenWords,
+        routes: routeChanges(routesBefore, report.routes, others, files),
         middleware: report.middleware,
-        lost: addressesLost(before, report.routes, others),
+        ...(main ? { middlewareBefore: main.middleware } : {}),
+        lost: addressesLost(routesBefore, report.routes, others),
       }
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   }
 
   /** Story 771: what a merge does to the site's middleware, and which of it is off live and stays so. */
@@ -900,6 +952,7 @@ export function createWorkspaceSchema(
     workspaceId: number,
     writes: Record<string, string | null>,
     merged: readonly LoadedMiddleware[] | undefined,
+    asFiled?: readonly LoadedMiddleware[],
   ): Promise<Pick<FileMergePlan, 'middleware' | 'workspace'>> {
     const workspace = await handle.q
       .selectFrom('workspace')
@@ -912,7 +965,7 @@ export function createWorkspaceSchema(
     const written = new Set(Object.keys(writes).filter(isMiddlewarePath))
     if (written.size === 0 && own.on.length === 0)
       return { middleware: [], workspace: workspace.key }
-    const before = await siteMiddlewareNow(config)
+    const before = asFiled ?? (await siteMiddlewareNow(config))
     const after = merged ?? (Object.keys(writes).some(isMiddlewarePath) ? undefined : before)
     if (!after) return { middleware: [], workspace: workspace.key }
     const now = workspaceOff(off, own, after)
@@ -983,6 +1036,27 @@ export function createWorkspaceSchema(
   }
 
   /**
+   * Story 1285: a tree beside what was broken in the definitions `before` what was `written`, with
+   * the types Main has that neither defines, which are to stay as they are.
+   */
+  async function beside(
+    handle: Db,
+    tree: DefinitionTree,
+    before: () => Promise<ReadonlyMap<string, string>> | ReadonlyMap<string, string>,
+    written: ReadonlySet<string>,
+  ): Promise<Beside & { noFile: Set<string> }> {
+    const types = await typesInMain(handle)
+    const absent = typesWithNoFile(types, [tree.loaded.set])
+    if (absent.size === 0 && keyedProblems(tree).length === 0)
+      return { loaded: tree.loaded, stops: [], left: [], noFile: absent }
+    return inTree(await before(), async (was) => {
+      const stored = await exportSchemaSet(handle, tree.loaded.set.version)
+      const found = besideBroken(tree, keyedProblems(was), written, stored)
+      return { ...found, noFile: typesWithNoFile(types, [found.loaded.set, was.loaded.set]) }
+    })
+  }
+
+  /**
    * Writes the workspace's rows from its files, as a sync of its own. `deleting`: pages about
    * to be deleted in it, besides those it deletes already.
    */
@@ -992,15 +1066,42 @@ export function createWorkspaceSchema(
     deleting: readonly string[] = [],
   ): Promise<void> {
     const leaving = await leavingWith(handle, workspace.id, deleting)
+    const store = new WorkspaceFileRepository(handle)
     const definitions = withMainOnly(
-      await new WorkspaceFileRepository(handle).files(workspace.id, isDefinitionKey),
+      await store.files(workspace.id, isDefinitionKey),
       config.schemaDir,
       config.componentsDir,
     )
+    const own = (await store.changes(workspace.id)).filter(({ path }) => isDefinitionKey(path))
+    /** These without what the workspace changed. */
+    const unchanged = (files: ReadonlyMap<string, string>) => {
+      const out = new Map(files)
+      for (const { path, base } of own) {
+        if (isMainOnlyKey(path)) continue
+        if (base === null) out.delete(path)
+        else out.set(path, base)
+      }
+      return out
+    }
+    const written = new Set(own.map(({ path }) => path))
+    const files = await inTree(definitions, (tree) =>
+      withMended(handle, tree, definitions, written),
+    )
     let inUse: SyncReport['inUse']
     const unfiled = await unfiledIn(workspace, handle)
-    const refused = await inTree(definitions, async (tree) => {
-      const { contentTypes, mediaTypes = [] } = tree.loaded.set
+    const refused = await inTree(files, async (tree) => {
+      const shown = (text: string) => shownProblems(tree, [text])[0] ?? text
+      const said = (problems: Pick<SchemaProblem, 'file' | 'path' | 'message'>[]) =>
+        problems.map((p) => ({ file: shown(p.file), path: p.path, message: shown(p.message) }))
+      const found = await beside(handle, tree, () => unchanged(files), written)
+      if (found.stops.length > 0) return said(found.stops)
+      saidBeside(leftOutWords(said(found.left)))
+      const all = await typesInMain(handle)
+      for (const key of found.noFile) {
+        const one = all.get(key)
+        if (one && one.kind !== 'member' && !written.has(unfiledPlace(one))) unfiled.set(key, one)
+      }
+      const { contentTypes, mediaTypes = [] } = found.loaded.set
       const filed = new Set(
         [...contentTypes, ...mediaTypes].flatMap(({ key }) => (key ? [normaliseUuid(key)] : [])),
       )
@@ -1009,7 +1110,7 @@ export function createWorkspaceSchema(
           await new ContentTypeRepository(handle, { kind, workspace }).asInMain(key)
       const report = await syncSchema(
         handle,
-        tree.loaded,
+        found.loaded,
         {
           nodeId: boot.nodeId,
           version: stateHere(boot.nodeState).version,
@@ -1024,13 +1125,8 @@ export function createWorkspaceSchema(
       )
       if (report.action !== 'refused') return undefined
       inUse = report.inUse
-      const shown = (text: string) => shownProblems(tree, [text])[0] ?? text
       return report.problems.length > 0
-        ? report.problems.map((p) => ({
-            file: shown(p.file),
-            path: p.path,
-            message: shown(p.message),
-          }))
+        ? said(report.problems)
         : [{ file: '', path: '', message: report.reason ?? 'the definitions cannot be used' }]
     })
     if (refused) {
@@ -1040,6 +1136,22 @@ export function createWorkspaceSchema(
         : new DefinitionsRefused(refused, inUse)
     }
     await new WorkspaceRepository(handle).setSchemaBuilt(workspace.id, true)
+  }
+
+  /** Definitions with each file that is broken in them, and not `written`, as Main has it now. */
+  async function withMended(
+    handle: Db,
+    tree: DefinitionTree,
+    files: Map<string, string>,
+    written: ReadonlySet<string>,
+  ): Promise<Map<string, string>> {
+    const broken = new Set(keyedProblems(tree).map(({ file }) => file))
+    const stale = [...broken].filter((key) => files.has(key) && !written.has(key))
+    if (stale.length === 0) return files
+    const now = await sharedDefinitions(handle)
+    return new Map(
+      [...files].map(([key, text]) => [key, stale.includes(key) ? (now.get(key) ?? text) : text]),
+    )
   }
 
   /** Main's types with no file, but for those the workspace deletes (story 1166). */
@@ -1192,7 +1304,7 @@ export function createWorkspaceSchema(
       }
     const over = async <T>(use: (was: DefinitionTree) => Promise<T>) =>
       main && !unfiled ? use(await main.get()) : inTree(shared, use)
-    const noFile = await unfiledTypes(handle)
+    const noFile = await typesInMain(handle)
     await over((was) =>
       inTree(merged, (now) => {
         // A type is known by its key, so one renamed is moved too, and another of its name is not it.
@@ -1331,7 +1443,7 @@ export function createWorkspaceSchema(
       : path === WORKSPACE_LANGUAGES
         ? mainLanguagesFile(handle)
         : unfiledAt(path)
-          ? unfiledNow((await unfiledTypes(handle)).get(unfiledAt(path) as string))
+          ? unfiledNow((await typesInMain(handle)).get(unfiledAt(path) as string))
           : null
   /** Story 679: see `fileAgainstMain` below. */
   async function fileAgainstMain(
@@ -1515,7 +1627,7 @@ export function createWorkspaceSchema(
       languages && sharedText(WORKSPACE_LANGUAGES, schema) === null
         ? await mainLanguagesFile(handle)
         : null
-    const noFile = changes.some((c) => unfiledAt(c.path)) ? await unfiledTypes(handle) : undefined
+    const noFile = changes.some((c) => unfiledAt(c.path)) ? await typesInMain(handle) : undefined
     const nowOf = (key: string) =>
       isDatabaseFile(key)
         ? (rows.get(key) ?? null)
@@ -1731,6 +1843,7 @@ export function createWorkspaceSchema(
       if (RANK[found.class as ChangeClass] > RANK[change]) change = found.class as ChangeClass
     // What Main's definitions would refuse of the merged ones, found before anything is written.
     const definitions = definitionWrites(writes)
+    const leftOut: string[] = []
     const refusals: string[] = misplaced.map(
       (path) =>
         `${JSON.stringify(path)} is not written as one place inside the site, so it is not published. Discard it from the workspace.`,
@@ -1786,22 +1899,26 @@ export function createWorkspaceSchema(
         found.says = [found.says, ...wait.map((one) => typeWaitedFor(one))].join(' ')
       }
     if (definitions.length > 0 && conflicts.length === 0 && !languagesOut?.refusals.length)
-      refusals.push(
-        ...(await inTree((await mergedDefinitions(handle, definitions, change)).files, (tree) =>
-          shownProblems(
-            tree,
-            refusalWords({
-              problems: [...tree.loaded.problems, ...validateSchemaSet(tree.loaded.set)],
-            }),
-          ),
-        )),
-      )
+      await inTree((await mergedDefinitions(handle, definitions, change)).files, async (tree) => {
+        const written = new Set(definitions.map(([key]) => key))
+        const found = await beside(handle, tree, () => sharedDefinitions(handle), written)
+        refusals.push(...shownProblems(tree, refusalWords({ problems: found.stops })))
+        leftOut.push(...shownProblems(tree, leftOutWords(found.left)))
+      })
     return {
       writes,
       conflicts,
       problems: components.problems,
+      brokenBefore: [...components.brokenBefore, ...leftOut],
+      heldBack: components.heldBack ?? [],
       routes: components.routes,
-      ...(await mergedMiddleware(handle, workspaceId, writes, components.middleware)),
+      ...(await mergedMiddleware(
+        handle,
+        workspaceId,
+        writes,
+        components.middleware,
+        components.middlewareBefore,
+      )),
       refusals,
       ...(inUse.length > 0 ? { inUse } : {}),
       ...(waiting.length > 0 ? { waiting } : {}),
@@ -1993,17 +2110,25 @@ export function createWorkspaceSchema(
       plan.versioned = [settings, files.get(settings) ?? null]
       folders = await foldersGone(tx, moved, new Set(files.keys()))
       await moveFolders(tx, folders)
+      const written = new Set(definitions.map(([key]) => key))
       const report = await inTree(files, async (tree) => {
+        const found = await beside(tx, tree, () => sharedDefinitions(tx), written)
+        if (found.stops.length > 0)
+          return emptySyncReport('refused', {
+            reason: 'the schema has problems',
+            problems: found.stops,
+          })
+        const noFile = new Set([...found.noFile, ...(await unfiledTypes(tx)).keys()])
         const report = await syncSchema(
           tx,
-          tree.loaded,
+          found.loaded,
           { nodeId: boot.nodeId, version: next, revision: config.schemaRevision },
           {
             ...syncOptionsFor(config),
             leaving,
             unfiled: new Set(
-              [...(await unfiledTypes(tx)).values()]
-                .filter((one) => plan.writes[unfiledPlace(one)] !== null)
+              [...(await typesInMain(tx)).values()]
+                .filter((one) => noFile.has(one.key) && plan.writes[unfiledPlace(one)] !== null)
                 .map(({ key }) => key),
             ),
             running: true,
@@ -2051,7 +2176,11 @@ export function createWorkspaceSchema(
     // Story 392: the dictionary goes into Main's rows, with the merge; story 544: the
     // settings once the pages are in, as they name media the workspace made.
     const dictionary = plan.writes[WORKSPACE_DICTIONARY]
-    if (typeof dictionary === 'string') await applyDictionaryLines(tx, dictionary)
+    if (typeof dictionary === 'string') {
+      await applyDictionaryLines(tx, dictionary)
+      // Its words are in the pages every server holds.
+      await appendCacheInstruction(tx, { kind: 'content', payload: { dictionary: true } })
+    }
     const settings = inApplyOrder(
       tx,
       Object.entries(plan.writes).filter(([key]) => isSettingsFile(key)),
@@ -2132,9 +2261,7 @@ export function createWorkspaceSchema(
         writes,
         befores,
         languages: [],
-        refusals: [
-          `The type "${fileName(unfiled.before, unfiled.path)}" had no file, so its deletion can’t be undone.`,
-        ],
+        refusals: [unfiledNotBack(fileName(unfiled.before, unfiled.path))],
       }
     for (const { path, before, after } of files) {
       writes[path] = before

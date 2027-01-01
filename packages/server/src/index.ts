@@ -248,11 +248,11 @@ export {
   importNote,
   importWorkspaceName,
   type KeepingEdits,
-  NOT_COVERED,
   type NothingStaged,
   type StagedContent,
   type StagedImport,
 } from './import-staging.ts'
+export { type WrittenToMain, writtenToMain } from './import-to-main.ts'
 export {
   type Intercept,
   type InterceptedRun,
@@ -469,6 +469,11 @@ export * from './two-factor.ts'
 export * from './type-template-rename.ts'
 export { readingWorkspaceFiles } from './type-tree.ts'
 export * from './type-uses.ts'
+export {
+  type TypesGivenFiles,
+  type TypeWithNoFile,
+  typesGivenFiles,
+} from './types-given-files.ts'
 export * from './udt.ts'
 export * from './undo.ts'
 export * from './upgrade-holding.ts'

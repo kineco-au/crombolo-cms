@@ -11,9 +11,9 @@ import {
   newerByVersionAlone,
 } from '@crombolo/schema'
 import { type CromboloConfig, type ServerHandle, syncSchemaDirectory } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, resumed, V1 } from './support/harness.ts'
+import { inWorkspace } from './support/in-main.ts'
 import { writeFiles } from './support/schema-files.ts'
 import { secondServer } from './support/second-server.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
@@ -73,7 +73,6 @@ describe(`a definition saved, and its server started again (${dialectUnderTest},
 
   beforeEach(async () => {
     s = await operationsSite()
-    aboutMain('1119')
   })
   afterEach(async () => {
     for (const other of others.splice(0)) await other.close()
@@ -221,6 +220,7 @@ describe(`a definition saved, and its server started again (${dialectUnderTest},
 
   test('newer files deployed after a save still need a restart', async () => {
     const beside = await joined('beside')
+    const late = await s.opened('Late')
     await withField(s.h)
     const disk = copied()
     const type = readFileSync(join(disk, TYPE_FILE), 'utf8')
@@ -240,15 +240,22 @@ describe(`a definition saved, and its server started again (${dialectUnderTest},
     expect(report.action).toBe('applied')
     await beside.server.poll()
     expect(await healthOf(beside.server)).toMatchObject({ restart: true })
-    const save = await beside.h.post(`${V1}/document`, s.body('document', 'Late'))
+    const there = inWorkspace(beside.h, late)
+    const save = await there.post(`${V1}/document`, s.body('document', 'Late'))
     expect(save.status).toBe(409)
     expect(existsSync(join(s.root, TYPE_FILE))).toBe(true)
   })
 
   test('the state a release before left beside such a save is told the same way', async () => {
     const beside = await joined('beside')
+    const { version: was } = await currentSchemaState(s.db)
     await withField(s.h)
-    // As 0.117.0 and before kept it: the definitions with the version of their files.
+    // As 0.117.0 and before kept it: the version from before, the definitions with their files'.
+    await s.db.q
+      .updateTable('schema_state')
+      .set({ version: was })
+      .where('id', '=', (await currentSchemaState(s.db)).id)
+      .execute()
     const { set } = loadSchemaDirectory(join(s.root, 'schema'), {
       componentsDir: join(s.root, 'components'),
     })

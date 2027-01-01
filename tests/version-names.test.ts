@@ -10,6 +10,7 @@ import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { ORIGIN, V1 } from './support/harness.ts'
 import { DA, EN } from './support/language-site.ts'
+import { undo, undone } from './support/undone.ts'
 import { API, type Kind, type Names, versionNamesSite } from './support/version-names.ts'
 
 setDefaultTimeout(60_000)
@@ -198,15 +199,14 @@ describe(`a change that renames a page in one language (${dialectUnderTest})`, (
     expect(found.compared.rows.filter((r) => !r.same)).toMatchObject([
       { property: '@name', culture: DA, from: 'Hjem', to: 'Forår' },
     ])
-    await s.ok(await s.call('POST', `${API}/changes/${s.change}/revert`, {}))
+    await undone(s.h, s.change)
     expect(await s.now()).toEqual({ [EN]: 'Home', [DA]: 'Hjem' })
   })
 
-  test('is opened again in a workspace with the name it gave', async () => {
+  test('is back in the undo of its undo, with the name it gave', async () => {
     const s = await renamed()
-    const { workspace } = (await (
-      await s.ok(await s.call('POST', `${API}/changes/${s.change}/revert`, { toWorkspace: true }))
-    ).json()) as { workspace: string }
-    expect(await s.now(workspace)).toEqual({ [EN]: 'Home', [DA]: 'Forår' })
+    const { revertId } = await undone(s.h, s.change)
+    const again = await undo(s.h, revertId)
+    expect(await s.now(again.change?.key)).toEqual({ [EN]: 'Home', [DA]: 'Forår' })
   })
 })

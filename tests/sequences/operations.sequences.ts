@@ -22,6 +22,7 @@ import {
   waitsFor,
   withDays,
 } from '../support/operation-sequences.ts'
+import { leavesUndoIn, withUndoLeft } from '../support/operation-undo.ts'
 import { foundAt, SEEDS_ONLY } from '../support/seeds-found.ts'
 
 const number = (name: string, or: number) => Number(Bun.env[`CROMBOLO_SEQUENCES_${name}`] ?? or)
@@ -52,7 +53,8 @@ test(`sequences of operations (${dialectUnderTest}, story 938)`, async () => {
   for (let n = 0; n < COUNT && Date.now() < UNTIL && causes.size < MOST; n++) {
     const seed = FIRST + n * STEP
     const between = betweenOf(seed, dialectUnderTest)
-    const chosen = sequenceOf(seed)
+    const drawn = sequenceOf(seed)
+    const chosen = leavesUndoIn(seed) ? withUndoLeft(drawn, 1 + (seed % 2)) : drawn
     const sequence = {
       ...(daysOf(seed) ? withDays(chosen) : chosen),
       ahead: aheadOf(seed),

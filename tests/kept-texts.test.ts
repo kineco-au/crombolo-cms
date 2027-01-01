@@ -391,7 +391,8 @@ describe('one way to store and collect', () => {
     expect(await matching(names)).toEqual({
       'packages/cli/src/support/upgrade-layout.ts': 1,
       'packages/cli/src/support/upgrade-workspaces.ts': 1,
-      'packages/data/src/repositories/changes.ts': 5,
+      // Two hand on a text its row already names: what a start-up found, taken into a declared import.
+      'packages/data/src/repositories/changes.ts': 7,
       'packages/data/src/repositories/site-files.ts': 3,
       'packages/data/src/repositories/workspace-files.ts': 6,
       'packages/server/src/workspace-copy.ts': 1,

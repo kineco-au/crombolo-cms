@@ -56,10 +56,50 @@ export const SCHEDULING_WORDS = {
   nobody: 'No group may publish all of it.',
 }
 
+/**
+ * Whether this reader settles its conflicts: those of a change with no workspace, whoever may act on
+ * it; of one from another site, whoever may apply it. Pure.
+ *
+ * @param {any} [workspace]
+ */
+export function settlesConflicts({ staged, changeOnly, member, mayPublish, covered } = {}) {
+  if (staged === true) return mayPublish === true || covered === true
+  return changeOnly !== true || member === true
+}
+
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** What stands between a change from another site and *Apply*. */
-export const settleFirst = (n) => `Settle ${count(n, 'conflict')} first.`
+export const settleFirst = (n) => `Resolve ${count(n, 'conflict')} first.`
+
+/**
+ * Why its conflicts can't be answered as it stands, and what to do first where this reader may:
+ * empty where they can be. Pure.
+ *
+ * @param {About} about
+ * @param {any} [request]
+ */
+export function resolvedAfter(about, request) {
+  const { workspace } = about
+  switch (schedulingState(about)) {
+    case 'waiting':
+      return `Waiting for approval.${request?.can?.withdraw ? ' Withdraw it to resolve this.' : ''}`
+    case 'scheduled':
+    case 'cannot-publish':
+    case 'not-published':
+      return `Scheduled.${workspace?.goLive?.mayUnschedule ? ' Unschedule it to resolve this.' : ''}`
+    case 'held':
+      return "Approved, so it can't be changed."
+    case 'requested':
+      return "Requested, so it can't be changed."
+    case 'in-release':
+      return workspace?.changeOnly || workspace?.staged
+        ? `It is in the release “${workspace.release?.name}”: take it out first.`
+        : ''
+    default:
+      return ''
+  }
+}
 
 /** A page's name, with its languages where they do not all go the same way. */
 const namedIn = (page, which) => {

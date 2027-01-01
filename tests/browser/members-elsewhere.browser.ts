@@ -9,7 +9,12 @@
  * Story 830: the site's own code saying it needs attention shows as a badge after its name.
  */
 import type { APIRequestContext } from '@playwright/test'
-import { contentSiteAccount, onContentSite, signInToContentSite } from './content-site.ts'
+import {
+  contentSiteAccount,
+  onContentSite,
+  signInToContentSite,
+  WORKSPACES,
+} from './content-site.ts'
 import {
   CONTENT_SITE_URL,
   expect,
@@ -90,22 +95,41 @@ test('renaming a member group renames it there, and the pages here that name it 
   const types = JSON.parse(
     (await onContentSite(page, 'GET', '/document-type/allowed-at-root?skip=0&take=10')).text,
   )
-  const created = await onContentSite(page, 'POST', '/document', {
-    documentType: { id: types.items[0].id },
-    template: null,
-    parent: null,
-    values: [],
-    variants: [{ culture: null, segment: null, name: unique('Members only') }],
-  })
+  const opened = await onContentSite(page, 'POST', WORKSPACES, { name: 'Set up' })
+  expect(opened.status, opened.text).toBe(201)
+  const { key: workspace } = JSON.parse(opened.text) as { key: string }
+  const created = await onContentSite(
+    page,
+    'POST',
+    '/document',
+    {
+      documentType: { id: types.items[0].id },
+      template: null,
+      parent: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: 'Members only' }],
+      variants: [{ culture: null, segment: null, name: unique('Members only') }],
+    },
+    workspace,
+  )
   expect(created.status, created.text).toBe(201)
   const pageKey = created.made as string
-  const rule = await onContentSite(page, 'POST', `/document/${pageKey}/public-access`, {
-    memberUserNames: [],
-    memberGroupNames: [groupName],
-    loginDocument: { id: pageKey },
-    errorDocument: { id: pageKey },
-  })
+  const rule = await onContentSite(
+    page,
+    'POST',
+    `/document/${pageKey}/public-access`,
+    {
+      memberUserNames: [],
+      memberGroupNames: [groupName],
+      loginDocument: { id: pageKey },
+      errorDocument: { id: pageKey },
+    },
+    workspace,
+  )
   expect(rule.status, rule.text).toBe(201)
+  const live = await onContentSite(page, 'POST', `${WORKSPACES}/${workspace}/publish`, {
+    accept: [],
+  })
+  expect(live.status, live.text).toBe(200)
 
   await page.goto(
     `${CONTENT_SITE_URL}/crombolo/section/member-management/workspace/member-group/edit/${group}`,

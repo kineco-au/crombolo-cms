@@ -1,5 +1,5 @@
 /**
- * Everything that saves a definition or a component of Main as files, its server killed on the way:
+ * Everything that Main still saves as files, its server killed on the way:
  * the database and the files have all of it once it is started again, or none (story 1097).
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -9,7 +9,6 @@ import { atStopPoints, type StopPoint } from '@crombolo/core'
 import {
   ContentTypeRepository,
   currentSchemaState,
-  DataTypeRepository,
   type Db,
   ExtensionItemRepository,
   readAllWorkflows,
@@ -22,7 +21,7 @@ import { filesHands, MAIN_FILES } from '../packages/server/src/main-files.ts'
 import { giveSchemaFiles, schemaOfDatabase } from '../packages/server/src/site-schema.ts'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, V1 } from './support/harness.ts'
+import { BACKOFFICE } from './support/harness.ts'
 import type { Cleanup } from './support/one-language-sites.ts'
 import { stoppable } from './support/stops.ts'
 
@@ -44,23 +43,16 @@ export const ${alias} = workflow({
   stages: [{ alias: 'edit', name: 'Edit', approvers: ['editor'] }],
 })
 `
-const middleware = (
-  name: string,
-  order: number,
-) => `import { defineRequestMiddleware } from '@crombolo/common'
+const PATRON = `import { memberType } ${S}
 
-export const ${name} = defineRequestMiddleware({ name: '${name}', order: ${order} }, (_request, next) => next())
+export const patron = memberType({ name: 'Patron', properties: {} })
 `
 
 const FILES = {
   'components/workflows/legal.ts': workflow('legal', 'Legal'),
   'components/workflows/editorial.ts': workflow('editorial', 'Editorial'),
   'components/content-types/note.tsx': 'export default () => <p>A note</p>\n',
-  'components/parts/noted.tsx':
-    "import Note from '../content-types/note.tsx'\n\nexport const Noted = () => <Note />\n",
-  'components/parts/heading.tsx': 'export const Heading = () => <h1>One</h1>\n',
-  'components/middleware/first.ts': middleware('first', 10),
-  'components/middleware/second.ts': middleware('second', 20),
+  'schema/member-types/patron.type.ts': PATRON,
 }
 
 type Site = Awaited<ReturnType<typeof stoppable>>
@@ -77,15 +69,10 @@ interface Work {
   points?: StopPoint[]
 }
 
-const typeKey = async (s: Site, alias: string) =>
-  (await new ContentTypeRepository(s.h.server.db).byAlias(alias))?.key
 const workflowNames = async (db: Db) =>
   (await readAllWorkflows(db))
     .map(({ workflow: { name, enabled } }) => [name, enabled !== false])
     .sort()
-const recorded = (path: string) => async (db: Db) =>
-  (await db.q.selectFrom('change_item').select('path').where('path', '=', path).execute()).length >
-  0
 
 const BOTH = [
   ['Editorial', true],
@@ -172,38 +159,17 @@ const WORKS: Work[] = [
     after: { row: [false, 0], file: [false, false] },
   },
   {
-    name: 'a definition’s own code saved',
+    name: 'a member type’s own code saved',
     ask: async (s) => ({
       method: 'PUT',
-      path: `${API}/types/data/${(await new DataTypeRepository(s.h.server.db).byAlias('pageBlocks'))?.key}/source`,
-      body: {
-        content: readFileSync(
-          join(s.root, 'components/data-types/pageBlocks.type.ts'),
-          'utf8',
-        ).replace("name: 'Page blocks'", "name: 'Blocks of a page'"),
-      },
+      path: `${API}/types/member/${(await new ContentTypeRepository(s.h.server.db, { kind: 'member' }).byAlias('patron'))?.key}/source`,
+      body: { content: PATRON.replace("name: 'Patron'", "name: 'Friend'") },
     }),
-    row: async (db) => (await new DataTypeRepository(db).byAlias('pageBlocks'))?.name,
-    file: (text) => text('components/data-types/pageBlocks.type.ts')?.includes('Blocks of a page'),
-    before: { row: 'Page blocks', file: false },
-    after: { row: 'Blocks of a page', file: true },
-  },
-  {
-    name: 'a type made another kind, its template kept',
-    ask: async (s) => ({
-      method: 'POST',
-      path: `${API}/types/${await typeKey(s, 'note')}/kind`,
-      body: { to: 'compositions', template: 'keep' },
-    }),
-    row: recorded('components/content-types/note.type.ts'),
-    file: (text) => [
-      text('components/content-types/note.type.ts')?.includes('composition('),
-      text('components/content-types/note.tsx') !== undefined,
-      text('components/shared/note.tsx') !== undefined,
-      text('components/parts/noted.tsx')?.includes('shared/note.tsx'),
-    ],
-    before: { row: false, file: [false, true, false, false] },
-    after: { row: true, file: [true, false, true, true] },
+    row: async (db) =>
+      (await new ContentTypeRepository(db, { kind: 'member' }).byAlias('patron'))?.name,
+    file: (text) => text('schema/member-types/patron.type.ts')?.includes('Friend'),
+    before: { row: 'Patron', file: false },
+    after: { row: 'Friend', file: true },
   },
   {
     name: 'an import in Settings',
@@ -224,52 +190,6 @@ const WORKS: Work[] = [
     file: (text) => text('schema/user-groups/critics.ts') !== undefined,
     before: { row: 0, file: false },
     after: { row: 1, file: true },
-  },
-  {
-    name: 'a component saved',
-    ask: async () => ({
-      method: 'PUT',
-      path: `${V1}/partial-view/${enc('/parts/heading.tsx')}`,
-      body: { content: 'export const Heading = () => <h1>Two</h1>\n' },
-    }),
-    row: recorded('components/parts/heading.tsx'),
-    file: (text) => text('components/parts/heading.tsx')?.includes('Two'),
-    before: { row: false, file: false },
-    after: { row: true, file: true },
-  },
-  {
-    name: 'a component renamed',
-    ask: async () => ({
-      method: 'PUT',
-      path: `${V1}/partial-view/${enc('/parts/heading.tsx')}/rename`,
-      body: { name: 'title.tsx' },
-    }),
-    row: async (db) => [
-      await recorded('components/parts/heading.tsx')(db),
-      await recorded('components/parts/title.tsx')(db),
-    ],
-    file: (text) =>
-      ['heading', 'title'].map((one) => text(`components/parts/${one}.tsx`) !== undefined),
-    before: { row: [false, false], file: [true, false] },
-    after: { row: [true, true], file: [false, true] },
-  },
-  {
-    name: 'a middleware moved',
-    ask: async () => ({
-      method: 'POST',
-      path: `${API}/middleware/move`,
-      body: { name: 'second', direction: 'up' },
-    }),
-    row: async (db) => [
-      await recorded('components/middleware/first.ts')(db),
-      await recorded('components/middleware/second.ts')(db),
-    ],
-    file: (text) =>
-      ['first', 'second'].map(
-        (one) => text(`components/middleware/${one}.ts`)?.match(/order: (\d+)/)?.[1],
-      ),
-    before: { row: [false, false], file: ['10', '20'] },
-    after: { row: [true, true], file: ['20', '10'] },
   },
 ]
 

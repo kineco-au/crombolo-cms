@@ -6,6 +6,7 @@ import {
   listSections,
   moreToShow,
 } from '../packages/backoffice-host/plugin/changes-list-model.js'
+import { undoWords } from '../packages/cli/src/support/change-states.ts'
 
 const NOW = Date.parse('2026-12-30T12:00:00Z')
 const tom = { key: 'tom', name: 'Tom Reyes' }
@@ -22,6 +23,19 @@ describe('a change in the list', () => {
       opens: { change: 'c1' },
     })
     expect(waits({ owner: { key: 'ME', name: 'Priya' } }).about).toBe('1 page edited · You')
+  })
+
+  test('names the change it undoes, and the one that undid it', () => {
+    expect(row({ stands: 'published', undoes: { id: 'c0', name: 'Autumn' } }).about).toBe(
+      '1 page edited · Tom Reyes · Undoes “Autumn”',
+    )
+    expect(row({ stands: 'published', undoneBy: { id: 'c2', name: null } }).about).toBe(
+      '1 page edited · Tom Reyes · Undone by “A change”',
+    )
+    expect(
+      undoWords({ undoes: { id: 'c0', name: 'Autumn' }, undoneBy: { id: 'c2', name: null } }),
+    ).toEqual(['undoes "Autumn"  c0', 'undone by "a change"  c2'])
+    expect(undoWords({})).toEqual([])
   })
 
   test('that is a workspace’s says so, in its colour, and opens the workspace', () => {

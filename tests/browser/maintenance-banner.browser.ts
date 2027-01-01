@@ -4,6 +4,7 @@
  * by itself when the pause's time passes.
  */
 import { expect, settle, signIn, test } from './fixtures.ts'
+import { endsWithTheWindow } from './room.ts'
 
 const ROUTE = '/crombolo/crombolo/api/maintenance'
 
@@ -49,10 +50,13 @@ test('an administrator sees each state of a site short of memory there (story 69
   ]) {
     answer = { paused: null, memory }
     await expect(lines).toHaveText([words as string], { timeout: 15_000 })
+    await endsWithTheWindow(page, 40)
   }
   // Below editing paused, when both show.
   answer = { paused: { reason: 'Deploying', until: null }, memory: 'short' }
   await expect(lines).toHaveCount(2, { timeout: 15_000 })
+  await endsWithTheWindow(page, 80)
   answer = { paused: null }
   await expect(lines).toHaveCount(0, { timeout: 15_000 })
+  await endsWithTheWindow(page, 0)
 })

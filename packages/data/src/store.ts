@@ -6,9 +6,10 @@
 
 export { afterCommit } from './after-commit.ts'
 export * from './after-standing.ts'
-export { insideTransaction, writingIn } from './ambient.ts'
+export { insideTransaction, type StoreWatch, storeAsked, writingIn } from './ambient.ts'
 export * from './analytics-figures.ts'
 export * from './audit.ts'
+export { beforehand, TIMES_RUN, withBeforehand } from './beforehand.ts'
 export * from './block-languages.ts'
 export * from './busy.ts'
 export * from './change-report.ts'
@@ -63,6 +64,7 @@ export * from './repositories/data-types.ts'
 export * from './repositories/deleted-from-bin.ts'
 export * from './repositories/delivery-member-tokens.ts'
 export * from './repositories/dictionary.ts'
+export * from './repositories/differs-since.ts'
 export * from './repositories/document-listing.ts'
 export * from './repositories/documents.ts'
 export * from './repositories/domains.ts'
@@ -195,3 +197,12 @@ export * from './url-options.ts'
 export * from './workflow-store.ts'
 export { heldIn, notHeld, pageTogether } from './workspace-held.ts'
 export * from './workspace-keys.ts'
+export {
+  evenPublished,
+  namesWorkspace,
+  namingWorkspaces,
+  OF_WORKSPACES,
+  PUBLISHED_ALREADY,
+  WorkspacePublishedError,
+  writesToWorkspaces,
+} from './workspace-open.ts'

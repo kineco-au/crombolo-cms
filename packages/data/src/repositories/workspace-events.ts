@@ -50,10 +50,24 @@ export interface ConflictedItem {
 export interface MergedPage {
   key: string
   name: string
-  did: 'published' | 'unpublished' | 'changed' | 'moved' | 'deleted'
+  did: 'published' | 'unpublished' | 'changed' | 'moved' | 'sorted' | 'deleted'
   /** Absent for a page that does not vary by language. */
   cultures?: string[]
 }
+
+/** Story 1119: what a publish's event says of the change it made, besides its key and name. */
+export interface ToldOfChange {
+  /** The changes not reported served that what it published uses, and what for (story 395). */
+  needs: Array<{
+    key: string
+    name: string | null
+    items: Array<{ kind: string; alias: string }>
+  }>
+  /** The last to approve it, where a workflow did (story 413). */
+  approvedBy?: { key: string; name: string }
+}
+
+export type AnnouncedChange = { key: string; name: string | null } & Partial<ToldOfChange>
 
 /** The most pages a merge's event names; `pagesMore` counts the rest. */
 export const MERGED_PAGES_MOST = 1000
@@ -95,7 +109,7 @@ export async function recordWorkspaceEvent(
   workspace: WorkspaceFacts,
   more: {
     by?: string | null
-    change?: { key: string; name: string | null }
+    change?: AnnouncedChange
     items?: ConflictedItem[]
     pages?: readonly MergedPage[]
     /** Story 788: when it goes live, or went live, and why it did not or can't. */

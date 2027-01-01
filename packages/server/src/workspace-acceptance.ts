@@ -6,6 +6,7 @@
 import {
   draftAgreement,
   IN_RECYCLE_BIN,
+  KEEP_IT_THERE,
   type LossCounts,
   lossAccepted,
   lossVersion,
@@ -40,6 +41,8 @@ export interface Loss extends Partial<AffectedItems> {
 export interface WeighedLoss extends Loss {
   /** What `version` ends with, where more goes than is counted. */
   seen?: string
+  /** What `version` ends with too, where what goes was moved since (story 1302). */
+  place?: string
   /** What accepting it accepts: its counts, or the draft it publishes; '' for its name alone. */
   version: string
   /** The page it deletes, which the approval of that page's workflow decides. */
@@ -69,7 +72,7 @@ export const lossKey = (id: string): string =>
     : `${id.slice(0, 200)}#${new Bun.CryptoHasher('sha1').update(id).digest('hex')}`
 
 export const countsOf = (
-  item: Partial<AffectedItems> & { seen?: string },
+  item: Partial<AffectedItems> & { seen?: string; place?: string },
 ): LossCounts | undefined =>
   item.pages === undefined
     ? undefined
@@ -79,6 +82,7 @@ export const countsOf = (
         members: item.members ?? 0,
         libraryItems: item.libraryItems ?? 0,
         ...(item.seen ? { seen: item.seen } : {}),
+        ...(item.place ? { place: item.place } : {}),
       }
 
 /** The kinds of loss that are a page's, beside those of the definitions and files. */
@@ -95,7 +99,12 @@ const OF_ITEM: Partial<Record<string, (name: string) => string>> = {
 }
 
 /** Story 913: "12 pages go with it"; nothing where none do. Story 926: so do newer drafts. */
-function goingWords(counts: LossCounts): { loses?: string } {
+function goingWords(counts: LossCounts, also?: string): { loses?: string } {
+  const { loses } = alongWords(counts)
+  return also ? { loses: loses ? `${loses}. ${also}` : also } : loses ? { loses } : {}
+}
+
+function alongWords(counts: LossCounts): { loses?: string } {
   const said = countWords(counts)
   if (said === '') return counts.seen ? { loses: 'Changes not published go with it' } : {}
   const one = counts.pages + counts.media + counts.libraryItems === 1
@@ -162,10 +171,12 @@ export function lossesOf(
     out.push({
       id: f.id,
       kind,
-      title: OF_ITEM[kind]?.(f.name) ?? titleOf({ says }),
+      title: f.title ?? OF_ITEM[kind]?.(f.name) ?? titleOf({ says }),
       says,
       ...(page ? { undo: { page, name: f.name } } : {}),
-      ...(f.counts ? { ...f.counts, ...goingWords(f.counts) } : {}),
+      ...(f.counts
+        ? { ...f.counts, ...goingWords(f.counts, f.counts.place ? KEEP_IT_THERE : undefined) }
+        : {}),
       version: f.counts
         ? lossVersion(f.counts)
         : draft === undefined || draft === null
@@ -182,6 +193,7 @@ export const shownLoss = ({
   version,
   deletes: _deletes,
   seen: _seen,
+  place: _place,
   ...loss
 }: WeighedLoss): Loss => ({
   ...loss,

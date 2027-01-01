@@ -1,6 +1,10 @@
 /** Story 833: what the back office says and offers before a published workspace is undone. */
 import { describe, expect, test } from 'bun:test'
-import { undoDialog, undoneLine } from '../packages/backoffice-host/plugin/change-undo-model.js'
+import {
+  UNDO_WORDS,
+  undoDialog,
+  undoneLine,
+} from '../packages/backoffice-host/plugin/change-undo-model.js'
 
 const preview = {
   items: [
@@ -9,8 +13,7 @@ const preview = {
     { name: 'stylesheets/sale.css', becomes: 'removed' },
   ],
   covered: [],
-  inWorkspace: false,
-  mayChoose: false,
+  inWorkspace: true,
   inTheWay: [],
   says: [],
 }
@@ -20,7 +23,7 @@ const labels = (model: { close: string; actions: Array<{ label: string }> }) => 
 ]
 
 describe('the undo dialog', () => {
-  test('at once: what becomes of each thing', () => {
+  test('what becomes of each thing, in a change to publish', () => {
     const model = undoDialog('Spring sale', preview)
     expect(model.title).toBe('Undo Spring sale?')
     expect(model.rows.map((r: { says: string }) => r.says)).toEqual([
@@ -28,6 +31,7 @@ describe('the undo dialog', () => {
       'To the recycle bin',
       'Removed',
     ])
+    expect(model.lines).toEqual([UNDO_WORDS.held])
     expect(labels(model)).toEqual(['Cancel', 'Undo'])
     expect(model.actions[0]?.body).toEqual({})
   })
@@ -49,15 +53,6 @@ describe('the undo dialog', () => {
     })
     expect(back.rows).toEqual([])
     expect(back.notBack?.rows).toEqual([{ name: 'Danish', says: 'What was in it' }])
-    const held = undoDialog('Spring sale', { ...preview, inWorkspace: true, notBack })
-    expect(held.notBack?.rows).toEqual([{ name: 'About', says: 'Its draft' }])
-    // Where the person chooses, a draft is lost in a workspace alone.
-    const chosen = undoDialog(
-      'Spring sale',
-      { ...preview, mayChoose: true, notBack: [] },
-      { notBack },
-    )
-    expect(chosen.notBack?.rows).toEqual([{ name: 'About', says: 'Its draft, in a workspace' }])
   })
 
   test('how many come back below what was deleted, and what is left (story 931)', () => {
@@ -65,7 +60,7 @@ describe('the undo dialog', () => {
     const items = [{ name: 'Offers', becomes: 'back', below: 12 }]
     const model = undoDialog('Tidy up', { ...preview, items, left })
     expect(model.rows).toEqual([{ name: 'Offers', says: 'Goes back, with 12 below it' }])
-    expect(model.lines).toEqual(left)
+    expect(model.lines).toEqual([UNDO_WORDS.held, ...left])
   })
 
   test('what is live again, and in which languages (story 1162)', () => {
@@ -80,28 +75,31 @@ describe('the undo dialog', () => {
   })
 
   test('a language that goes: what is in it is said, and what was said is accepted', () => {
+    const atOnce = 'member-types/member.type.ts is changed in Main.'
     const goes = [{ says: 'Dutch is used by 1 page.', accept: 'language-values-dropped:nl@1' }]
     const items = [{ name: 'Dutch', becomes: 'removed' }]
-    const model = undoDialog('Dutch', { ...preview, items, goes, mayChoose: true })
-    expect(model.lines).toEqual(['Dutch is used by 1 page.'])
+    const model = undoDialog('Dutch', { ...preview, items, goes, atOnce })
+    expect(model.lines).toEqual([atOnce, 'Dutch is used by 1 page.'])
     expect(model.rows).toEqual([{ name: 'Dutch', says: 'Removed' }])
     expect(model.actions.map((a: { body: object }) => a.body)).toEqual([
       { accept: ['language-values-dropped:nl@1'] },
-      { inWorkspace: true },
     ])
   })
 
-  test('covered: named, and only in a workspace; an administrator has both', () => {
+  test('covered: named, for an administrator as for anyone', () => {
     const covered = [{ workflow: 'Editorial review', items: ['Home', 'Offers'] }]
-    const held = undoDialog('Spring sale', { ...preview, covered, inWorkspace: true })
-    expect(held.lines).toEqual(['Editorial review covers Home and Offers.'])
-    expect(labels(held)).toEqual(['Cancel', 'Undo in a workspace'])
-    expect(held.actions[0]?.body).toEqual({ inWorkspace: true })
-    expect(labels(undoDialog('Spring sale', { ...preview, covered, mayChoose: true }))).toEqual([
-      'Cancel',
-      'Undo now',
-      'Undo in a workspace',
-    ])
+    const model = undoDialog('Spring sale', { ...preview, covered })
+    expect(model.lines).toEqual([UNDO_WORDS.held, 'Editorial review covers Home and Offers.'])
+    expect(labels(model)).toEqual(['Cancel', 'Undo'])
+  })
+
+  test('at once, where no workspace holds something in it: why, and all that changes', () => {
+    const atOnce = 'member-types/member.type.ts is changed in Main.'
+    const model = undoDialog('Spring sale', { ...preview, inWorkspace: false, atOnce })
+    expect(model.lines).toEqual([atOnce])
+    expect(model.rows).toHaveLength(3)
+    expect(labels(model)).toEqual(['Cancel', 'Undo now'])
+    expect(model.actions[0]?.kind).toBe('danger')
   })
 
   test('changed again since: what by, and nothing but Close', () => {

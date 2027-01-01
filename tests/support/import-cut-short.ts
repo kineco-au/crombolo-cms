@@ -83,7 +83,8 @@ export async function brought(
     config,
     {
       ...{ bundle, installTemplates: true, installCode: true, replaceFiles: true },
-      ...{ resolveAll: 'take-bundle', backupTaken: true },
+      // Main takes no other straight into it, and keeps no draft of it (stories 1119 and 1121).
+      ...{ resolveAll: 'take-bundle', backupTaken: true, firstContent: true, publish: true },
       ...how,
     },
     { vouchedBy: 'site' },

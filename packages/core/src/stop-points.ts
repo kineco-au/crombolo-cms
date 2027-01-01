@@ -26,6 +26,8 @@ export type StopPoint =
   | 'redirects:to-record'
   /** An upload is copied to where it is served from, and nothing saved names it yet. */
   | 'media:placed'
+  /** The same, of a File's upload. */
+  | 'media:file-placed'
   /** An import has its files staged and its media placed, and its content isn't in. */
   | 'import:staged'
   /** An import's copies have what was changed since they were made, and its content isn't in. */
@@ -38,6 +40,10 @@ export type StopPoint =
   | 'backup:written'
   /** A restore has noted that it begins, or has put back the database, the files or the media. */
   | 'restore:step'
+  /** Who a workspace sent for approval asks is worked out, and nothing of it is written. */
+  | 'send:worked-out'
+  /** What waits on workflows being turned off is decided, and they are still on. */
+  | 'workflows:decided'
   /** A change to pages is written, and hasn't committed. */
   | 'content:written'
   /** A definition saved, moved or deleted in Main, or a language or address setting, is written and noted, and hasn't committed. */

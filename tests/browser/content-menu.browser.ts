@@ -9,6 +9,7 @@ import {
   expect,
   goOnInNewWorkspace,
   goToSection,
+  inMain,
   openSharedCode,
   settle,
   signIn,
@@ -457,15 +458,18 @@ test('a page leads to its content type', async ({ page }) => {
     defaultTemplate: { id: string } | null
   }
   const name = `Linked ${Math.random().toString(36).slice(2, 7)}`
-  const created = await page.request.post(`${API}/document`, {
-    data: {
-      documentType: { id: homeType.id },
-      template: detail.defaultTemplate,
-      parent: null,
-      values: [{ alias: 'title', culture: null, segment: null, value: name }],
-      variants: [{ culture: null, segment: null, name }],
-    },
-  })
+  const created = await inMain(page, (headers) =>
+    page.request.post(`${API}/document`, {
+      headers,
+      data: {
+        documentType: { id: homeType.id },
+        template: detail.defaultTemplate,
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: name }],
+        variants: [{ culture: null, segment: null, name }],
+      },
+    }),
+  )
   expect(created.status()).toBe(201)
   await goToSection(page, 'Content')
   await settle(page)

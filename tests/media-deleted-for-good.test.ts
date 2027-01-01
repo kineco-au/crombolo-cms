@@ -3,10 +3,16 @@
  * are kept for a time where nobody is served them.
  */
 
-import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { ChangeRepository, NodeRepository } from '@crombolo/data'
+import {
+  ChangeRepository,
+  DocumentRepository,
+  NodeRepository,
+  WorkspaceRepository,
+  writingIn,
+} from '@crombolo/data'
 import {
   type CromboloConfig,
   clearDeletedMedia,
@@ -14,9 +20,9 @@ import {
   fileSystemMediaStore,
   MediaFileStore,
 } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import {
   DE,
   EN,
@@ -26,6 +32,7 @@ import {
   WORKSPACES,
 } from './support/media-languages.ts'
 import { countingQueries } from './support/query-count.ts'
+import { undone as published } from './support/undone.ts'
 
 setDefaultTimeout(60_000)
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
@@ -80,8 +87,8 @@ async function site(varies = false, config: Partial<CromboloConfig> = {}) {
   const bin = async (key: string) =>
     s.done(await s.h.put(`${V1}/media/${key}/move-to-recycle-bin`, {}))
   const undo = (id: string, body: object = {}) => s.h.post(`${CHANGES}/${id}/revert`, body)
-  const undone = async (id: string, body: object = {}) =>
-    (await (await s.done(await undo(id, body))).json()) as { left: string[] }
+  /** Undone, and published where that is a change to publish. */
+  const undone = (id: string) => published(s.h, id)
   const says = async (id: string) =>
     (await s.h.json(`${CHANGES}/${id}/revert`)) as { says: string[]; left: string[] }
   const node = (key: string) => new NodeRepository(s.db).byKey(key)
@@ -215,7 +222,6 @@ describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
   })
 
   test('one item: its undo brings back its files, versions and names, where it was', async () => {
-    aboutMain('1119')
     const s = await site(true)
     const folder = await s.shelf('Shop')
     const names = { [EN]: 'Front', [DE]: 'Fassade' }
@@ -240,11 +246,49 @@ describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
     await s.undone(change)
     expect(await s.held(key)).toEqual(held)
     expect(await s.parentKey(key)).toBe(folder)
-    expect(await s.versions(key)).toEqual(history)
+    // The newest is the publish's own; those before it are as they were.
+    const back = await s.versions(key)
+    expect(back).toHaveLength(history.length)
+    // The first is of the change that made it again.
+    const apart = (all: object[]) => all.slice(1).map((one) => ({ ...one, change: undefined }))
+    expect(apart(back)).toEqual(apart(history))
     for (const src of files) expect(s.stored(src)).toBe(true)
     expect(await s.served(files[0] as string)).toBe(200)
     expect(await s.served(files[1] as string)).toBe(404)
   })
+
+  test.each(['where it was', 'in the recycle bin'])(
+    'its files are asked for and put back with no transaction open, %s (story 1314)',
+    async (where) => {
+      const s = await site()
+      const key = await s.create('Front', [await s.file(null, 'front.png')])
+      const src = await s.src(key)
+      const bin = where === 'in the recycle bin'
+      // Moved there in no change, as media was until 0.118.0.
+      if (bin) await new DocumentRepository(s.db, { kind: 'media' }).moveToRecycleBin(key)
+      const id = await s.change(() => s.h.del(`${V1}/${bin ? 'recycle-bin/' : ''}media/${key}`))
+      await s.away(src)
+      const open = { bringBack: [] as boolean[], holds: [] as boolean[] }
+      const spies = (['bringBack', 'holds'] as const).map((name) => {
+        const was = MediaFileStore.prototype[name] as (...asked: unknown[]) => Promise<boolean>
+        return spyOn(MediaFileStore.prototype, name).mockImplementation(function (
+          this: MediaFileStore,
+          ...asked: unknown[]
+        ) {
+          open[name].push(writingIn(s.db) !== undefined)
+          return was.apply(this, asked)
+        })
+      })
+      try {
+        await s.undone(id)
+      } finally {
+        for (const spy of spies) spy.mockRestore()
+      }
+      for (const asked of Object.values(open)) expect([...new Set(asked)]).toEqual([false])
+      expect((await s.node(key))?.trashed).toBe(bin)
+      expect(s.stored(src)).toBe(true)
+    },
+  )
 
   test('a folder: all below it comes back, with who may see it', async () => {
     const s = await site()
@@ -277,14 +321,14 @@ describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
   })
 
   test('from the recycle bin: it is back in the bin, by itself or emptied as one change', async () => {
-    aboutMain('1119')
     const s = await site()
     const folder = await s.shelf('Shop')
     const inside = await s.create('Inside', [await s.file(null, 'inside.png')], { parent: folder })
     const alone = await s.create('Alone', [await s.file(null, 'alone.png')])
     const files = [await s.src(inside), await s.src(alone)]
-    await s.bin(folder)
-    await s.bin(alone)
+    // Moved there in no change, as media was until 0.118.0.
+    const media = new DocumentRepository(s.db, { kind: 'media' })
+    for (const key of [folder, alone]) await media.moveToRecycleBin(key)
     const one = await s.change(() => s.h.del(`${V1}/recycle-bin/media/${alone}`))
     await s.away(files[1] as string)
     await s.undone(one)
@@ -339,16 +383,31 @@ describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
     ])
   })
 
-  test('one with earlier versions, undone in a workspace, says they are not back', async () => {
+  test('one changed in its undo has that as its newest version, over all those it had', async () => {
     const s = await site()
     const key = await s.create('Front', [await s.file(null, 'old.png')])
     await s.save(key, 'Front', [await s.file(null, 'new.png')])
+    const history = await s.versions(key)
     const change = await s.change(() => s.h.del(`${V1}/media/${key}`))
-    const says = 'Back without its earlier versions, as a workspace holds none: "Front".'
-    const undone = await s.undone(change, { inWorkspace: true })
-    expect(undone.left).toContain(says)
-    const { left } = await s.says(change)
-    expect(left).not.toContain(says)
+    const made = (await (await s.done(await s.undo(change))).json()) as {
+      change: { key: string }
+      left: string[]
+    }
+    expect(made.left).toEqual([])
+    const { id } = (await new WorkspaceRepository(s.db).byKey(made.change.key)) as { id: number }
+    await new DocumentRepository(s.db, {
+      kind: 'media',
+      nodeState: s.h.server.schema.nodeState,
+    })
+      .inWorkspace(id)
+      .rename(key, [{ culture: null, name: 'Side' }])
+    await publishedAsMade(s.h, made.change.key)
+    expect((await s.node(key))?.text).toBe('Side')
+    const back = await s.versions(key)
+    expect(back).toHaveLength(history.length)
+    // The first is of the change that made it again.
+    const apart = (all: object[]) => all.slice(1).map((one) => ({ ...one, change: undefined }))
+    expect(apart(back)).toEqual(apart(history))
   })
 
   test('files go once their time is up, and those an undo brought back do not', async () => {

@@ -285,7 +285,11 @@ describe('installing a bundle on a site', () => {
     const b = await site()
     write(b.root, 'public/images/logo.png', 'the site’s own logo')
     write(b.root, 'public/mine.txt', 'mine')
-    const refused = await installBundleContent(b.db, b.config, { bundle: out, backupTaken: true })
+    const refused = await installBundleContent(b.db, b.config, {
+      bundle: out,
+      backupTaken: true,
+      firstContent: true,
+    })
     expect(refused.runId).toBeUndefined()
     expect(readFileSync(join(b.root, 'public', 'images', 'logo.png'), 'utf8')).toBe(
       'the site’s own logo',
@@ -294,6 +298,7 @@ describe('installing a bundle on a site', () => {
     const installed = await installBundleContent(b.db, b.config, {
       bundle: out,
       backupTaken: true,
+      firstContent: true,
       replaceFiles: true,
     })
     expect(installed.runId).toBeDefined()
@@ -315,7 +320,11 @@ describe('installing a bundle on a site', () => {
     const { out } = await built(source)
     const b = await site()
     write(b.root, 'public/images/logo.png', LOGO)
-    const installed = await installBundleContent(b.db, b.config, { bundle: out, backupTaken: true })
+    const installed = await installBundleContent(b.db, b.config, {
+      bundle: out,
+      backupTaken: true,
+      firstContent: true,
+    })
     expect(installed.runId).toBeDefined()
   })
 })
