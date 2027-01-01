@@ -93,7 +93,7 @@ const TRIED: Array<[id: string, args: string[], entries: Entry[]]> = [
   ['types:remove', ['banner'], [type('Delete', 'teaser', 'Teaser')]],
   ['components:new', ['shared/card'], [view('Create', '/shared/card.tsx')]],
   ['assets:new', ['stylesheet', 'more.css'], [['Create', 'Stylesheet', '/more.css', 'more.css']]],
-  ['types:new', ['form', 'salesAnswers'], [type('Create', 'salesAnswers', 'Sales answers')]],
+  ['types:new', ['form', 'salesAnswers'], [type('Create', 'salesAnswers', 'Sales Answers')]],
   ['forms:new', ['sales', '--type', 'salesAnswers'], [view('Create', '/forms/sales.tsx')]],
   ['forms:remove', ['sales'], [view('Delete', '/forms/sales.tsx')]],
 ]
