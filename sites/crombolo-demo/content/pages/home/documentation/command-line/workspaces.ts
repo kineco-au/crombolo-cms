@@ -425,9 +425,10 @@ crombolo changes stage site.tgz --into &quot;CI&quot; --source ci/main --keep-ed
 <h2 id="revert"><code>crombolo revert</code></h2>
 <p>Revert a change with a change of its own, which is published as any other. Each run acts again.</p>
 <pre><code>crombolo revert &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--timeout &lt;timeout&gt;] [--yes]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>The change, by its id. Required.</td></tr><tr><td><code>--accept</code></td><td>Something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--timeout</code></td><td>With --profile, seconds to wait for a hosted site; it carries on after that. Default <code>1800</code>.</td></tr><tr><td><code>--yes</code></td><td>Make the revert, rather than only saying what would change.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--accept</code></td><td>Something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--timeout</code></td><td>With --profile, seconds to wait for a hosted site; it carries on after that. Default <code>1800</code>.</td></tr><tr><td><code>--yes</code></td><td>Make the revert, rather than only saying what would change.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo revert 6f1c… --yes</code></pre>`,
+<pre><code>crombolo revert &quot;Spring sale&quot;
+crombolo revert 6f1c… --yes</code></pre>`,
     },
     'es-ES': {
       title: 'Workspaces and changes',
@@ -846,9 +847,10 @@ crombolo changes stage site.tgz --into &quot;CI&quot; --source ci/main --keep-ed
 <h2 id="revert"><code>crombolo revert</code></h2>
 <p>Revert a change with a change of its own, which is published as any other. Each run acts again.</p>
 <pre><code>crombolo revert &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--timeout &lt;timeout&gt;] [--yes]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>The change, by its id. Required.</td></tr><tr><td><code>--accept</code></td><td>Something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--timeout</code></td><td>With --profile, seconds to wait for a hosted site; it carries on after that. Default <code>1800</code>.</td></tr><tr><td><code>--yes</code></td><td>Make the revert, rather than only saying what would change.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--accept</code></td><td>Something it takes away, by its id or kind, or scheduled: go ahead with a change in the way of a scheduled workspace; repeatable.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--timeout</code></td><td>With --profile, seconds to wait for a hosted site; it carries on after that. Default <code>1800</code>.</td></tr><tr><td><code>--yes</code></td><td>Make the revert, rather than only saying what would change.</td></tr></tbody></table>
 <p>For example:</p>
-<pre><code>crombolo revert 6f1c… --yes</code></pre>`,
+<pre><code>crombolo revert &quot;Spring sale&quot;
+crombolo revert 6f1c… --yes</code></pre>`,
     },
   },
 })

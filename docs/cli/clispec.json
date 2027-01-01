@@ -8954,7 +8954,7 @@
     },
     {
       "name": "content history compare",
-      "description": "two of a page's versions compared, property by property, or one with the draft",
+      "description": "two of a page's versions compared, property by property, or one with the current one",
       "effects": "read_only",
       "cardinality": "single",
       "output_fields": [
@@ -8969,7 +8969,7 @@
         {
           "name": "to",
           "type": "string",
-          "description": "the later version, or `draft`"
+          "description": "the later version, or `draft` for the current one"
         },
         {
           "name": "rows",
@@ -9033,7 +9033,7 @@
         {
           "name": "to",
           "type": "string",
-          "description": "the later version; the draft when left out"
+          "description": "the later version; the current one when left out"
         },
         {
           "name": "--culture",
@@ -9146,7 +9146,7 @@
     },
     {
       "name": "content history show",
-      "description": "one of a page's versions: its values and blocks, or with --diff what differs from the draft",
+      "description": "one of a page's versions: its values and blocks, or with --diff what differs from the current one",
       "effects": "read_only",
       "cardinality": "single",
       "stdout_schema": {},
@@ -9166,7 +9166,7 @@
         {
           "name": "--diff",
           "type": "boolean",
-          "description": "only what differs from the current draft"
+          "description": "only what differs from the current version"
         },
         {
           "name": "--workspace",
@@ -21775,7 +21775,7 @@
           "name": "change",
           "type": "string",
           "required": true,
-          "description": "the change, by its id"
+          "description": "one change, by its id, or by its name where only one has it"
         },
         {
           "name": "--accept",

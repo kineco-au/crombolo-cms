@@ -450,6 +450,8 @@ point at `docs/stories/`.
   - An agent allowed the *content* tools changes things in a workspace and sends it for approval. Publishing it is among *all*.
   - Commands of 0.117.0 against a site of this release change Main as they did, but for `site import --to-main`, which is refused.
 - **Taking back a published change is called *Revert* (1325).** The back office said *Undo* of it, which is also what it says of a change in a workspace. It now says *Revert*, *Reverted* and *Reverted by*, and the change a revert makes is called *Revert of <name>*. `crombolo changes` and `crombolo revert` say the same in their lines and their help. *Undo change* in a workspace is as it was.
+  `crombolo content history`, `history compare` and `history show --diff` say *current* where they said *the draft*, as Main holds no drafts now. The JSON is as it was.
+- **`crombolo revert` takes a change by its name, and says when there is none (1343).** `crombolo revert "Spring sale"` works where only one published change has that name; more than one is refused, with their ids. An id or a name that no change has is refused with or without `--yes`, with exit code 5. Without `--yes` it said *Nothing was reverted: --yes reverts it* and ended with 0, in 0.117.1 too. No migration.
 
   *For scripts:* the commands, their flags, their exit codes and their JSON are as they were. `state` is still `undone`, and `undoes` and `undoneBy` keep their names there, in the API and in webhooks. A script that reads the lines meant for people, or looks for a change named *Undo …*, has to look for the new words. Changes made before the upgrade keep their names. No migration and no new command.
 
