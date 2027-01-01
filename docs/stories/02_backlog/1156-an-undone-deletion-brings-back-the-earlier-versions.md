@@ -1,6 +1,6 @@
 # 1156 — An undone deletion brings back the earlier versions
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.120.0
 **Depends on:** 943, 1119, 1122, 1152
 
 ## Story

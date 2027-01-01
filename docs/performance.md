@@ -111,6 +111,11 @@ its turn: SQLite reads without ever giving it up otherwise, and assembling the
 snapshot is work in memory on either engine. Large is measured by the weekly
 workflow; its output is kept as that run's artifact.
 
+**On SQLite, everyone waits while a very large publish runs.** It hardly gives the thread up, so a visitor's page and a list in the
+back office are answered once it has ended: 11 to 18 s beside a publish of 50,000 items in one workspace, which took as long.
+An ordinary publish on a site of that size takes under 0.1 s. Measured 2027-01-01 on a developer's machine (story `1263`),
+which changed nothing in it. Postgres wasn't measured.
+
 ## Saving and publishing a type
 
 Story `1101`. `tests/load/type-saves.bench.ts` makes two sites of 10, 50 and 200 types, each with fields, blocks and data types, and does in turn what a person waits

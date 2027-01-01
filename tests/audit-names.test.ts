@@ -142,33 +142,34 @@ describe(`an entry names what it is about (${dialectUnderTest})`, () => {
     expect(await names(key, 'DocumentType')).toEqual([['Save', 'Banner']])
   })
 
-  test('a page type’s template, made and saved in a workspace', async () => {
-    const { h, names, ok, workspace } = await site()
-    const where = await workspace('Spring')
-    const page = await ok(
-      h,
-      'POST',
-      `${V1}/document-type`,
-      type('Offer', 'offer', PAGE_TYPE),
-      where,
-    )
-    const key = typeTemplateKey(page.headers.get('umb-generated-resource') as string)
-    const template = { name: 'Offer', alias: 'offer', content: 'export default () => <main />\n' }
-    await ok(h, 'POST', `${V1}/template`, template, where)
-    await ok(
-      h,
-      'PUT',
-      `${V1}/template/${key}`,
-      { ...template, content: 'export default () => <p />\n' },
-      where,
-    )
-    await ok(h, 'DELETE', `${V1}/template/${key}`, undefined, where)
-    expect(await names(key, 'Template')).toEqual([
-      ['Create', 'Offer'],
-      ['Save', 'Offer'],
-      ['Delete', 'Offer'],
-    ])
-  })
+  for (const place of ['a workspace', 'Main'])
+    test(`a page type’s template, made and saved in ${place}`, async () => {
+      const { h, names, ok, workspace } = await site()
+      const where = place === 'Main' ? undefined : await workspace('Spring')
+      const page = await ok(
+        h,
+        'POST',
+        `${V1}/document-type`,
+        type('Offer', 'offer', PAGE_TYPE),
+        where,
+      )
+      const key = typeTemplateKey(page.headers.get('umb-generated-resource') as string)
+      const template = { name: 'Offer', alias: 'offer', content: 'export default () => <main />\n' }
+      await ok(h, 'POST', `${V1}/template`, template, where)
+      await ok(
+        h,
+        'PUT',
+        `${V1}/template/${key}`,
+        { ...template, content: 'export default () => <p />\n' },
+        where,
+      )
+      await ok(h, 'DELETE', `${V1}/template/${key}`, undefined, where)
+      expect(await names(key, 'Template')).toEqual([
+        ['Create', 'Offer'],
+        ['Save', 'Offer'],
+        ['Delete', 'Offer'],
+      ])
+    })
 
   for (const [kind, entity] of [
     ['document', 'Document'],

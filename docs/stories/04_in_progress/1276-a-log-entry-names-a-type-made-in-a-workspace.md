@@ -34,13 +34,13 @@ Nothing is migrated: entries already written stay as they are, unless the mainta
 
 ## Acceptance criteria
 
-- [ ] A page type, media type, data type, language and dictionary item made, renamed and deleted in a workspace are each named in the log, by the name each had then. A test for each.
-- [ ] One of Main's renamed in a workspace has the name it was given there.
-- [ ] A template is named by its page type, in a workspace and in Main.
-- [ ] Pages, media, Library items and blueprints made in a workspace are named, with a test for each.
-- [ ] `crombolo audit list` shows the name.
-- [ ] No command and no operation is added, so nothing joins the pairs and sequences of `938`.
-- [ ] `docs/audit-log.md` and the release notes say it.
+- [x] A page type, media type, data type, language and dictionary item made, renamed and deleted in a workspace are each named in the log, by the name each had then. A test for each.
+- [x] One of Main's renamed in a workspace has the name it was given there.
+- [x] A template is named by its page type, in a workspace and in Main.
+- [x] Pages, media, Library items and blueprints made in a workspace are named, with a test for each.
+- [x] `crombolo audit list` shows the name.
+- [x] No command and no operation is added, so nothing joins the pairs and sequences of `938`.
+- [x] `docs/audit-log.md` and the release notes say it.
 
 ## Implementation
 

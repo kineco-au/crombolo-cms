@@ -17,8 +17,10 @@ import {
   type CromboloConfig,
   exportSite,
   extractTarball,
+  type LeftHere,
   type MediaStore,
   mediaStoreFor,
+  sitesOwnTexts,
   writeFileAtomic,
 } from '@crombolo/server'
 import {
@@ -226,6 +228,8 @@ export interface PushCheck {
   takesDown?: TakenDown[]
   /** Story 978: what stays for the people it is for there. Absent where the remote doesn't say. */
   rulesLeft?: RuleLeft[]
+  /** Story 1222: what of the whole site stays as it is there. Absent where the remote doesn't say. */
+  left?: LeftHere[]
   /** Whether the remote answered it, or it is only what this side is sending. */
   fromRemote: boolean
   sending: {
@@ -386,6 +390,7 @@ async function sendPush(
               saysNoRule: Object.fromEntries(
                 saysNoRule(loaded.set?.nodes ?? []).map(({ key, kind }) => [key, kind]),
               ),
+              sitesOwn: Object.fromEntries(sitesOwnTexts(loaded.files)),
             },
           )),
           fromRemote: true,

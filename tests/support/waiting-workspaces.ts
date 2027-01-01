@@ -84,7 +84,12 @@ export async function another(root: string, sqliteFile: string) {
 }
 
 export async function site(
-  options: { sqliteFile?: string; files?: Record<string, string>; writesMain?: string } = {},
+  options: {
+    sqliteFile?: string
+    files?: Record<string, string>
+    writesMain?: string
+    cliTokens?: boolean
+  } = {},
 ) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-waits-'))
@@ -102,8 +107,14 @@ export async function site(
     ...options.files,
   })
   const emails: EmailMessage[] = []
+  const given = siteOptions(
+    root,
+    emails,
+    options.sqliteFile ? join(root, options.sqliteFile) : undefined,
+  )
   const admin = await signedInServer({
-    ...siteOptions(root, emails, options.sqliteFile ? join(root, options.sqliteFile) : undefined),
+    ...given,
+    config: { ...given.config, cliTokens: options.cliTokens ?? false },
     writesMain: options.writesMain,
   })
   open.push(admin)

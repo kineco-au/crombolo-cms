@@ -163,6 +163,8 @@ export async function exportSite(
     throw new Error("The site's own data travels sealed: give a passphrase.")
   if (options.sealContent && !options.passphrase)
     throw new Error('Sealed content needs a passphrase.')
+  // Before anything is written: a key that can't be opened refuses the export (story 1267).
+  const signingKey = await siteSigningKey(db, config)
 
   const exported = await exportBundle(db, {
     roots: await topLevelNodes(db),
@@ -348,8 +350,7 @@ export async function exportSite(
     await writer.close()
     await rename(partial, options.out)
     // Signed with this site's key, so a site that trusts it knows it came from here (story 316).
-    const key = await siteSigningKey(db, config)
-    if (key) await signPathWithKey(options.out, key)
+    if (signingKey) await signPathWithKey(options.out, signingKey)
   } catch (error) {
     await writer.abort()
     await rm(partial, { force: true })

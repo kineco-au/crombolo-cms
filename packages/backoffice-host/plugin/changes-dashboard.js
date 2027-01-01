@@ -17,7 +17,7 @@
  * A schema uploaded in Settings → Schema (story 342) waits here too, with the
  * files it brings, until an administrator applies or discards it.
  */
-import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { css, html, live, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { downloadFile } from './download.js'
 import {
@@ -503,7 +503,7 @@ export default class CromboloChangesDashboardElement extends UmbLitElement {
         missingFiles
           ? html`<uui-toggle
               label="Import even where a media file is missing"
-              .checked=${pending.allowMissingBlobs}
+              .checked=${live(pending.allowMissingBlobs)}
               ?disabled=${busy}
               @change=${(e) => this.#act(pending.bundleId, 'missing-files', { allow: e.target.checked })}
             ></uui-toggle>`

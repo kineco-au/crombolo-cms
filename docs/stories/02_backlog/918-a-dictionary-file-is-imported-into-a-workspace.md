@@ -1,6 +1,6 @@
 # 918 — A dictionary file is imported into a workspace
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.120.0
 **Depends on:** 895, 1119, 1120
 
 ## Story
