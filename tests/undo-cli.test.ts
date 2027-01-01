@@ -110,7 +110,7 @@ describe('in a site folder', () => {
 
     const text = ok('content', 'history', '/Home')
     expect(text.out).toContain('Saved by Administrator')
-    expect(text.out).toContain('the draft')
+    expect(text.out).toContain('(current)')
     expect(text.out).toContain('live')
     const history = json<History>(run('content', 'history', '/Home', '-o', 'json'))
     expect(history.versions[0]?.draft).toBe(true)
@@ -122,7 +122,7 @@ describe('in a site folder', () => {
     )
     expect(shown.values).toEqual([{ property: 'title', culture: null, value: 'Welcome' } as never])
     const diff = ok('content', 'history', 'show', '/Home', first, '--diff')
-    expect(diff.out).toContain('draft "Draft", this version "Welcome"')
+    expect(diff.out).toContain('now "Draft", this version "Welcome"')
     const live = json<{ diff: Array<{ version: unknown }> }>(
       run('content', 'history', 'show', '/Home', 'latest-published', '--diff', '-o', 'json'),
     )
