@@ -18,7 +18,7 @@ A page restored to a place where its name is taken is given another: *Members* b
 
 ## Implementation
 
-- **Test first:** `tests/undo-of-a-restore-name.test.ts`.
+- **Test first:** `tests/undo-of-a-restore-name.test.ts`, where the two cases that undo a page's new name failed: nothing was said of it. The names in each language are in the same file, as a table. The command line is in `tests/restore-is-a-change-cli.test.ts`.
 - **Why it kept the new name:** the undo brought the earlier version back with its name, and then gave every page out of the bin a free one (`739`). The page goes to the bin only after that, so it counted as standing beside the other. `revertRun` is now told which pages go there (`beside.toBin`) and leaves their names.
 - **What it says:** *Has the name it had before: "Members".*, in `left`, so in the dialog, in `crombolo revert` and in its `--json`, before the undo and after it. `namesBack` (`packages/server/src/names-back.ts`) decides it from the names before the restore and now, in each language.
 - **An undo put in a workspace** gives the name back there, and the publish puts the page in the bin under it.
@@ -28,9 +28,9 @@ A page restored to a place where its name is taken is given another: *Members* b
 
 ## Acceptance criteria
 
-- [ ] A page restored under another name, and that restore undone, has the name it had, in the bin and once it is restored again.
-- [ ] A name changed since the restore is left, and the undo's answer says so.
-- [ ] It is tried for what is restored so: a page, a media item, a Library item and a Library folder.
+- [x] A page restored under another name, and that restore undone, has the name it had, in the bin and once it is restored again. `tests/undo-of-a-restore-name.test.ts`.
+- [x] A name changed since the restore is left, and the undo's answer says so: it is refused and names the page.
+- [x] It is tried for what is restored so: a page, a media item, a Library item and a Library folder. The same test, for each. Only a page is given another name.
 - [ ] The command line's undo says the same of the name as the back office. No new command.
-- [ ] The kept sequence *restored under another name, and that undone* passes, and its entry is off the waiting list (`tests/support/operation-pairs-waiting.ts`).
+- [x] The kept sequence *restored under another name, and that undone* passes, and its entry is off the waiting list (`tests/support/operation-pairs-waiting.ts`).
 - [ ] The same tests pass on Postgres.
