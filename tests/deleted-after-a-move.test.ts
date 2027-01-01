@@ -7,6 +7,7 @@ import {
   movedSinceDeleted,
   movedTitle,
 } from '../packages/content/src/deleted-after-a-move.ts'
+import { foldersGoing, withArriving } from '../packages/content/src/folders-binned.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { expectUndamaged } from './support/undamaged.ts'
@@ -55,7 +56,7 @@ describe('what was moved since it was deleted elsewhere', () => {
       'The folder "Old" is now called "New".',
     )
     expect(folderGoesWords('Old', { name: 'New', moved: true, movedTo: shop })).toBe(
-      'The folder "Old" is now called "New", and was moved to "Shop".',
+      'The folder "Old" is now called "New", and was moved to Shop.',
     )
     expect(folderGoesWords('Old', { name: 'Old', moved: true })).toBe(
       'The folder "Old" was moved elsewhere.',
@@ -64,13 +65,37 @@ describe('what was moved since it was deleted elsewhere', () => {
 
   test('its name now and its place are for whoever may open them', async () => {
     const note = { key: 'old', name: 'Old', says: 'elsewhere' }
-    const folder = { in: 'shop', named: 'to Shop', unnamed: 'another name' }
+    const folder = { in: 'shop', named: 'to Shop', unnamed: 'another name', goes: false }
     const told = async (opens: string[], inside: string | null = 'shop') =>
       folderNoteTold(note, { ...folder, in: inside }, async (key) => opens.includes(key))
     expect(await told(['old', 'shop'])).toEqual({ ...note, says: 'to Shop' })
     expect(await told(['old'])).toEqual(note)
     expect(await told(['old'], null)).toEqual({ ...note, says: 'to Shop' })
     expect(await told(['shop'])).toEqual({ key: null, name: 'Old', says: 'another name' })
+  })
+
+  test('one that goes is said to, before and after', async () => {
+    const note = { key: 'old', name: 'Old', says: 'It moved.' }
+    const folder = { in: null, named: 'It moved to Shop.', unnamed: 'Renamed.', goes: true }
+    const says = async (opens: boolean, done?: boolean) =>
+      (await folderNoteTold(note, folder, async () => opens, done)).says
+    expect(await says(true)).toBe('It moved to Shop. It will still be deleted.')
+    expect(await says(false)).toBe('Renamed. It will still be deleted.')
+    expect(await says(true, true)).toBe('It moved to Shop. It was deleted.')
+  })
+
+  test('a folder stays where something is made in it or moved into it', () => {
+    const folders = [
+      { key: 'box', name: 'Box', parentKey: null, inside: ['inner', 'autumn'] },
+      { key: 'inner', name: 'Inner', parentKey: 'box', inside: [] },
+    ]
+    const going = (arriving: Array<{ key: string; parentKey: string }>, goes = ['autumn']) =>
+      foldersGoing(withArriving(folders, arriving), new Set(goes)).going.map(({ key }) => key)
+    expect(going([])).toEqual(['box', 'inner'])
+    expect(going([], [])).toEqual(['inner'])
+    expect(going([{ key: 'new', parentKey: 'inner' }])).toEqual([])
+    expect(going([{ key: 'new', parentKey: 'box' }])).toEqual(['inner'])
+    expect(going([{ key: 'new', parentKey: 'elsewhere' }])).toEqual(['box', 'inner'])
   })
 })
 

@@ -105,7 +105,13 @@ import {
 } from './deleted-after-a-move.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
 import { folderUseFindings, folderUsesTold, type MayOpen } from './folder-in-use.ts'
-import { binFolders, folderStaysWords } from './folders-binned.ts'
+import {
+  binFolders,
+  folderStaysWords,
+  foldersGoing,
+  foldersToBin,
+  withArriving,
+} from './folders-binned.ts'
 import { mergedPages, type PageOutcome } from './merged-pages.ts'
 import { outOfTheBin, restoreHeld } from './restore-change.ts'
 import { hostsPutBack, versionsDue } from './undo-gives-back.ts'
@@ -651,7 +657,7 @@ async function planFor(
     plan.findings.push(...(await folderUseFindings(db, workspace.id, pending)))
   const notes = [
     ...(await ordersReplaced(reader, given)),
-    ...(await foldersChanged(reader.ofKind('element'), pending)),
+    ...(await foldersChanged(reader.ofKind('element'), pending, pages)),
   ]
   if (notes.length > 0) plan.notes = notes
   const linked = await linkedConflicts(shared, db, workspace, plan)
@@ -693,23 +699,53 @@ export const notesTold = (
   notes: readonly MergeNote[],
   mayOpen: (key: string) => Promise<boolean>,
   mayOpenFolder: (key: string) => Promise<boolean>,
+  done = false,
 ): Promise<MergeNote[]> =>
   Promise.all(
     notes.map(async ({ folder, ...note }) =>
       folder
-        ? folderNoteTold(note, folder, mayOpenFolder)
+        ? folderNoteTold(note, folder, mayOpenFolder, done)
         : note.key === null || (await mayOpen(note.key))
           ? note
           : { key: null, name: '', says: orderReplaced('in an item you may not open') },
     ),
   )
 
+/** Which waiting Library folders the publish will bin, by key: those nothing else is left in. */
+async function foldersThatGo(
+  library: DocumentRepository,
+  pending: readonly WorkspacePending[],
+  pages: ReadonlyArray<Pick<WorkspacePageMerge, 'key' | 'made' | 'parentKey'>>,
+): Promise<Set<string>> {
+  const arriving = pages.flatMap(({ key, made, parentKey }) =>
+    made && parentKey ? [{ key: normaliseUuid(key), parentKey: normaliseUuid(parentKey) }] : [],
+  )
+  const leaving = new Set<string>()
+  for (const { key, kind, targetParentId } of pending) {
+    if (key === null || !['trash', 'delete', 'move'].includes(kind)) continue
+    leaving.add(normaliseUuid(key))
+    const to =
+      kind === 'move' && targetParentId !== null
+        ? await library.nodes.byId(targetParentId)
+        : undefined
+    if (to) arriving.push({ key: `moved:${key}`, parentKey: normaliseUuid(to.key) })
+  }
+  const folders = await foldersToBin(
+    library.nodes,
+    pending.flatMap((p) => (p.folder && p.kind === 'trash' && p.key !== null ? [p.key] : [])),
+  )
+  const { going } = foldersGoing(withArriving(folders, arriving), leaving)
+  return new Set(going.map(({ key }) => key))
+}
+
 /** What is said of each waiting Library folder moved or renamed since (story 1302). */
 async function foldersChanged(
   library: DocumentRepository,
   pending: readonly WorkspacePending[],
+  pages: ReadonlyArray<Pick<WorkspacePageMerge, 'key' | 'made' | 'parentKey'>>,
 ): Promise<MergeNote[]> {
   const out: MergeNote[] = []
+  let going: Set<string> | undefined
   for (const p of pending) {
     if (!p.folder || p.kind !== 'trash' || p.name === null) continue
     const node = await library.nodes.byId(p.nodeId)
@@ -719,15 +755,24 @@ async function foldersChanged(
     const name = node.text ?? node.key
     const says = folderGoesWords(was, { name, moved })
     if (!says) continue
+    const key = normaliseUuid(node.key)
+    going ??= await foldersThatGo(library, pending, pages)
+    if (!going.has(key)) {
+      const named = folderStaysWords(name)
+      const folder = { in: null, named, unnamed: folderStaysWords(was), goes: false }
+      out.push({ key, name: was, says: named, folder })
+      continue
+    }
     const to = moved ? await placeOf(library, node) : undefined
     out.push({
-      key: normaliseUuid(node.key),
+      key,
       name: was,
       says,
       folder: {
         in: to?.key ?? null,
         named: folderGoesWords(was, { name, moved, movedTo: to }) ?? says,
         unnamed: folderGoesWords(was, { moved }) ?? folderRenamedWords(was),
+        goes: true,
       },
     })
   }
@@ -1364,17 +1409,25 @@ export async function runWorkspaceMerge(
           }
           // Each after the first is planned again against Main as the ones before left it.
           const plan = n === 0 ? (first[0] as { plan: MergePlan }).plan : await planned(workspace)
-          for (const { says } of await notesTold(
-            plan.notes ?? [],
-            mayOpenParent(tx, options.actor),
-            options.actor.kind === 'user' ? personOpens(tx, options.actor) : async () => true,
-          ))
+          const notes = plan.notes ?? []
+          const noting = (says: string) =>
             noted.push(
               inIts({
                 says: list.length > 1 ? `${says[0]?.toLowerCase()}${says.slice(1)}` : says,
                 key: null,
               }),
             )
+          const folderNotes: Array<{ key: string | null; says: string }> = []
+          for (const [i, { says }] of (
+            await notesTold(
+              notes,
+              mayOpenParent(tx, options.actor),
+              options.actor.kind === 'user' ? personOpens(tx, options.actor) : async () => true,
+              !options.rehearse,
+            )
+          ).entries())
+            if (notes[i]?.folder) folderNotes.push({ key: notes[i].key, says })
+            else noting(says)
           if (n > 0) {
             const settled = settledBy(options.answers?.get(workspace.id) ?? [])
             const before = first[n] as { plan: MergePlan }
@@ -1455,6 +1508,8 @@ export async function runWorkspaceMerge(
             done,
           }))
             noted.push(inIts({ says, key: null }))
+          for (const { key, says } of folderNotes)
+            if (pages.some((p) => p.kind === 'element-folder' && p.key === key)) noting(says)
           // Story 1076: a draft it leaves beside what went live, unless that is no longer what it goes beside.
           for (const change of workspace.stagedChanges ?? [])
             for (const draft of applying.has(change.key) ? (change.drafts ?? []) : []) {

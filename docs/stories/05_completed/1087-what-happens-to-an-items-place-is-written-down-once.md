@@ -63,7 +63,7 @@ On the command line it is a conflict like any other, with no new command: `works
 
 **Decided by the maintainer, 2027-01-01: both answers,** where a workspace moved or changed what another has deleted for good since (row M6). The publish names it. *Theirs*: it stays deleted and the work here on it is not published, as today. *Mine*: the item is made again, with the workspace's edits. In 0.118.0 it stays as it is today. `1088` holds it, with what has to be settled first.
 
-**Decided by the maintainer, 2027-01-01: it goes, and the answer says so,** where a Library folder was moved or renamed while its deletion waited (row M31). It goes from where it is now, under the name it has now: “Old brochures is now called Brochures 2026”, or “was moved to …”, with no name of a place the person may not open. The words are provisional. It differs from M8 on purpose: pages, media and Library items ask, a folder doesn't. `1302` holds it.
+**Decided by the maintainer, 2027-01-01: it goes, and the answer says so,** where a Library folder was moved or renamed while its deletion waited (row M31). It goes from where it is now, under the name it has now: “The folder "Testimonials" is now called "Quotes". It will still be deleted.”, or “was moved to …”, with no name of a place the person may not open. It differs from M8 on purpose: pages, media and Library items ask, a folder doesn't. `1302` holds it.
 
 **Tests.** `tests/places-doc.test.ts`, failing first: each name in `OPERATIONS` has a row, each row of the second table ends in one of the three answers, and each test or sequence named exists. It reads no source and no database.
 

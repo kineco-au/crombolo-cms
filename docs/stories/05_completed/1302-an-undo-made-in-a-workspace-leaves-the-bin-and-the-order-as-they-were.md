@@ -53,7 +53,7 @@ Number 6 of the table above is `1326`.
 **Provisional words:**
 
 - “Offers was moved to Shop. Delete it anyway?”: **approved by the maintainer, 2027-01-01.** As a sentence, still provisional: “"Offers" was moved to "Shop" in Main since. Delete it anyway? It goes to the recycle bin from there, with the 6 pages below it. To keep it there, undo its deletion in the workspace.” It is “to the top level”, or “elsewhere” for whoever may not open *Shop*.
-- “The folder "Old brochures" is now called "Brochures 2026", and was moved to "Shop".”
+- A Library folder, **approved by the maintainer, 2027-01-01**: “The folder "Testimonials" was moved to Marketing. It will still be deleted.”, “… is now called "Quotes". It will still be deleted.”, “… is now called "Quotes", and was moved to Marketing. It will still be deleted.”, and for whoever may not open it, “… has another name now. It will still be deleted.” Once published, the ending is “It was deleted.” (provisional). Where it will stay, only that is said: “The folder "Quotes" stays, as something else is in it.”
 - “In the recycle bin again, as before: …” and “To the recycle bin, as this change made it: …”
 - “"Undo Hours" has undone this already. To have it back, undo "Undo Hours".”
 - “Nothing to undo: "Work 64" changed "First" after this, and "Undo Work 64" has undone that already.”

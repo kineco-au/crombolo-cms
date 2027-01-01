@@ -339,10 +339,10 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     await changed(box, { name: 'Crate' })
     await changed(box, { target: { id: other } }, '/move')
     expect(await toKnow()).toEqual([
-      'The folder "Box" is now called "Crate", and was moved to "Other".',
+      'The folder "Box" is now called "Crate", and was moved to Other. It will still be deleted.',
     ])
     expect(await published()).toContain(
-      'The folder \\"Box\\" is now called \\"Crate\\", and was moved to \\"Other\\".',
+      'The folder \\"Box\\" is now called \\"Crate\\", and was moved to Other. It was deleted.',
     )
     expect((await s.stands('folder', box)).split(':')[0]).toBe('bin')
 
@@ -350,9 +350,14 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     await s.item('Live', shelf)
     await s.ok(await s.bin(shelf))
     await changed(shelf, { name: 'Ledge' })
+    expect(await toKnow()).toEqual([
+      'The folder "Shelf" is now called "Ledge". It will still be deleted.',
+    ])
     await s.item('Late', shelf)
+    expect(await toKnow()).toEqual(['The folder "Ledge" stays, as something else is in it.'])
     const kept = await published()
     expect(kept).toContain('The folder \\"Ledge\\" stays, as something else is in it.')
+    expect(kept).not.toContain('is now called')
     expect(await s.stands('folder', shelf)).toBe('out: the top')
   })
 

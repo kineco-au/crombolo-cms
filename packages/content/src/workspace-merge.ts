@@ -119,8 +119,11 @@ export interface MergeNote {
   key: string | null
   name: string
   says: string
-  /** Of a Library folder (story 1302): what is said where its place is known, and where it isn't itself. */
-  folder?: { in: string | null; named: string; unnamed: string }
+  /**
+   * Of a Library folder (story 1302): what is said where its place is known, and where it isn't
+   * itself, and whether the publish deletes it.
+   */
+  folder?: { in: string | null; named: string; unnamed: string; goes: boolean }
 }
 
 /** A page's name: its own, or for a page in languages its name in the first (story 475). */
