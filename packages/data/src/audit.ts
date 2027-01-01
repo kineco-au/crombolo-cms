@@ -4,7 +4,7 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import type { Expression, ExpressionBuilder, SqlBool } from 'kysely'
 import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
@@ -560,8 +560,33 @@ export class AuditLog {
         ? q.selectFrom('user_group').select('name').where('key', '=', uuid)
         : entityType === 'DictionaryItem'
           ? q.selectFrom('dictionary_item').select('item_key as name').where('key', '=', uuid)
-          : q.selectFrom('node').select('text as name').where('unique_id', '=', uuid)
+          : q
+              .selectFrom('node')
+              .select(['text as name', 'node_object_type as type'])
+              .where('unique_id', '=', uuid)
     ).executeTakeFirst()
-    return named(row?.name ?? null, entityType, uuid)
+    const folder =
+      entityType === 'Element' &&
+      row !== undefined &&
+      'type' in row &&
+      row.type !== null &&
+      normaliseUuid(String(row.type)) === ObjectTypes.ElementContainer
+    return named(row?.name ?? null, folder ? 'ElementFolder' : entityType, uuid)
+  }
+
+  /** A page, media, Library item or blueprint by the name a workspace has for it (story 1276). */
+  async describeIn(workspace: number, entityType: string, key: string): Promise<AuditSubject> {
+    const subject = await this.describe(entityType, key)
+    if (!subject.entityKey || !UUID.test(subject.entityKey)) return subject
+    const own = await this.#db.q
+      .selectFrom('content_version as cv')
+      .innerJoin('node as n', 'n.id', 'cv.node_id')
+      .select('cv.text')
+      .where('n.unique_id', '=', subject.entityKey)
+      .where('cv.workspace_id', '=', workspace)
+      .orderBy('cv.id', 'desc')
+      .limit(1)
+      .executeTakeFirst()
+    return own?.text ? { ...subject, entityName: own.text } : subject
   }
 }
