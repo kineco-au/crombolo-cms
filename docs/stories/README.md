@@ -105,7 +105,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1269` | A save that went through is not reported as somebody else’s change (0.119.0) | should | S | backlog | 1263 |
 | `1321` | Health warnings are shown in the back office without being looked for (0.119.0) | should | M | backlog | 1285 |
 | `826` | The preview follows as you type | should | L | ready | 582 |
-| `1328` | Health Check says when a change's packages aren't installed (0.118.0) | must | S | in progress | 1285 |
 | `1351` | The guides of the back office are followed by a test (0.119.0) | should | L | backlog | 1125, 1349 |
 
 ### Epic D — Members and identity
