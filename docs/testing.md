@@ -1490,7 +1490,7 @@ One seed in four of the sequences below publishes each of its workspaces as such
 **Requested first.** `tests/operation-asked.test.ts` does each two of requesting a publish, withdrawing it, sending it back, publishing and deleting, on a workspace that is open and on one that is requested (story `1138`).
 One seed in three of the sequences below has each of its workspaces requested, withdrawn, sent back and requested again before it goes live (`askedOf`), and is kept with `asked: true`.
 
-**The days of the recycle bin.** One seed in five of the sequences has them pass, halfway and at the end (`withDays`, story `1152`): what is in the bin goes, nothing else changes, and the second site's own days pass after it took the change. `tests/operation-days.test.ts` has the same step, `Main: the days pass`, among chosen ones.
+**The days of the recycle bin.** One seed in five of the sequences has them pass, halfway and at the end (`withDays`, story `1152`): what is in the bin goes, but for what an open workspace has edited (story `1329`), nothing else changes, and the second site's own days pass after it took the change. `tests/operation-days.test.ts` has the same step, `Main: the days pass`, among chosen ones.
 
 **An undo that waits** (story `1119`). An undo in Main is two operations: asking for it, which leaves Main as it is, and publishing the change that makes. A step `undo` does both, one after the other, and holds Main to what it was in between.
 `tests/operation-undo.test.ts` does every operation between the two, and has two undos wait at once. One seed in three of the sequences below leaves its first undo to be published one or two steps later (`leavesUndoIn`, `withUndoLeft`,
