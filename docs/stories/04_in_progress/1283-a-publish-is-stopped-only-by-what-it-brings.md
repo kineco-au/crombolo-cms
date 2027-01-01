@@ -24,14 +24,22 @@ A save in Main went through as long as it added no new problem (`routes-backoffi
 3. Care for a file broken before whose words change because of the publish: it counts as there before where the file itself is unchanged.
 4. The same rule for the other checks a publish makes of files it doesn't write, where there are any: the builder lists them.
 
+5. **A publish is all or nothing** (the maintainer's rule, 2027-01-01). While an action, a route or middleware is broken, the live site takes none of its code anew. So a workspace that brings code is refused whole beside one, naming the broken file, its problem, and that it can be put right in the same workspace. One that brings none of it is published.
+   *Not taken:* publishing it with a warning that its code waits, as first built. Its pages would be live at once, without the components they need, until somebody else mended their file.
+   *Asked as well:* whether the live site could take the good files beside a broken route, which would end the refusal. By reading, not tried: the views are taken as one generation, and refused as one (`ViewSnapshots`, its `check` in `core.ts`). The generation would have to keep the broken module as the generation before had it, with what it imports, for routes, actions and middleware alike. A server that has just started has no generation before, and refuses to start on a broken route now, so what it then serves has to be decided. That is an M of its own, and is not built here.
+
 ## Acceptance criteria
 
-- [ ] With a file already broken in Main, a workspace with a sound new route is published, and the answer names the broken file as a warning.
+- [ ] With a route, action or middleware file already broken in Main, a workspace that brings no code is published, and the answer names the broken file as a warning.
+- [ ] With such a file broken, one that brings code is refused with nothing changed, naming the file, its problem and how to go on. Once the workspace mends that file, both are published.
+- [ ] With any other component broken, a workspace that brings code is published, and the answer names it.
 - [ ] A publish that breaks a file, or makes a broken one worse, is refused as now.
 - [ ] A publish that only mends the broken file is published.
-- [ ] `routes-backoffice.test.ts`' case is turned back to what it said of a save in Main, for a publish.
-- [ ] A `crombolo` command: `crombolo workspace publish` shows the same, with a test.
+- [ ] `routes-backoffice.test.ts`' case says what a publish does beside a broken route.
+- [ ] A `crombolo` command: `crombolo workspace publish` shows the same, in its dry run too, with a test.
 - [ ] The pairs of `938`: a publish beside a broken file in Main, or the doc says why not.
+
+**As first written,** the first criterion was "With a file already broken in Main, a workspace with a sound new route is published, and the answer names the broken file as a warning", and the fourth of the rest turned the test back to what it said of a save in Main. Both would have published half of a workspace (5 above).
 
 ## What was built
 
@@ -39,7 +47,7 @@ A save in Main went through as long as it added no new problem (`routes-backoffi
 
 - **Worse** means a problem more than the file had. One whose words alone changed counts as there before, as the plan has it.
 - **What the broken file answered is not said to go.** The running site still answers a route whose file was broken on disk, and its files no longer hold it, so any publish would have asked to take the address away. Beside a broken file the comparison is with Main's files.
-- **The live site waits.** It takes no components anew while an action, a route or a middleware file is broken. So the publish is kept, and its components show once that file is put right. The warning says so.
+- **What is left of the old behaviour:** a site with a broken route, action or middleware file still can't publish code until that file is mended, in the same workspace or by itself. Everything else it can. `heldBackWords` decides it, and leaves out middleware where the site's config doesn't run it.
 - **The paths in a problem** are the site's now, and no longer those of the folder the check copies it to.
 
 **The other checks a publish makes of files it doesn't write:**

@@ -42,13 +42,26 @@ export function brokenBefore(
   return out
 }
 
-/** One that can't be loaded from these, and the site takes none of its components anew. */
-const HOLDING = [ACTIONS_DIR, ROUTES_DIR, MIDDLEWARE_DIR].map((dir) => `components/${dir}`)
-
 /** What a publish says of them. */
-export const brokenBeforeWords = (problems: readonly ComponentProblem[]): string[] => [
-  ...problems.map((p) => `${p.file} was broken before this was published: ${p.message}`),
-  ...(problems.some(({ file }) => HOLDING.some((dir) => file === dir || file.startsWith(`${dir}/`)))
-    ? ['The live site keeps the components it has until that is put right.']
-    : []),
-]
+export const brokenBeforeWords = (problems: readonly ComponentProblem[]): string[] =>
+  problems.map((p) => `${p.file} was broken before this was published: ${p.message}`)
+
+/**
+ * Why a publish that writes these files of code is refused: the live site takes none of its
+ * components anew while an action, a route or middleware is broken, so only the rest would go live.
+ */
+export function heldBackWords(
+  before: readonly ComponentProblem[],
+  code: readonly string[],
+  /** Whether the site runs the middleware kept in its files. */
+  middleware: boolean,
+): string[] {
+  if (code.length === 0) return []
+  const holding = [ACTIONS_DIR, ROUTES_DIR, ...(middleware ? [MIDDLEWARE_DIR] : [])]
+  return before
+    .filter(({ file }) => holding.some((dir) => `${file}/`.startsWith(`components/${dir}/`)))
+    .map(
+      ({ file, message }) =>
+        `${file} is broken, and the live site takes no changes to its code until it is put right: ${message} You can put it right in this workspace, then publish.`,
+    )
+}
