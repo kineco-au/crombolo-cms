@@ -148,7 +148,10 @@ describe('a workspace’s routes from the command line (story 769)', () => {
         ['components', 'intercept', 'greet.hello'],
         ['workspace', 'render', 'Autumn', '/'],
       ]) {
-        const stopped = command(args, { cwd: site(), env: { ...env(), PORT: '0' } })
+        const stopped = command(args, {
+          cwd: site(),
+          env: { ...env(), PORT: '0', CROMBOLO_BOOT_ATTEMPTS: '1' },
+        })
         expect(stopped.code, args.join(' ')).not.toBe(0)
         expect(stopped.out + stopped.err, args.join(' ')).toContain('These views cannot serve')
       }
