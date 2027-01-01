@@ -61,6 +61,16 @@ Number 6 of the table above is `1326`.
 
 **Commands.** None is added: `crombolo revert` goes through the same route. **Operations.** None is added. The pairs and sequences of `938` hold an undo to these rules.
 
+**Before the mend** (SQLite, 2027-01-01), the new tests failed for pages and media alike: what was made in something then binned, what was taken out of the bin into it, and the order of what comes back. So did the undo within the bin (409), the blueprints' folders, an undo still offered while its undo stands, and a media item deleted from the bin and undone twice. On 0.117.1 a page, media item or Library item moved by one workspace and deleted by another went from its new place with nothing said.
+
+## How it was built
+
+- **What an undo leaves in the bin** is decided in `packages/server/src/undo-to-bin.ts`, and what is said where an undo is undone already in `undone-since.ts`. Both have a table of cases in `tests/undo-to-bin.test.ts`.
+- **What was moved from the site into something the change made** goes back where it was, with all in it, though what it was moved into stays in the bin (`stayingIn`).
+- **The question of a deletion** is in `packages/content/src/deleted-after-a-move.ts`. Each reader is told the place by what they may open. Somebody who may no longer change the item where it is now is refused, 403, as for any other item, and is told no place.
+- **A folder's old name** is what was kept as its deletion was asked for (`nameThen`, `workspace_pending.name`), so there is no migration.
+- An approver's list, and a publish at a set time, say “moved elsewhere” to everybody: neither is worked out for one reader.
+
 ## Acceptance criteria
 
 - [ ] What was in the recycle bin before a change is there after its undo, with all below it, for pages and media, and the answer names it. (`tests/workspace-branch-as-one.test.ts`)
