@@ -194,7 +194,7 @@ requests, only server-side and build-time front ends can call it.
 | `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094, 1189, 1192 |
 | `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
 | `1181` | Replacing a site is one operation (0.119.0) | should | M | backlog | 1095, 1119 |
-| `1295` | An import left to finish can be finished, or cleared (0.118.0) | must | M | in progress | 1290 |
+| `1338` | An import cut short in a container of its own is finished by another server (0.119.0) | should | M | backlog | 1284, 1295, 1322 |
 
 ### Epic L — Routing
 

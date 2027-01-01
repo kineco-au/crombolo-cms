@@ -464,6 +464,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | done | 1074 |
 | `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | done | — |
 | `1210` | A remote import whose options can’t be read is refused (0.118.0) | must | S | done | — |
+| `1295` | An import left to finish can be finished, or cleared (0.118.0) | must | M | done | 1290 |
 
 ### Epic L — Routing
 
