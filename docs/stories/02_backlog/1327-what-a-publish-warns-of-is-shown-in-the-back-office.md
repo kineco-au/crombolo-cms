@@ -31,7 +31,7 @@ Each publish on a person's word, on an approval or at its time also writes its w
 | *The folder "…" is now called "…", and was moved to "…".* (`1302`) | No | *To know*, before the publish |
 | *<File> is already gone from Main.* (`workspace-schema.ts`) | No | No |
 
-**The first two meet.** Where the packages couldn't be installed, *Health Check* and *Bundles* still say that the code runs once the site restarts, and nothing in the back office says not to restart it yet. `crombolo start` tries to install them again before it starts the site.
+**The first two meet.** Where the packages couldn't be installed, *Health Check* and *Bundles* still say that the code runs once the site restarts, and nothing in the back office says not to restart it yet. `crombolo start` tries to install them again before it starts the site. `1328` mends this for 0.118.0.
 
 Of several workspaces published together, each sentence says which one it is of.
 
@@ -43,21 +43,19 @@ After a publish the workspace is closed and its screen is left, so the sentences
 - **B. The same box, not kept.** Smaller, with no migration. It is gone once the page is left, and a publish at its time tells nobody.
 - **C. In the dialog,** which stays open with what was said and a *Close* button, only where there is something to say. Nothing is kept.
 
-Whichever it is: what asks for something to be done comes first, and is the only part drawn as a warning. What still holds, such as packages that aren't installed, belongs in *Health Check* as well, and goes from there by itself once it is done.
+Whichever it is: what asks for something to be done comes first, and is the only part drawn as a warning. What still holds belongs in *Health Check* as well, and goes from there by itself once it is done; `1328` puts packages that aren't installed there.
 
 ## What to build
 
 1. A test that publishes a workspace from the back office's own client code, and fails as the sentences are dropped.
 2. The place chosen above, for a publish, one without approval, an approved one and a release.
-3. *Health Check* names packages that aren't installed, in the words that `crombolo status` has.
-4. *Its code takes effect once the site restarts* is said before the publish too, under *To know*.
+3. *Its code takes effect once the site restarts* is said before the publish too, under *To know*.
 
 ## Acceptance criteria
 
 - [ ] The maintainer has chosen where it is shown, on a design board where it is a new element.
 - [ ] Every sentence of the table is shown in the back office after a publish, a publish without approval, an approved publish and a release's.
 - [ ] What asks for something to be done comes first.
-- [ ] *Health Check* names packages that aren't installed, and stops once they are.
 - [ ] A person is named nothing that they may not open.
 - [ ] No new `crombolo` command, as it says these already, and no operation added.
 - [ ] `docs/workspaces.md` and `docs/diagnostics.md` say so.
