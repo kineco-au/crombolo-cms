@@ -62,6 +62,8 @@ An empty Library folder is still not made on a site that no longer has it, and i
 - **Media and Library items below** have a row in the change, as before. It now keeps the version each has (`cameOut`, `newestVersions`).
 - **Pages below** still have no row. A row for each was tried first: undoing the restore then put every page in the bin by itself, and the order below the page came out backwards on the other site. So the change keeps the one page, with what came out with it named beside its place, as before. Packing it adds each of those after the page, as the version it had when the change was finished (`packages/server/src/change-brought-along.ts`, with a table of cases). What a change says it does, and its undo, are untouched.
 - **A change made before this release** that names what came out with an item is packed whole by it too, for a site that has not taken it yet.
+- **The undo of a restored page** is packed as the deletion it is (`placeOn`, `change-transfer.ts`). Before, the other site was told to move the page into the bin, and refused: “could not be moved here”. So the sequence “carried: a restore undone” waits for `1078` no more.
+- **A Library folder that the other site deleted for good** is made again there, as what is in it arrives. `tests/change-deletions-carried.test.ts` held that it is only named; that now holds for a folder with nothing in it.
 - **An item that can't be read** is named in `leftOut` by what packs a change and by what packs an open workspace.
 
 **Not in it:** an open workspace that holds an item taken out of Main's bin still names the top item alone where it is sent to another site. That is left to `1153`.

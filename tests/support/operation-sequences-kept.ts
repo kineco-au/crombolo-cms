@@ -571,6 +571,12 @@ export const KEPT: readonly Kept[] = [
     steps: ['Main: bin Before', 'Main: bin Item', 'Main: restore Before', 'Main: restoreTo Item'],
   },
   {
+    name: 'carried: a restore undone (1279)',
+    carried: true,
+    trees: ['pages'],
+    steps: ['Main: bin Before', 'Main: restore Before', 'Main: undo step 2'],
+  },
+  {
     name: 'restored, something in it binned by itself, then the restore undone',
     trees: ['media', 'library'],
     steps: ['Main: bin Above', 'Main: restore Above', 'Main: bin Deep', 'Main: undo step 2'],

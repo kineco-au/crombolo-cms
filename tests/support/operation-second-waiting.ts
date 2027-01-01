@@ -155,21 +155,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // An undo that puts back in the bin what was taken out of it isn’t taken.
-    story: 1078,
-    fault:
-      /^carried: (it has a conflict: .* (could not be moved here|is in the recycle bin here, and so is the page it belongs under)|[^:]*: bin is “out of the bin”, not “in the bin”)/,
-    follows: ITS,
-    after: [/ in Main: (bin|delete)/, / in Main: undo/],
-    kept: [
-      {
-        name: 'carried: a restore undone',
-        trees: ['pages'],
-        steps: ['Main: bin Before', 'Main: restore Before', 'Main: undo step 2'],
-      },
-    ],
-  },
-  {
     // A move or a copy is refused on the other site for a name something beside it has.
     story: 1081,
     fault:
