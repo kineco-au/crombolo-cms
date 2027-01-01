@@ -23,7 +23,7 @@ describe(`restored by the command line, and pulled (${dialectUnderTest})`, () =>
     ])
     return [...ran.all.matchAll(/"name":\s*"([^"]+)"/g)].map(([, name]) => name).sort()
   }
-  const pull = () => sites.ok('b', 'workspace', 'pull', '--from', 'a', '--yes')
+  const pull = () => sites.ok('b', 'workspace', 'pull', '--from', 'a', '--publish', '--yes')
 
   test('a media folder with a folder and files in it arrives whole', async () => {
     mkdirSync(sites.at('a', 'papers', 'older'), { recursive: true })
