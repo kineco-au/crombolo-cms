@@ -59,7 +59,7 @@ En las acciones junto a **Forms**, elige **New form**. Llámalo *Contact us*, el
 
 En el código, cambia *Thank you.* por *Thank you. We'll write back once the bread is out.* y elige **Save**.
 
-> Verás *Saved*. Un campo que quites del código aparece en la ficha con la marca *Not placed*.
+> Verás *Saved to Contact form*. Un campo que quites del código aparece en la ficha con la marca *Not placed*.
 
 ## Muéstralo
 

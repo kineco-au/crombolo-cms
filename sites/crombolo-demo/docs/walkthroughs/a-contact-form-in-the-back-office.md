@@ -64,7 +64,7 @@ From the actions beside **Forms**, choose **New form**. Name it *Contact us*, ch
 
 In the code, change *Thank you.* to *Thank you. We'll write back once the bread is out.*, and choose **Save**.
 
-> You'll see *Saved*. A field you take out of the code is marked *Not placed* in the panel.
+> You'll see *Saved to Contact form*. A field you take out of the code is marked *Not placed* in the panel.
 
 ## Show it
 
