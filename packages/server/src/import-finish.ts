@@ -323,7 +323,9 @@ async function endUnfinished(
   const listed = (await files.treeOf(run)) !== undefined
   const changes = new ChangeRepository(tx)
   const progress = new RevertProgress(dir ?? '', dir ? run : undefined)
-  const later = new Set(by ? (await changes.itemsOf(by)).map(({ path }) => path) : [])
+  const later = new Set(
+    by ? (await changes.itemsOf(by, { pages: true })).map(({ path }) => path) : [],
+  )
   const swapped = swappedSections(config, run).length > 0
   const never = (await changes.itemsOf(run, { pages: true })).filter(({ path }) => {
     const at = path.startsWith(LEFT_OUT_PREFIX)
@@ -427,6 +429,26 @@ const takeUp = (db: Db, config: CromboloConfig, toFinish: ImportToFinish, own = 
     writePlan(at, { ...plan, by: workMark() })
     return swapImport(db, config, toFinish)
   })
+
+/**
+ * Story 1322: puts in the folders of each import stopped while it swapped them, before another looks
+ * at what the site has: until then the site's own files are in that import's folder alone.
+ */
+export async function wholeFolders(db: Db, config: CromboloConfig): Promise<void> {
+  for (const one of await importsToFinish(db)) {
+    const own = join(runsDir(config), one.run)
+    const plan = readPlan(own)
+    if (!plan || plan.sections.length === 0 || swappedSections(config, one.run).length > 0) continue
+    if (!new RevertProgress(own, one.run).begun) continue
+    if (plan.by && stillAtWork(plan.by)) continue
+    const there = plan.schemaDir ? { ...config, schemaDir: plan.schemaDir } : config
+    try {
+      await takeUp(db, there, one)
+    } finally {
+      leaveImport(config, one)
+    }
+  }
+}
 
 export interface FailedImport {
   /** The database hasn't got its content: what it placed can go. */

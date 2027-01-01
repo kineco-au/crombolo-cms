@@ -3,7 +3,7 @@
  * and it names only the files that it put in.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { rmSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { StopPoint } from '@crombolo/core'
 import type { Db } from '@crombolo/data'
@@ -74,6 +74,8 @@ async function begun() {
     ...{ db, config, bundle, copies },
     cut: (point?: StopPoint, nth?: number) => broughtPartway(db, config, bundle, point, nth),
     here: () => filesOf(first.root),
+    /** The site's own file, which no import names. */
+    own: () => existsSync(join(first.root, 'components/content-types/contentPage.tsx')),
     there: () => filesOf(second.root),
     folderGone: () =>
       rmSync(join(first.root, '.crombolo', 'transfer'), { recursive: true, force: true }),
@@ -133,7 +135,8 @@ describe(`an import that was cut short, taken by another site (${dialectUnderTes
   for (const [name, point, nth] of STOPS)
     for (const folder of ['here', 'gone'])
       test(`cleared by a later one, stopped ${name}, its folder ${folder}`, async () => {
-        const { db, config, bundle, cut, here, there, folderGone, taken } = await begun()
+        const { db, config, bundle, cut, here, there, folderGone, taken, own, copies } =
+          await begun()
         const run = await cut(point, nth)
         const were = here()
         if (folder === 'gone') folderGone()
@@ -148,6 +151,16 @@ describe(`an import that was cut short, taken by another site (${dialectUnderTes
         // What went in and was never listed is a change of its own, before the later import.
         const since = await changesSince(db, run)
         expect(since.at(-1)).toBe(later)
+        // Stopped with the site's folder away, and what was in it deleted: the next site is told.
+        const lost = name === 'at step 4' && folder === 'gone'
+        expect(own()).toBe(!lost)
+        if (lost) {
+          const [outside] = since
+          const refused = await copies.takeFrom(`changes/${outside}/bundle`)
+          expect(refused.status).toBe(409)
+          expect(refused.conflicts.join()).toContain('was removed')
+          return
+        }
         const all = new Set(first)
         for (const id of since) for (const path of named(await taken(id))) all.add(path)
         expect([...all].sort()).toEqual(Object.keys(ALL_IN).sort())

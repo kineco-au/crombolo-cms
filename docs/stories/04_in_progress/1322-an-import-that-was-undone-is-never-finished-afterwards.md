@@ -46,6 +46,8 @@ The undo put the content back each time, and its answer said nothing of the file
 - An import that 0.117 undid while its note stood is ended by the next start, and puts nothing in. 0.117 set the run's state in the undo's own transaction, as now, so it is told from one that stands for certain.
 
 - An import that ended before its files were in, undone or cleared by a later one (1295), had no list of files, so a site that takes each change in turn was refused it as one from before files were recorded, and stopped there. It is given now, and names only the files that it put in. One still to finish is refused as not finished yet.
+- Components and definitions that went in before the site listed them are in a change between the two imports, "Changed outside the back office", so no file that went in is named nowhere.
+- An import made while an earlier one was stopped halfway through swapping the site's folders took them as it found them, without the site's own files. It swaps the earlier one's in first now. Where that import's folder is deleted too, the files are gone, and another site refuses the change that removes them, saying what it removes.
 
 ## Acceptance criteria
 

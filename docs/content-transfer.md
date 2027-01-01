@@ -979,6 +979,7 @@ does that too, before it looks for a run to undo.
 - **Importing the same bundle again clears what it left** (story `1295`), and so does an import that replaces the whole site. Its files are in with the later import's, so the
   later one ends the earlier, and names it in its answer and the log. One that is refused, or cut short itself, clears nothing. An import made without the
   code, the files or the schema doesn't clear one that had them.
+- **One stopped while the site's folders were being swapped is swapped through first** (story `1322`), before another import looks at the site's files: until then the site's own are in its folder alone.
 - **An older import never puts its files over those of a later one that clears it,** though its folder comes back. It waits while the later one is still to finish.
 - **An import so cleared can still be undone,** once the later one is. Its content goes back. Its files never went in, so none are put back, and no file that another import put in is changed.
 - **Undoing an import that isn't finished ends it** (story `1322`), in the transaction that puts its content back. No server puts its files in after that, though its folder comes back,

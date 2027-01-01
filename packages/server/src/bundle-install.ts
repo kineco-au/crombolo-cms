@@ -173,6 +173,7 @@ import {
   noteImport,
   planImport,
   swapImport,
+  wholeFolders,
 } from './import-finish.ts'
 import { bringsOf } from './import-overtaken.ts'
 import {
@@ -1505,6 +1506,7 @@ async function installBundleContentAs(
    * schema change is caught from an overlay copy, and a file an editor may
    * have changed is not replaced without being asked.
    */
+  if (carriesSections(carried)) await wholeFolders(db, config)
   const plan = carriesSections(carried)
     ? await planSections(db, config, carried, effective)
     : undefined
