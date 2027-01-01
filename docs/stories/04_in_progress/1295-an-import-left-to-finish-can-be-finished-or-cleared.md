@@ -50,13 +50,15 @@ An import of another bundle doesn't clear it, and the older one is still finishe
 
 ## Acceptance criteria
 
-- [ ] An import killed once its content is in, its folder gone, and the same bundle imported again: its files and media are in, and `crombolo health` no longer names the first.
-- [ ] An import of another bundle doesn't clear it. A whole replace does.
-- [ ] The import that clears a note names it in its answer and in the log.
-- [ ] An import whose note was cleared is undone: its content goes back, no file that another import put in is changed, and `docs/content-transfer.md` says so.
-- [ ] A second import that is refused, or is cut short itself, clears nothing.
-- [ ] A server that starts with the folder of an older import, a newer one of the same bundle having gone in, puts none of its files in place and clears its note.
-- [ ] `docs/content-transfer.md`, "Cut short", says that an import run in a container of its own has to keep `.crombolo/transfer` until it has ended, and that importing the same bundle again clears what it left.
+- [x] An import killed once its content is in, its folder gone, and the same bundle imported again: its files and media are in, and `crombolo health` no longer names the first.
+- [x] An import of another bundle doesn't clear it. A whole replace does.
+- [x] The import that clears a note names it in its answer and in the log.
+- [x] An import whose note was cleared is undone: its content goes back, no file that another import put in is changed, and `docs/content-transfer.md` says so.
+- [x] A second import that is refused, or is cut short itself, clears nothing.
+- [x] A server that starts with the folder of an older import, a newer one of the same bundle having gone in, puts none of its files in place and clears its note.
+- [x] `docs/content-transfer.md`, "Cut short", says that an import run in a container of its own has to keep `.crombolo/transfer` until it has ended, and that importing the same bundle again clears what it left.
 - [ ] A, B and D: criteria once they are decided.
+
+Shown by `import-cleared` on both databases, by the operation that `site import` and `site apply` run and the words that `health` says: its seven cases of behaviour fail without the change. The log's line is written and was not asserted.
 
 The commands are the ones there are: `crombolo site import`, `crombolo site apply` and `crombolo health`.
