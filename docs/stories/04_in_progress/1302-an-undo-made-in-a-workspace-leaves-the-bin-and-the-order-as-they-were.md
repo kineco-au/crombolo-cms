@@ -25,7 +25,7 @@ The first three are the same for pages and media, and the answer says nothing of
 - **1** can't be done by this release alone: a workspace may not take out what is in Main's bin. A workspace that 0.117.0 left can hold it.
 - **2, 3 and 4** can be done today.
 - **5** is older than `1119`. Before it the undo of the undo answered 200, and the media item was still in the recycle bin. Pages and Library items are to be tried again once 1 and 2 are mended: in the try, the first undo put nothing back.
-- **6** loses nothing. It may become a story of its own.
+- **6** loses nothing. It is a story of its own, `1326`.
 
 An undo of an import took no Library folder either. `1293` mends that.
 
@@ -45,7 +45,19 @@ Decided:
 6. Where a later change stands in the way that is undone already, the refusal says so and names its undo, in place of asking for it to be reverted. Provisional: “Nothing to undo: “Work 64” changed “First” after this, and “Undo Work 64” has undone that already.”
 7. A change whose undo is published offers no *Undo*, in the back office and in what `crombolo changes` lists as undoable. Its page says “Undone by Undo Hours …” and still offers *Undo*, which answers only “Changed again since”. `mayUndo` (`packages/server/src/changes-api.ts`) asks what somebody may do, and not whether an undo stands. The same is missed where changes are brought from another site: one undone there, and undone here by a published undo, is still named “still here”, with *crombolo revert* to undo it (`changesLacked` in `packages/cli/src/support/bring-changes.ts`).
 8. `docs/changes.md` says one thing of folders: an undo takes those the change made. It also says today that an undo in a workspace leaves them.
-9. What an undo sends to another site accounts for a draft that was beside what is live.
+9. **What another moved since is asked about before it is deleted** (row M8 of `docs/places.md`, decided by the maintainer 2027-01-01, taken from `1088`). One question says where it went. Yes deletes it from there. No is *Undo change* on the item in the workspace, and the question says so. What was accepted before the move, or for another place, is asked again. Accepting by kind (`page-deleted`) says yes to any deletion, this one too.
+10. **A Library folder moved or renamed while its deletion waits** goes from where it is, as it does today, and the answer says so (row M31, decided the same day). It stays, and is named, where something was put in it since. An item moved out of it is asked about, as in 9.
+
+Number 6 of the table above is `1326`.
+
+**Provisional words:**
+
+- “Offers was moved to Shop. Delete it anyway?”, and as a sentence: “"Offers" was moved to "Shop" in Main since. Delete it anyway? It goes to the recycle bin from there, with the 6 pages below it. To keep it there, undo its deletion in the workspace.” It is “to the top level”, or “elsewhere” for whoever may not open *Shop*.
+- “The folder "Old brochures" is now called "Brochures 2026", and was moved to "Shop".”
+- “In the recycle bin again, as before: …” and “To the recycle bin, as this change made it: …”
+- “"Undo Hours" has undone this already. To have it back, undo "Undo Hours".”
+- “Nothing to undo: "Work 64" changed "First" after this, and "Undo Work 64" has undone that already.”
+- “The folders of blueprints are the site’s, and are changed in Main.”
 
 **Commands.** None is added: `crombolo revert` goes through the same route. **Operations.** None is added. The pairs and sequences of `938` hold an undo to these rules.
 
@@ -61,5 +73,7 @@ Decided:
 - [ ] A change whose undo is published offers no *Undo*, and offers it again once that undo is undone, in the back office and from the command line, with a unit test of `mayUndo`. `tests/browser/change-undo.browser.ts` passes.
 - [ ] A change undone on both sites, here by a published undo, is not named as still here. (`tests/change-undone-elsewhere.test.ts`, “undone there at once and still here”.)
 - [ ] `docs/changes.md` says one thing of the folders a change made.
+- [ ] A workspace that bins or deletes what another has moved since is asked one question, which says where the item went: “Offers was moved to Shop. Delete it anyway?” (provisional). Yes bins it from where it is now. No keeps it there, as Main has it, and the workspace's deletion goes. Somebody who may not open *Shop* reads “moved elsewhere”. For pages, media and Library items, by `crombolo workspace publish`, in the back office and by the MCP tool. (`tests/deleted-after-a-move.test.ts`)
+- [ ] What was accepted before the item was moved, or for another place, is asked again. (The same file.)
+- [ ] A Library folder moved or renamed while its deletion waits goes, and the answer says what it is called and where it was moved to. One that something was put in since stays and is named. An item moved out of it is asked about. (`tests/library-folder-deleted.test.ts`)
 - [ ] Tested on SQLite and Postgres.
-- [ ] A second site that took a deletion takes its undo with no conflict, where the page had a draft beside it. (The two sequences “with a newer draft” deleted “and that undone”.)

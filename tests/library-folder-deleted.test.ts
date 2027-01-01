@@ -345,6 +345,37 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     expect(await s.stands('folder', shelf)).toBe('out: the top')
   })
 
+  test('an item moved out of it since is asked about, and goes from there (story 1302)', async () => {
+    const s = await library(COVERED)
+    const { box, autumn } = await s.stocked()
+    const other = await s.folder('Other')
+    await s.ok(await s.bin(box))
+    const [change] = await s.waiting()
+    const plan = async () =>
+      (
+        await s.read<{ toAccept: Array<{ title: string; accept: string }> }>(
+          `${WORKSPACES}/${change?.key}/publish`,
+        )
+      ).toAccept
+    const before = (await plan()).map(({ accept }) => accept)
+    await s.ok(
+      await s.call(s.admin, 'PUT', `${V1}/element/${autumn}/move`, { target: { id: other } }),
+    )
+    expect((await plan()).map(({ title }) => title)).toContain(
+      'Autumn was moved to Other. Delete it anyway?',
+    )
+    const published = (accept: string[]) =>
+      s.call(s.admin, 'POST', `${WORKSPACES}/${change?.key}/without-approval`, {
+        reason: 'Tidying',
+        accept,
+      })
+    expect((await published(before)).ok).toBe(false)
+    expect(await s.stands('element', autumn)).toBe('out: Other, live')
+    await s.ok(await published((await plan()).map(({ accept }) => accept)))
+    expect((await s.stands('element', autumn)).split(':')[0]).toBe('bin')
+    expect((await s.stands('folder', box)).split(':')[0]).toBe('bin')
+  })
+
   test('it is kept, and named, where something was put in it since', async () => {
     const s = await library(COVERED)
     const { box, all } = await s.stocked()
