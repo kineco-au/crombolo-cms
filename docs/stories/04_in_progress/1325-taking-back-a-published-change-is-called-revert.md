@@ -34,6 +34,7 @@ Asked for by the maintainer, 2027-01-01: "maybe we need to rename the publish un
 - [ ] The guides, the walkthroughs in both languages and the docs say *revert* of a published change, in words approved by the maintainer.
 - [x] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`.
 - [x] The release notes say that *Undo* is now *Revert*.
+- [ ] When the release is cut, the other points under *Unreleased* have been read once, and each that says *undo* of something published says *revert*. The story closes only then.
 
 ## Implementation
 
