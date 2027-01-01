@@ -280,7 +280,7 @@ point at `docs/stories/`.
   - **What is in the recycle bin now goes 30 days after the upgrade**, however long it has been there. `crombolo upgrade check` says how many items there are. Restore what you want to keep, or set `CROMBOLO_RECYCLE_BIN_DAYS=0` before you upgrade to keep them all.
   - Another site counts its own days, from its own upgrade.
 
-- **What used the recycle bin before goes on working (1155).** `crombolo recycle-bin`, its MCP tools, the Management API, the remote protocol, the webhooks and the rights answer as in 0.117.1, each with what it has gained. What is in the bin at the upgrade stays there, and is listed, restored and deleted as before, also where it was changed or put in order there.
+- **The recycle bin’s commands and API still work, with three exceptions (1155).** `crombolo recycle-bin`, its MCP tools, the Management API, the remote protocol, webhooks and permissions answer as they did in 0.117.1, apart from what is listed below. What is in the bin at the upgrade stays there, and is listed, restored and deleted as before, also where it was changed or put in order there.
   - `crombolo upgrade check` says how many items were changed in the recycle bin. They are restored with the newest text.
 
   No migration and no new command. `docs/api-contract.md` and `docs/remote-protocol.md` say what was added.
