@@ -113,10 +113,9 @@ interface ToPutLive {
 /** Notes, in the transaction that publishes a workspace, the files to put live once it commits. */
 export async function noteToPutLive(
   tx: Db,
-  store: MediaStore,
   workspace: { key: string; name: string },
+  keys: readonly string[],
 ): Promise<void> {
-  const keys = await stagedKeys(store, workspace.key)
   if (keys.length === 0) return
   const note: ToPutLive = {
     workspace: workspace.key,
@@ -274,7 +273,7 @@ export async function sweepStaged(db: Db, store: MediaStore): Promise<void> {
       if (found) {
         // Published before 0.117.0, whose publishes noted nothing.
         if (await noteOf(db, workspaceKey)) continue
-        await noteToPutLive(db, store, found)
+        await noteToPutLive(db, found, await stagedKeys(store, workspaceKey))
         await putHeldFilesLive(db, store, workspaceKey)
         continue
       }

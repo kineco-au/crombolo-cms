@@ -105,6 +105,7 @@ import { packagesSaid } from './site-packages.ts'
 import {
   noteToPutLive,
   putHeldFilesLive,
+  stagedKeys,
   stagedMediaRefusals,
   sweepStaged,
 } from './staged-media.ts'
@@ -948,6 +949,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       await workspaceSchema?.reconcile()
       const before = run.rehearse ? [] : await addressesBefore(list)
       const mediaFrom = await latestCheckpoint(db)
+      const filesHeld = new Map<string, string[]>()
       let late = false
       let nudge = false
       const after = async (work: () => Promise<void>) => {
@@ -977,8 +979,12 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           ...(files ? { files } : {}),
           ...(run.still ? { still: run.still } : {}),
           follow: after,
+          ahead: async () => {
+            for (const w of list)
+              filesHeld.set(w.key, await stagedKeys(options.mediaFiles.store, w.key))
+          },
           closing: async (tx, made) => {
-            for (const w of list) await noteToPutLive(tx, options.mediaFiles.store, w)
+            for (const w of list) await noteToPutLive(tx, w, filesHeld.get(w.key) ?? [])
             await tracker.keep(tx, before)
             const untils = new WorkspaceUntilRepository(tx)
             for (const w of list) {

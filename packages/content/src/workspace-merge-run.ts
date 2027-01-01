@@ -172,6 +172,8 @@ export interface WorkspaceMergeOptions {
   findings?: ReadonlyMap<number, readonly MergeFinding[]>
   /** Story 787: asked on the merge's transaction: why it may not go ahead, or undefined. */
   still?(tx: Db): Promise<string | undefined>
+  /** Story 1314: run with the merge's locks held, before its transaction opens. */
+  ahead?(): Promise<void>
   /** Story 788: the last thing on the merge's transaction, once the change it made is known. */
   closing?(tx: Db, change: { id: string; key: string; pages: WorkspacePagesDone }): Promise<void>
   /**
@@ -1080,8 +1082,9 @@ export async function runWorkspaceMerge(
     return files ? options.db.locks.withLock(Locks.Schema, whole) : whole()
   }
   try {
-    await locked(() =>
-      documents.atomically(async (shared, tx) => {
+    await locked(async () => {
+      if (!options.rehearse) await options.ahead?.()
+      await documents.atomically(async (shared, tx) => {
         const workspaces = new WorkspaceRepository(tx)
         const brought: BroughtItems = {}
         const first: Array<{ workspace: Workspace; plan: MergePlan }> = []
@@ -1470,8 +1473,8 @@ export async function runWorkspaceMerge(
           await lookAtCheckpoint()
           throw new Rehearsed()
         }
-      }),
-    )
+      })
+    })
   } catch (error) {
     if (!committed) {
       undo.undo()
