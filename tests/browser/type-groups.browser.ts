@@ -73,6 +73,8 @@ for (const [kind, of] of Object.entries(KINDS))
   }) => {
     test.setTimeout(180_000)
     page.setDefaultTimeout(20_000)
+    // Every group in view, as a drag goes where the mouse does.
+    await page.setViewportSize({ width: 1280, height: 1600 })
     await signIn(page)
     const { headers } = await workInWorkspace(page)
     const make = async (name: string, more: object) => {
