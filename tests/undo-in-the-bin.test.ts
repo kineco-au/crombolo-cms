@@ -61,19 +61,25 @@ describe(`an undo beside the recycle bin (${dialectUnderTest}, story 1084)`, () 
     expect(now.get(deep as string)).toMatchObject({ binned: true, live: null })
   })
 
-  test('says it too of one that was live with another text, which has its text back', async () => {
-    const says = (name: string) =>
-      `Not live again, as it is in the recycle bin: "${name}". Publish it once it is out.`
-    const { deep } = (await begun()).s.keys
+  test('says it too of one that was live with another text', async () => {
+    const says =
+      'Not live again, as it is in the recycle bin: "Changed 1". Publish it once it is out.'
+    expect(await undone('change')).toEqual({ asked: [says], status: 200, left: [says] })
+  })
+
+  test('and its text is back once that is published', async () => {
+    const run = await begun()
+    const { deep, below } = s.keys
     const was = (await stateOf(s)).get(deep)
-    await s.close()
-    expect(await undone('change')).toEqual({
-      asked: [says('Changed 1')],
-      status: 200,
-      left: [says('Changed 1')],
+    const { change } = await step(run, { ...main, operation: 'change', key: deep })
+    await step(run, { ...main, operation: 'bin', key: below })
+    await published(s.h, change as string)
+    expect((await stateOf(s)).get(deep)).toMatchObject({
+      name: was?.name,
+      title: was?.title,
+      binned: true,
+      live: null,
     })
-    const now = (await stateOf(s)).get(deep)
-    expect(now).toMatchObject({ name: was?.name, title: was?.title, binned: true, live: null })
   })
 
   test('leaves what was moved into it where Main has it, as before it was taken out', async () => {
