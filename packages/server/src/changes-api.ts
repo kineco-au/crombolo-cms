@@ -9,7 +9,7 @@
  */
 
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import { MergeUndo, mayOpenPage, RECYCLE_BIN_KEY, userActor } from '@crombolo/content'
+import { MergeUndo, mayOpenPage, personOpens, RECYCLE_BIN_KEY, userActor } from '@crombolo/content'
 import { normaliseUuid, reached, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   assertTypesBack,
@@ -587,6 +587,7 @@ export function createChangesApi(
       undo,
       options.schema(),
       mayOpenPage(db, userActor(principal)),
+      personOpens(db, userActor(principal)),
     )
     const says = [...way.undone, ...way.says]
     const held = atOnce === undefined
@@ -701,7 +702,8 @@ export function createChangesApi(
     if (atOnce && !principal.isAdmin) return refused(atOnce, 409)
     if (nothingBack(reading)) return refused(leftSaid(reading.left, !atOnce).join(' '), 409)
     const mayOpen = mayOpenPage(db, userActor(principal))
-    const way = await undoInTheWay(db, reading, options.schema(), mayOpen)
+    const opens = personOpens(db, userActor(principal))
+    const way = await undoInTheWay(db, reading, options.schema(), mayOpen, opens)
     if (way.undone.length > 0)
       return refused(way.undone.join(' '), 409, { inTheWay: way.rows, findings: way.undone })
     if (way.changes.length > 0)

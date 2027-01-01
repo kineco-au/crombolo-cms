@@ -1,31 +1,37 @@
 /** Story 1302: what is said where what stands in the way of an undo has been undone itself. */
-import type { ChangeNamed } from '@crombolo/data'
+import type { Difference } from '@crombolo/data'
 
 /** An item, and a change that touched it after the one to be undone. */
 export interface Later {
+  key: string
   name: string
   change: string
-  called: string | null
 }
 
 /**
- * Those still to be undone first; and where there are none, a sentence for each that is undone
- * already, with its undo. Pure.
+ * Those still to be undone first; and where there are none, those whose later change is undone
+ * already, each item once: it isn't as it was all the same. Pure.
  */
 export function undoneSince<T extends Later>(
   later: readonly T[],
-  undoneBy: ReadonlyMap<string, ChangeNamed>,
-): { standing: T[]; undone: string[] } {
+  undoneBy: ReadonlyMap<string, { id: string }>,
+): { standing: T[]; undone: T[] } {
   const undos = new Set([...undoneBy.values()].map(({ id }) => id))
   const standing = later.filter(({ change }) => !undos.has(change) && !undoneBy.has(change))
   if (standing.length > 0) return { standing, undone: [] }
-  const said = new Set(
-    later
-      .filter(({ change }) => undoneBy.has(change))
-      .map(({ name, change, called }) => {
-        const undo = undoneBy.get(change) as ChangeNamed
-        return `Nothing to undo: "${called ?? change}" changed "${name}" after this, and "${undo.name ?? undo.id}" has undone that already.`
-      }),
+  const undone = new Map(
+    later.filter(({ change }) => undoneBy.has(change)).map((one) => [one.key, one]),
   )
-  return { standing, undone: [...said] }
+  return { standing, undone: [...undone.values()] }
 }
+
+const SAYS: Record<Difference, (name: string) => string> = {
+  access: (name) => `who can see "${name}" has changed since. Put that back first, then revert.`,
+  name: (name) => `the name of "${name}" has changed since. Put it back first, then revert.`,
+  place: (name) => `"${name}" has been moved since. Move it back first, then revert.`,
+  text: (name) => `"${name}" has changed since. Put it back first, then revert.`,
+}
+
+/** A sentence for each thing that is different. Pure. */
+export const cannotBeReverted = (name: string, differs: readonly Difference[]): string[] =>
+  differs.map((what) => `Can't be reverted: ${SAYS[what](name)}`)

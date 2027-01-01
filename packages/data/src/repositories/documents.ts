@@ -5359,6 +5359,22 @@ export class DocumentRepository {
     }
   }
 
+  /** What of an item differs between two of its versions: a name, or anything else it says (story 1302). */
+  async changedBetween(one: number, other: number): Promise<{ name: boolean; text: boolean }> {
+    const target = await this.#versionRow(one)
+    if (!target || !this.#mayReadEvent(target.workspace_id)) return { name: false, text: true }
+    const plan = await this.#rollbackRows(
+      Number(target.node_id),
+      one,
+      { exact: true, against: other },
+      target.workspace_id,
+    )
+    return {
+      name: plan.invariantName || plan.names.size > 0 || plan.dropped.size > 0,
+      text: plan.valuesDiffer,
+    }
+  }
+
   /** The values a rollback replaces, and those it leaves in their place, in scope (story 991). */
   async rollbackValues(
     versionId: string,
@@ -5665,6 +5681,7 @@ export class DocumentRepository {
     // One written before its property varied as it does now shows nowhere, so clearing it is no change.
     for (const [key, row] of currentByKey)
       if (!seen.has(key) && !this.#otherWay(row, properties)) touched.add(row.languageId)
+    const valuesDiffer = touched.size > 0
     // Names: each language's, and the page's own name, as the scope takes them.
     const textAt = async (eventId: number) =>
       String(
@@ -5707,7 +5724,18 @@ export class DocumentRepository {
     const invariantName =
       (picked ? picked.has('@name\u0000') : !cultures) && thenName !== (head?.name ?? '')
     if (invariantName) touched.add(null)
-    return { target, current, names, thenNames, dropped, invariantName, thenName, touched, notes }
+    return {
+      target,
+      current,
+      names,
+      thenNames,
+      dropped,
+      invariantName,
+      thenName,
+      touched,
+      valuesDiffer,
+      notes,
+    }
   }
 
   /** Whether a row was written while its property varied by language otherwise. */
