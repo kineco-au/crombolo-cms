@@ -26,7 +26,10 @@ import {
 import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { expectUndamaged } from './support/undamaged.ts'
+import { publishedAs, undo, undone } from './support/undone.ts'
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const TYPES = `import { blockType, pageType, textstring } from '@crombolo/crombolo/schema'
@@ -381,6 +384,31 @@ for (const kind of ['document-blueprint', 'element'] as const) {
       const third = await site()
       await third.merged((await third.put('changes?stage=true', onward)).workspace)
       expect(await third.parentOf(sale)).toBe(inner)
+    }, 90_000)
+
+    test('undone, the folders it made go too, but for one with something else in it (story 1302)', async () => {
+      const { outer, inner, sale, bytes } = await change()
+      const here = await site()
+      await here.merged((await here.put('changes?stage=true', bytes)).workspace)
+      const mine = await here.item('Mine', outer, { type, kind })
+      const { items } = await here.h.json<{ items: Array<{ id: string; name: string }> }>(
+        `${BACKOFFICE}/crombolo/api/changes`,
+      )
+      const made = items.find(({ name }) => name === 'Spring sale')?.id as string
+      const { left, change: undoing } = await undo(here.h, made)
+      expect(left).toEqual(['Left as it is, as something else is in it now: "Campaigns".'])
+      expect(await here.row(inner)).toBeDefined()
+      await publishedAsMade(here.h, undoing?.key as string)
+      const goes = async (key: string) => {
+        const node = await here.row(key)
+        return node === undefined || node.trashed
+      }
+      expect([await goes(sale), await goes(inner), await goes(outer)]).toEqual([true, true, false])
+      expect(await here.parentOf(mine)).toBe(outer)
+      await expectUndamaged(here.h)
+      await undone(here.h, await publishedAs(here.h, undoing?.key as string))
+      expect(await here.parentOf(sale)).toBe(inner)
+      expect(await here.parentOf(inner)).toBe(outer)
     }, 90_000)
 
     test('a discarded workspace leaves no folder, and a site with them uses its own', async () => {

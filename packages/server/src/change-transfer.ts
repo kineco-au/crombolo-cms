@@ -183,6 +183,7 @@ import {
   WORKSPACE_DICTIONARY,
   writeDictionaryLines,
 } from './adapters/workspace-dictionary.ts'
+import { broughtAlong, withAlong } from './change-brought-along.ts'
 import {
   type FoldersMoved,
   foldersInOrder,
@@ -1080,6 +1081,11 @@ function placeOn(page: ChangeBundlePage, place: { before: PagePlace; after: Page
   // Story 1045: deleted by itself, it left what it was in the bin with.
   if (place.before.trashed && place.after.trashed) {
     Object.assign(page, { action: 'delete', after: null, binned: true })
+    return
+  }
+  // Story 1279: the undo of a page's restore puts it in the bin by a move there.
+  if (place.after.trashed) {
+    Object.assign(page, { action: 'delete', after: null })
     return
   }
   for (const [state, published] of [
@@ -2103,7 +2109,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       })
     const pages: ChangeBundlePage[] = []
     const depends: string[] = []
-    const rows = await new TransferRunRepository(db).changes(change.id)
+    const recorded = await new TransferRunRepository(db).changes(change.id)
+    const came = broughtAlong(recorded, places)
+    const versions = await changes.newestVersions(
+      came.map((one) => one.key),
+      change.finishedAt,
+    )
+    const rows = withAlong(recorded, came, versions)
+    const along = new Set(came.map((one) => one.key))
     const reads = expecting(
       rows.map((row) => row.nodeKey),
       rows.flatMap((row) => [row.beforeEventId, row.beforePublishedEventId, row.eventId]),
@@ -2119,7 +2132,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       isPublish: (event: number) => published.has(event),
       standingAt,
     }
-    const after = await new TransferRunRepository(db).standingAfter(rows)
+    const after = await new TransferRunRepository(db).standingAfter(recorded)
     const binnedAt = await new TransferRunRepository(db).binnedAt(
       rows.map((row) => ({ key: row.nodeKey, event: row.beforeEventId ?? row.eventId ?? 0 })),
     )
@@ -2135,7 +2148,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         null
       const left = row.action === 'recycle' ? null : await stateAt(row.kind, row.eventId, reads)
       const shape = left ?? before
-      if (!shape) continue
+      if (!shape) {
+        leftOut.push(await unreadable(row.nodeKey))
+        continue
+      }
       const action =
         row.action === 'create' ? 'create' : row.action === 'recycle' ? 'delete' : 'update'
       const page = pageOf(
@@ -2166,7 +2182,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         for (const draft of gone?.drafts ?? [])
           foundToo(page, stateOf({ ...gone, ...draft } as RemovedItem))
       }
-      if (isPublished(row.kind)) {
+      if (along.has(page.key)) {
+        for (const state of [page.before, page.after]) if (state) servedAs(state, { served: [] })
+      } else if (isPublished(row.kind)) {
         await liveOf(page, row, row.kind, after.get(row.id), how, reads)
         await draftLeft(page, row.beforeEventId, reads)
       }
@@ -2270,6 +2288,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     foundToo(page, draft)
   }
 
+  /** An item whose state can't be read, as it is named among what a change leaves out (story 1279). */
+  const unreadable = async (key: string): Promise<string> =>
+    JSON.stringify((await repo('document').nodes.byKey(key))?.text ?? key)
+
   /** An open workspace, as the change its merge will be: it keeps the workspace's key. */
   async function exportWorkspace(workspace: Workspace, linked = false, withMedia = true) {
     const held = (await new WorkspaceFileRepository(db).changes(workspace.id)).filter(
@@ -2285,6 +2307,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         lastChange: null,
       })),
     )
+    const leftOut: string[] = []
     const pages: ChangeBundlePage[] = []
     const made = (
       await Promise.all(PAGE_KINDS.map((kind) => repo(kind, workspace.id).workspaceMergePages()))
@@ -2347,7 +2370,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       const before = page.made ? null : await stateAt(page.kind, page.baseEvent, reads)
       const shape = after ?? before
-      if (!shape) continue
+      if (!shape) {
+        leftOut.push(await unreadable(page.key))
+        continue
+      }
       const out = pageOf(
         page.key,
         page.kind,
@@ -2455,6 +2481,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       folders,
       foldersMoved: await foldersStaged(db, workspace, pendings),
       rules: rulesOfGone(pages, rules),
+      leftOut,
     })
     return {
       change: bundle,
@@ -3387,7 +3414,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             ? `"${change.name ?? change.key}": its file "${item}" ${setInMainAlone(item)}.`
             : change.kind === EDITS_SINCE
               ? `"${change.name ?? change.key}": ${item} is not part of it. Do the same here by hand.`
-              : `"${change.name ?? change.key}": ${item} was written where this change was made and is not part of it. Move it with the site's files.`,
+              : item.startsWith('"')
+                ? `"${change.name ?? change.key}": ${item} couldn’t be read where this change was made, and is not part of it.`
+                : `"${change.name ?? change.key}": ${item} was written where this change was made and is not part of it. Move it with the site's files.`,
         })),
       ),
       // Story 986: an earlier release left them out and said nothing.

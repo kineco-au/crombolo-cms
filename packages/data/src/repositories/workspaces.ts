@@ -269,6 +269,8 @@ export interface WorkspacePending {
   key: string | null
   nodeId: number
   name: string
+  /** What it was called when this was asked for, which `name` may not be any more. */
+  nameThen?: string
   kind: 'move' | 'sort' | 'trash' | 'delete' | 'orphaned' | 'gone'
   targetParentId: number | null
   sortOrder: number | null
@@ -1276,14 +1278,21 @@ export class WorkspaceRepository {
       .execute()
   }
 
-  /** Story 1273: a Library folder to go to the recycle bin, once the items binned out of it are there. */
-  async binsFolder(id: number, folder: Pick<NodeRow, 'id' | 'text' | 'parentId'>): Promise<void> {
+  /**
+   * Story 1273: a Library folder to go to the recycle bin, once the items binned out of it are
+   * there; with `delete`, one of blueprints, which has none (story 1302).
+   */
+  async binsFolder(
+    id: number,
+    folder: Pick<NodeRow, 'id' | 'text' | 'parentId'>,
+    kind: 'trash' | 'delete' = 'trash',
+  ): Promise<void> {
     await this.#db.q
       .insertInto('workspace_pending')
       .values({
         workspace_id: id,
         node_id: folder.id,
-        kind: 'trash',
+        kind,
         target_parent_id: null,
         sort_order: null,
         user_id: null,
@@ -1342,6 +1351,7 @@ export class WorkspaceRepository {
       key: row.unique_id ? normaliseUuid(String(row.unique_id)) : null,
       nodeId: Number(row.node_id),
       name: String(row.text ?? row.name ?? ''),
+      ...(row.name && row.name !== row.text ? { nameThen: String(row.name) } : {}),
       kind: String(row.kind) as WorkspacePending['kind'],
       targetParentId: num(row.target_parent_id),
       sortOrder: num(row.sort_order),
