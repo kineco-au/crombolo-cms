@@ -639,7 +639,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
   test('Work on pages from the command line: moved, put back, and up again (story 873)', async () => {
     const site = await bakery('pages')
     await follow('work-on-pages-from-the-command-line', site, [], {
-      vars: { "<the version's number>": /\(the draft, live[\s\S]*?\n\s+(\d+)\s+Published/ },
+      vars: { "<the version's number>": /\(current, live[\s\S]*?\n\s+(\d+)\s+Published/ },
     })
     const server = await serve(site)
     expect(await page(server, '/visit-us')).toContain('<h1>Open again</h1>')
