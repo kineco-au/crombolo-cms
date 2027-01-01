@@ -680,7 +680,7 @@ before it, and takes `discard` or `skip`; one made in an edit begun since is in 
 A page made and moved to the bin in one open edit stays in the bin when that edit is undone, as it wasn't on the site before it (story `1018`). One deleted for good, with nothing below it that the edit didn't make too, stays gone (story `959`):
 the preview and the answer say *Not back, as this change made it too: "…"*, and the rest of the edit is undone. An edit recorded before 0.117.0 brings it back as a draft.
 
-**What was in the recycle bin before a change is there after its undo, and so is what the change made** (story `1302`, `undo-to-bin.ts`). Where a change took something out of the bin, or made it, in something it then binned, the undo brings back what it is in and leaves that item in the bin by itself, with all below it. `left` names it. An undo of an undo that had put something back in the bin deletes it there again.
+**What was in the recycle bin before a change is there after its undo, and so is what the change made** (story `1302`, `undo-to-bin.ts`). Where a change took something out of the bin, or made it, in something it then binned, the undo brings back what it is in and leaves that item in the bin by itself, with all below it. `left` names it. What had been moved into such an item from the site goes back where it was. An undo of an undo that had put something back in the bin deletes it there again.
 
 What a publish deleted that was in the recycle bin before it, by itself or with something the workspace had moved it into, goes back to the bin as the undo is published (stories `1018` and `1119`).
 
