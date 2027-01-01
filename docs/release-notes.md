@@ -182,7 +182,7 @@ point at `docs/stories/`.
 - **Two changes of types one straight after the other are both taken (1297).** Now and then the second was refused with "This site is being updated, so nothing was changed. Try again shortly.", as the server took its own first change for another server's. Nothing was lost, and trying again worked. In 0.117.0 and 0.117.1.
 
 - **A command given another site's folder acts on that site (1264).** Where a site named its database in its `.env`, by a Postgres address or a full SQLite path, a command given its folder read and wrote the database of the site it was run from, and said it had changed the other. `site import --replace --profile` replaced the wrong site, and `push` and `pull` between two such folders copied nothing across. Media, links, e-mail and locks were the wrong site's too. Each command now uses the settings in the named folder. `push`, `pull` and the commands that send a workspace between sites refuse two folders that keep their content in one database.
-  *Upgrading:* if you ran such a command on 0.66.0 to 0.117.1, look in the site you ran it from for what was meant for the other, and don't restore a backup in the other's `backups/` folder without looking at it. Known limit: during `workspace push`, `workspace pull` and `workspace open --from` between two folders, a webhook's `env:` header or a site's own action that runs on after its answer may read the other site's variable (1266). A script that exports a database's address or `CROMBOLO_SECRET_KEY` and names a site folder is refused now, as nobody can say which site it is for: put it in each folder's `.env`, unset it for that command, or run the command in the other folder.
+  *Upgrading:* if you ran such a command on 0.66.0 to 0.117.1, look in the site you ran it from for what was meant for the other, and don't restore a backup in the other's `backups/` folder without looking at it. Known limit: during `workspace push`, `workspace pull` and `workspace open --from` between two folders, a webhook's `env:` header or a site's own action that runs on after its answer may read the other site's variable (1266). A database or a `CROMBOLO_SECRET_KEY` set in the shell is for the site whose folder you run the command in. Another site named in the command uses its own `.env`, so put them there. Run from a folder that holds no site, as a deploy script may be, the command uses the shell's for the site it names.
 - **A publish that is stopped has happened or not (1098).** The files of a publish, and of undoing a change, are written under other names first and put in place once the database has it. A server stopped in between leaves nothing to put back: before, the publish wasn't made; after, it stands, and its files are in place within a minute of a server running.
   - A file that can't be written refuses the publish as before, and now no file of the site has been touched.
   - If a file can't be put in place after that, the publish stands and says some of it isn't finished. The site tries again every minute, `crombolo health` names the file, and until then nothing else that changes files is published or undone.
@@ -291,9 +291,16 @@ point at `docs/stories/`.
   - Restore or delete one item out of a branch that was deleted whole. Restore the branch, or delete all of it (1150).
   - Restore it through the Management API without saying where, once the place it was in is gone. It went to the top level; now the request is refused. Name a `target` (1151).
 
+- **Edit in workspace is one click, and a workspace is renamed beside its name (1349).** *Edit in workspace* on an item in Main makes a workspace named after the item, with a number where that name is taken, and opens the item in it. It does so whatever workspaces change the item already.
+  - The arrow beside it lists *New workspace*, then under *Existing workspace* those you may work in: first the ones that change the item, with who edited it. With none there is no arrow.
+  - *Rename this workspace*, beside its name, is for its owner. A name that is taken is refused there.
+  - What is asked from a tree or a list, such as *Delete*, asks which workspace as before.
+
+  No migration and no new command: `crombolo workspace open` and `crombolo workspace rename` do both. `docs/workspaces.md`, "Main in the back office".
+
 - **What a workspace can hold is read only in Main, with *Edit in workspace* (1114).** Pages, blueprints, media, Library items, types, templates and other code, and the settings a workspace holds open in Main with their values as text, on every site. *Save*, *Save and preview*, *Save and publish*, *Publish*, *Schedule* and *Publish to Main* are
-  gone from Main. *Edit in workspace* lists the workspaces you may work in, those already changing the item first, and *New workspace*, which names one after the item.
-  - Making, copying, moving, sorting, deleting, unpublishing and rolling back from Main's trees and lists ask the same first, and are done in the workspace chosen.
+  gone from Main. *Edit in workspace* makes a workspace named after the item, and the arrow beside it lists those you may work in, the ones already changing the item first (1349).
+  - Making, copying, moving, sorting, deleting, unpublishing and rolling back from Main's trees and lists ask which workspace first, *New workspace* among them, and are done in the one chosen.
   - Changed in Main as before: users, members, languages, webhooks, workflows, folders and the rest that only Main holds, and restoring, deleting for good and emptying in the recycle bin. A site that takes its content by change keeps its settings in Main.
   - Somebody without the *Content* section can't work in a workspace, and sees the item with no button.
   - The Management API and API clients change Main as they did. The command line no longer does (1120, below).
@@ -500,14 +507,7 @@ point at `docs/stories/`.
 
   **What was wrong:** this has been so since 0.113.0, for an undo put in a workspace. One made in Main at once kept them together. What is in the recycle bin from such an undo is still there in pieces: restore each, then move it to where it belongs. No migration and no new command.
 
-- **A Library folder is deleted in one step where nothing in it is in use (1273).** *Delete* on a folder with items in it moves the folder and all in it to the recycle bin together, as one change, *Delete* and the folder's name. Undoing it puts everything back.
-  - It is refused where something outside the folder uses an item in it: *This folder can't be deleted, as "Opening hours" in it is used by "Contact us".* Items that only use one another are not in the way.
-  - Where a workflow covers the Library, the change waits for approval and nothing is deleted until then.
-  - It needs the right to delete, for the folder and each item in it. Deleting a single item that is in use is still allowed.
-  - `crombolo content delete library:/<folder>` does the same, and `--dry-run` says whether the folder is in use. With `--workspace` a folder with items in it is refused, as no workspace holds a Library folder. The Management API answers with the change.
-  - The undo of a deleted folder is a change to publish while the folder is in the recycle bin. Before, only an administrator could undo it, at once.
-
-  No migration and no new command. `docs/changes.md`, "Deleting a Library folder is a change".
+- **Delete a Library folder and everything in it in one step (1273).** It works when nothing in the folder is used outside it. Everything goes to the recycle bin together, as one change you can revert. If something is in use, you're told what, and nothing is deleted.
 
 - **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again. Taken by another site, it stands there where it does on the first, also with an order, another item restored or one made in the same workspace (1298). An order you make in a workspace counts what the workspace restores or moves there, and a publish no longer leaves two items at one place in the order (1301).
   - One item is restored out of several that were deleted together, with all that went with it, and the others stay in the bin.

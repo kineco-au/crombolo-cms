@@ -715,6 +715,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1260` | The types' version is the server's once its publish commits (0.118.0) | must | S | done | 1098 |
 | `1290` | Work of over a minute keeps its lock (0.118.0) | must | M | done | — |
 | `1339` | A restart leaves the running site whole until the new server takes over (0.118.0) | must | S | done | — |
+| `1268` | A page stays served on a running server while it takes up a change to its type (0.118.0) | must | S | done | 1339 |
 
 ### Epic S — Workspaces and changes
 
@@ -1054,6 +1055,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1333` | A change with no workspace has its conflicts settled on its own page (0.118.0) | must | S | done | 1148, 1149, 1302 |
 | `1283` | A publish is stopped by what it breaks, not by a file that was broken before it (0.118.0) | must | S | done | 1119 |
 | `1343` | The command line says why a publish or a revert was refused (0.118.0) | must | S | done | 1325 |
+| `1273` | A Library folder is deleted in one step where nothing in it is in use (0.118.0) | must | M | done | 1119 |
 
 ### Epic T — Types and templates
 

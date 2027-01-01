@@ -60,7 +60,7 @@ async function site() {
         `${WORKSPACES}/save-choices?kind=library&item=${footer}&workspaces=true`,
       )
     ).workspaces.map((w) => [w.name, w.changesThis])
-  return { admin, editor, opened, change, listed }
+  return { admin, editor, opened, change, listed, footer }
 }
 
 describe(`the workspaces offered (${dialectUnderTest}, story 1114)`, () => {
@@ -78,6 +78,28 @@ describe(`the workspaces offered (${dialectUnderTest}, story 1114)`, () => {
       ['Harbour', false],
       ['Autumn', false],
     ])
+  })
+
+  test('whose each is, as In workspaces on the item says it to the same person (story 1349)', async () => {
+    const s = await site()
+    const spring = await s.opened(s.admin, { name: 'Spring' })
+    await s.change(s.admin, spring.key)
+    const me = (await s.editor.json<{ id: string }>(`${V1}/user/current`)).id
+    const shared = await s.admin.post(`${WORKSPACES}/${spring.key}/members`, { userKey: me })
+    expect(shared.status, await shared.clone().text()).toBeLessThan(300)
+    for (const [who, mine] of [
+      [s.admin, true],
+      [s.editor, false],
+    ] as const) {
+      const { workspaces } = await who.json<{
+        workspaces: Array<{ mine: boolean; owner: string; changesThis: boolean }>
+      }>(`${WORKSPACES}/save-choices?kind=library&item=${s.footer}&workspaces=true`)
+      const touched = await who.json<{ mine: Array<{ owner: string; owned: boolean }> }>(
+        `${WORKSPACES}/touched/${s.footer}`,
+      )
+      expect(workspaces).toMatchObject([{ mine, changesThis: true, owner: touched.mine[0]?.owner }])
+      expect(touched.mine[0]?.owned).toBe(mine)
+    }
   })
 
   test('one scheduled is not offered, nor is somebody else’s', async () => {

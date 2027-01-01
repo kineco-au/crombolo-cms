@@ -41,18 +41,22 @@ Decided by the maintainer, 2026-12-31. Asked whether a Library folder with items
 
 ## Acceptance criteria
 
-- [ ] A Library folder whose items, at any depth, are not used outside it is deleted in one step, from the back office, the Management API and `crombolo content delete library:/<folder>`: the folder and all in it are in the recycle bin as they were in the Library, and one change says so
-- [ ] It is refused where any item in it is used by something in Main outside the folder, in one sentence that names the items and what uses them, and nothing is deleted
-- [ ] What the person may not open is counted in that sentence and not named
-- [ ] An item that starts to be used between the change being made and its publish refuses the publish in the same words
-- [ ] The folder is kept, and named, where something has been put in it since
-- [ ] Undoing the change puts back the folder, those in it and every item, live where it was live: as a change to publish while the folder is in the recycle bin, and at once by an administrator after that
-- [ ] Someone who may not delete the folder, or one of its items, is refused, and a workflow that covers the Library covers the change
-- [ ] Deleting a single item in use, an empty folder and a media folder do as they did
-- [ ] The operation is in the pairs and the sequences of `938` (`tests/support/operation-*.ts`), with a folder in use and one that isn't
-- [ ] The refusal's sentence, the guides and the release note are approved by the maintainer
+- [x] A Library folder whose items, at any depth, are not used outside it is deleted in one step, from the back office, the Management API and `crombolo content delete library:/<folder>`: the folder and all in it are in the recycle bin as they were in the Library, and one change says so. (`tests/library-folder-deleted.test.ts`, “goes in one step with all in it, as one change, where nothing in it is in use”; `tests/workspace-operations-cli.test.ts`, “the Library’s folders are changed from a workspace, which every one shares”, in a site's folder and with `--profile`; `tests/browser/recycle-bin.browser.ts`, “a Library folder is deleted in one step, unless something uses an item in it”)
+- [x] It is refused where any item in it is used by something in Main outside the folder, in one sentence that names the items and what uses them, and nothing is deleted. (`library-folder-deleted`, “is refused where one in it is in use, naming it and what uses it, and nothing goes”; the same browser test)
+- [x] What the person may not open is counted in that sentence and not named. (`library-folder-deleted`, “what someone may not open is counted, and not named”, and the cases of “what is said of a folder in use”)
+- [x] An item that starts to be used between the change being made and its publish refuses the publish in the same words. (`library-folder-deleted`, “a workflow that covers the Library has it wait, and one used since stops its publish”)
+- [x] The folder is kept, and named, where something has been put in it since. (`library-folder-deleted`, “it is kept, and named, where something was put in it since”)
+- [x] Undoing the change puts back the folder, those in it and every item, live where it was live: as a change to publish while the folder is in the recycle bin, and at once by an administrator after that. (`library-folder-deleted`, “is a change to publish while the folder is in the bin, and puts all of it back”, “puts back three folders deep, each in its own”, “puts back what was live, and names a newer draft, which is among the versions”, “is done at once by an administrator once it was deleted for good”)
+- [x] Someone who may not delete the folder, or one of its items, is refused, and a workflow that covers the Library covers the change. (`library-folder-deleted`, “someone who may not delete in the Library is refused, and nothing is left of it”, “nor does it go for someone who may not delete all in it, or one item moved out of their reach since”, and “a workflow that covers the Library has it wait …”)
+- [x] Deleting a single item in use, an empty folder and a media folder do as they did. (`tests/library-folder-in-use.test.ts`, “the one in use is deleted first”; `tests/library-folder-recycle-bin.test.ts`, “an empty folder, and one deleted for good since, come back too” and “a media folder does all this already”)
+- [x] The operation is in the pairs and the sequences of `938` (`tests/support/operation-*.ts`), with a folder in use and one that isn't. (Not in use: every pair with *bin it* on a folder, `tests/operation-pairs-library-main.test.ts` and `-across`, and the kept sequences. In use, and not: `tests/library-folder-in-use.test.ts`, held to the rules of the pairs)
+- [x] The refusal's sentence, the guides and the release note are approved by the maintainer. (The sentences and the release note, 2027-01-01. No guide says anything of deleting a Library folder)
 
-**Words, for approval:** *This folder can't be deleted, as "Opening hours" in it is used by "Contact us".* With more: *… as items in it are in use: "Opening hours" by "Contact us" and 2 more, "Address" by "Footer".*
+**Words, approved by the maintainer, 2027-01-01,** as they are built:
+
+- One item: *This folder can't be deleted, as "Opening hours" in it is used by "Contact us".*
+- Several: *This folder can't be deleted, as items in it are in use: "Opening hours" by "Contact us" and 2 more, "Address" by "Footer".* The first three items are named, and the rest counted: *, and 2 more items*.
+- What the reader may not open is counted and not named: *… "Opening hours" in it is used by an item you may not open.*
 
 ## Implementation
 
@@ -61,7 +65,7 @@ Decided by the maintainer, 2026-12-31. Asked whether a Library folder with items
 - **`folderInUse`** (`packages/content/src/folder-in-use.ts`) makes the sentence from what is in use and what its reader may open, tried with a table of cases. `ReferenceRepository.referencedFromOutside` reads the uses many items at a time.
 - **Asked again** as a finding of the publish's plan that can't be accepted, `folder-in-use`, which is made in its transaction.
 - **Every folder with items in it that Main deletes goes this way,** a site under no workflow included. In a workspace it is refused.
-- **The undo of any folder's deletion** is a change to publish while the folder is in the bin, an empty one's too: `cannotHold` (`change-undo.ts`) asks where the folder is.
+- **The undo of any folder's deletion** is a change to publish while the folder is in the bin, an empty one's too: `cannotHold` (`change-undo.ts`) asks where the folder is. Before, it was done in Main at once. So, as with any undo that waits, a draft an item had that was newer than what was live isn't put back: the answer names it in `notBack`, and it is kept among the item's versions.
 - **A waiting deletion sent to another site** names its folders in `foldersBinned` of its bundle.
 - **The pairs:** `bin` in `tests/support/operations.ts` said already that a folder goes with all in it, and its pairs and sequences now go through the change. The folder in use is in a file of its own, `tests/library-folder-in-use.test.ts`, held to the same rules: another item in the tree every pair starts from
   would change what each kept seed does. A deletion that waits for a workflow is neither refused nor done, which the pairs have no word for, and is in `tests/library-folder-deleted.test.ts`.

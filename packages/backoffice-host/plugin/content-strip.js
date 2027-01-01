@@ -49,6 +49,8 @@ export default class CromboloContentStripElement extends UmbLitElement {
     _live: { state: true },
     _liveActive: { state: true },
     _liveItems: { state: true },
+    /** Story 1349: the workspace's name is a field, in place of the switch. */
+    _renaming: { state: true },
   }
 
   #user
@@ -200,8 +202,12 @@ export default class CromboloContentStripElement extends UmbLitElement {
                 href=${new URL(CHANGES.path, document.baseURI).pathname}
                 aria-current=${this._active === CHANGES.label ? 'page' : 'false'}
                 >${CHANGES.label}</a
-              ><crombolo-workspace-switch></crombolo-workspace-switch
-              ><crombolo-workspace-controls></crombolo-workspace-controls>`
+              ><crombolo-workspace-switch ?hidden=${this._renaming}></crombolo-workspace-switch
+              ><crombolo-workspace-controls
+                @crombolo-renaming=${({ detail }) => {
+                  this._renaming = detail
+                }}
+              ></crombolo-workspace-controls>`
           : nothing
       }<crombolo-language-picker .place=${this._active} ?apart=${this.#workspaces}></crombolo-language-picker>
     </nav>`

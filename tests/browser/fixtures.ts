@@ -617,13 +617,13 @@ export const scheduling = (page: Page) => page.getByRole('region', { name: 'Sche
 export const editInWorkspace = (page: Page) =>
   page.locator('crombolo-edit-in-workspace').getByRole('button', { name: 'Edit in workspace' })
 
-/** Story 1114: from Main to a new workspace, named after what is open. */
+/** Story 1349: the arrow beside it, there where the person may work in a workspace already. */
+export const chooseWorkspaceArrow = (page: Page) =>
+  page.locator('crombolo-edit-in-workspace').getByRole('button', { name: 'Choose a workspace' })
+
+/** Story 1349: from Main to a new workspace, named after what is open, in one click. */
 export async function editInNewWorkspace(page: Page): Promise<Working> {
   await editInWorkspace(page).click({ timeout: 30_000 })
-  await page
-    .locator('crombolo-edit-in-workspace')
-    .getByRole('menuitem', { name: 'New workspace', exact: true })
-    .click()
   await expect(editInWorkspace(page)).toHaveCount(0, { timeout: 30_000 })
   return madeHere(page)
 }

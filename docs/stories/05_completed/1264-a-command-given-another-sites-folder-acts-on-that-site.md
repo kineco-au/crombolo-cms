@@ -39,7 +39,9 @@ Until this release: run a command in the folder of the site it is meant for. To 
 
 ## Decided
 
-**A variable the shell itself sets, and neither `.env`,** as a container or a CI job that exports `DATABASE_URL` does: refused where it names a database or is the secret key, and a site folder is given. It can't be told whose it is. Refused before either site is read, naming the variable, with the two ways out. Any other variable of the shell's holds for both sites.
+**A database or a secret key that the shell itself sets** (the maintainer, 2027-01-01, in place of a refusal, which was never released): `CROMBOLO_DB`, `CROMBOLO_POSTGRES_URL`, `DATABASE_URL`, `CROMBOLO_SQLITE_FILE` and `CROMBOLO_SECRET_KEY` are for the site whose folder the command is run in. Another site's folder named in the command uses its own `.env` and defaults. Any other variable of the shell's holds for both sites.
+
+Where the command is run in no site's folder (`DATABASE_URL=… crombolo content find --profile site` in a deploy script), nothing but the named site can be meant, so the shell's are for it, and win over its `.env` as they would in its own folder. Left out there, the command would open or make an empty SQLite file.
 
 With nothing in the shell the named site's `.env` decides. Where that says nothing either, it is as in its own folder: its SQLite file is found there, a Postgres site with no address fails, and a site with no secret key says so to what needs one.
 
@@ -52,13 +54,14 @@ With nothing in the shell the named site's `.env` decides. Where that says nothi
 - **The sign-in and the secret key** came from the wrong site too. A command from a development folder didn't ask for the sign-in that the named site asks for, and what it kept sealed on the named site was sealed under this site's `CROMBOLO_SECRET_KEY`, which the named site can't open. One `pull --from b` left b unable to make its own `site export`. Both are mended here for what is done from now on. A site already left so is story 1267. Tested for the signing key, a webhook's typed header, an extension's secret setting and the key e-mail is sent with. No command seals or opens a two-factor secret, so there is no test of one.
 - **Late reads.** With `workspace push`, `workspace pull` and `workspace open --from`, two sites are open in one process. A recorder (`tests/support/env-recorder.ts`) notes each variable the packages read, where, and whose settings were in force. Over those three commands, `push` and `content find`, everything was read as each site was opened, under its own settings, and nothing after. `tests/settings-of-two-sites.test.ts` keeps that for `workspace push`, and lists the files that read the environment themselves, so a new one is noticed.
 
-- **A database or a secret key that only the shell names** (`refuseShellsOwn`, asked as a site folder is chosen, `packages/cli/src/profiles/choose.ts`): `CROMBOLO_DB`, `CROMBOLO_POSTGRES_URL`, `DATABASE_URL`, `CROMBOLO_SQLITE_FILE` and `CROMBOLO_SECRET_KEY`. Not refused: one that the named folder's `.env` gives the same, one that is as this folder's `.env` gives it (which is then this folder's and not the shell's), one set to nothing, and the folder the command is run in. The commands with a second site (`workspace push`, `pull`, `open --from` and `diff --to`) choose it before they read this one. Where a workspace's link names the other site, this site is read to find it, and the refusal comes before the other is read or anything is written. The failing tests showed it first: each of eight commands read a site, and `content find` listed the shell's database under the other's name.
-
-- **Three it refuses though none could send work to the wrong site:** `CROMBOLO_DB` by itself, a relative `CROMBOLO_SQLITE_FILE`, which each folder has a file of its own for, and a `DATABASE_URL` exported for another program where both sites are on SQLite. They are refused because the decision names these variables, and which database a site uses isn't known until its config is read. Each variable is a case of its own in `site-env.ts` (`ONE_SITES`), so one can be let through in a line.
+- **Whose the shell's are** is `shellFor` (`packages/cli/src/support/site-env.ts`): all of the shell's for the site the command is run in, or for any where it is run in none, and all but those five for another. A folder is a site's where it, or one above it, has a `crombolo.config.ts`, so a shell in a site's `components/` is at work on that site.
+- **`pull --from` in an empty folder** starts a site there, so the shell's are the new site's, as they are for `start --from`, and the named one uses its own. The two are compared as any two are, which they were not before: with one database in the shell and in the named site's `.env`, the site would have been copied over itself.
+- **Two site folders named from a folder that is no site's** (`push --from a --to b`) both have the shell's. With one database there they are refused.
+- **A deploy folder's own `.env`** isn't the shell's. Nothing in it reaches the site that is named.
 
 **Known limit:** what a site goes on doing after a call to it has answered may read the other's settings, if the other has been asked meanwhile: a webhook's `env:` header or a site's own action, during those three commands. Nothing in the trial did, and it can't be told cheaply when it would. It is story 1266.
 
-No migration, command or setting.
+No migration, command or setting. The words on the shell in the release notes are provisional until the maintainer has approved them.
 
 ## Acceptance criteria
 

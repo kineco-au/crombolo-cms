@@ -95,10 +95,10 @@ export class TwoSites {
     )
   }
 
-  /** Runs a command in a site's folder, as somebody there does: nothing of either in the shell. */
-  async run(site: Site, args: string[], shell: Settings = {}, typed?: string): Promise<Ran> {
+  /** Runs a command in a folder, as somebody there does: nothing of either site in the shell. */
+  async run(folder: string, args: string[], shell: Settings = {}, typed?: string): Promise<Ran> {
     const proc = Bun.spawn(['bun', BIN, ...args], {
-      cwd: this.at(site),
+      cwd: this.at(folder),
       env: { ...this.#shell, ...shell },
       stdin: typed === undefined ? 'ignore' : new TextEncoder().encode(typed),
       stdout: 'pipe',

@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-/** In each site's own settings too, as a shell alone may not name them for another's folder (story 1264). */
+/** In each site's own settings too, as a shell's are not another folder's (story 1264). */
 const OWN = {
   CROMBOLO_DB: 'sqlite',
   CROMBOLO_SQLITE_FILE: 'site.sqlite',
