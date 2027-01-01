@@ -454,6 +454,7 @@ it.
 | `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
 | `1352` | A page brought back from the recycle bin isn't shown as live in its history (0.119.0) | should | S | ready | 1151 |
 | `1356` | Save waits for any file that is on its way (0.119.0) | should | S | ready | 1355 |
+| `1358` | A language that was added is shown as saved (0.118.0) | must | S | in progress | — |
 
 ### Epic T — Types and templates
 
