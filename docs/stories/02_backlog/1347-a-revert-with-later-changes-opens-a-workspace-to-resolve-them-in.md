@@ -22,7 +22,7 @@ The maintainer asked for it on 2027-01-01, as git does it: "Can we have somethin
 1. **Three sides for each item:** how the change left it, how it was before the change, and how Main has it now. What Main still has as the change left it goes back by itself. What was changed since is a conflict. Where both come to the same there is nothing to do. This is the compare that a workspace has with Main already, with how the change left the item as its base.
 2. **With no conflict** *Revert* does what it does in 0.118.0.
 3. **With a conflict** it opens a workspace that starts from Main as it is now, holding the revert, with its conflicts to resolve where a workspace's are. It belongs to whoever pressed *Revert*. They can edit anything else in it before they publish.
-4. **What is compared:** each field in each language, name, place, order, who may see it, times, whether it is live, and the files of a change, by line where a workspace's files are.
+4. **What is compared:** each field in each language, name, place, order, who may see it, whether it is live, and the files of a change, by line where a workspace's files are.
 5. **Who may see a page is never taken by itself** where Main's differs from what the change left: always a conflict, so that no page is opened to more people without somebody choosing it.
 6. **Still refused, in words:** what can't be put as two sides, such as taking away a type that pages use, or a page whose parent is gone. Each is listed with its reason as the story is built.
 7. **More changes in Main while the workspace is open** are brought in by *Update from Main*, as in any workspace.
@@ -44,7 +44,7 @@ The maintainer asked for it on 2027-01-01, as git does it: "Can we have somethin
 - [ ] With nothing changed since, a revert is as in 0.118.0, with no workspace.
 - [ ] A later change that was reverted, with something left different, is a conflict on that alone.
 - [ ] A page made members only since is never opened to more people unless somebody chose that side.
-- [ ] Name, place, order, times, whether it is live, each language, a media item's file, a Library item and a code file: each has a test of its own, as a table of cases of a pure function and once through a publish.
+- [ ] Name, place, order, whether it is live, each language, a media item's file, a Library item and a code file: each has a test of its own, as a table of cases of a pure function and once through a publish.
 - [ ] What is still refused is refused before a workspace is opened, in words that say what to do.
 - [ ] Workflows, approvals and rights are asked as for any workspace.
 - [ ] `crombolo revert`, `workspace conflicts` and `workspace resolve` do all of it, each with a test.
