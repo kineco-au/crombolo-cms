@@ -307,7 +307,7 @@ for (const beside of [false, true])
       mine()
       try {
         await expect(upgradeFix(s.config, { backupTaken: true })).rejects.toThrow(
-          `The schema was not applied: ${why}. Try again in a moment.`,
+          `The schema wasn't applied: ${why}. Try again in a moment.`,
         )
         expect(await upgradeRun(s.config, { backupTaken: true })).toMatchObject({
           action: 'refused',

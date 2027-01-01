@@ -87,7 +87,7 @@ export function describeSync(report: SyncReport): string {
     case 'skipped-same':
       return 'up to date'
     case 'skipped-older':
-      return `compatibility mode: ${report.reason ?? ''}`
+      return report.reason ?? ''
     case 'refused':
       return `refused: ${report.reason ?? `${report.problems.length} problem(s)`}`
   }
@@ -96,7 +96,7 @@ export function describeSync(report: SyncReport): string {
 /** Why a sync took nothing, as a sentence of its own. */
 export const notApplied = (report: SyncReport): string => {
   const why = schemaRefusal(report)
-  return `The schema was not applied: ${why}${report.lost || /[.?!]$/.test(why) ? '' : '.'}`
+  return `The schema wasn't applied: ${why}${report.lost || /[.?!]$/.test(why) ? '' : '.'}`
 }
 
 /** A definition as a person names it: the content type "Content page". */

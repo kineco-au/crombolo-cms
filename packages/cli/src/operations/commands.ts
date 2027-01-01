@@ -892,7 +892,7 @@ export async function upgradeFix(
     })
     if (fix.sync.overtaken)
       throw new CommandError(
-        `The schema was not applied: ${fix.sync.reason}. Try again in a moment.`,
+        `The schema wasn't applied: ${fix.sync.reason}. Try again in a moment.`,
       )
     return {
       backup,
