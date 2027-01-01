@@ -461,16 +461,19 @@ export function createChangesApi(
     undo: MergeUndo,
     fn: (tx: Db) => Promise<void>,
     how: Parameters<MergeUndo['committed']>[1],
+    /** What takes long, done once no media file is moved by anyone else (story 1314). */
+    ahead: () => Promise<unknown>,
   ): Promise<void> {
     const content = () =>
-      db.locks.withLock(Locks.MediaTree, () =>
-        db.locks.withLock(Locks.ContentTree, () =>
+      db.locks.withLock(Locks.MediaTree, async () => {
+        await ahead()
+        return db.locks.withLock(Locks.ContentTree, () =>
           db.transaction(async (tx) => {
             await heldSchemaState(tx)
             return fn(tx)
           }),
-        ),
-      )
+        )
+      })
     const whole = () => undo.committed(content, how)
     if (!files) return whole()
     return db.locks.withLock(Locks.Schema, async () => {
@@ -785,7 +788,6 @@ export function createChangesApi(
           throw new LanguageNotAccepted(going.refusals.join(' '))
         const asks = notAccepted(going?.languages ?? [], asked.accept)
         if (asks.length > 0) throw new LanguageNotAccepted(asks.join(' '))
-        await options.media?.bringBack(media, tx)
         const places = placesBack(tx, undoing)
         drafts = draftsLeft(undoing)
         await places.out()
@@ -901,7 +903,10 @@ export function createChangesApi(
       }
       const undoing = (ready?: ReadyPublicFiles) => {
         publicReady = ready
-        return asOne(withFiles, undo, undoneIn, following)
+        // Again, in case they were cleared away meanwhile.
+        return asOne(withFiles, undo, undoneIn, following, async () =>
+          options.media?.bringBack(media),
+        )
       }
       await (schema && items.length > 0
         ? schema.withPublicOf(

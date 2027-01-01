@@ -3,10 +3,10 @@
  * are kept for a time where nobody is served them.
  */
 
-import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { ChangeRepository, NodeRepository } from '@crombolo/data'
+import { ChangeRepository, NodeRepository, writingIn } from '@crombolo/data'
 import {
   type CromboloConfig,
   clearDeletedMedia,
@@ -244,6 +244,31 @@ describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
     for (const src of files) expect(s.stored(src)).toBe(true)
     expect(await s.served(files[0] as string)).toBe(200)
     expect(await s.served(files[1] as string)).toBe(404)
+  })
+
+  test('its files are put back with no transaction open (story 1314)', async () => {
+    aboutMain('1119')
+    const s = await site(true)
+    const key = await s.create({ [EN]: 'Front' }, [await s.file(EN, 'front.png')])
+    const src = await s.src(key, EN)
+    const id = await s.change(() => s.h.del(`${V1}/media/${key}`))
+    await s.away(src)
+    const open: boolean[] = []
+    const was = MediaFileStore.prototype.bringBack
+    const spy = spyOn(MediaFileStore.prototype, 'bringBack').mockImplementation(function (
+      this: MediaFileStore,
+      ...asked
+    ) {
+      open.push(writingIn(s.db) !== undefined)
+      return was.apply(this, asked)
+    })
+    try {
+      await s.undone(id)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(open).toEqual([false, false])
+    expect(await s.served(src)).toBe(200)
   })
 
   test('a folder: all below it comes back, with who may see it', async () => {
