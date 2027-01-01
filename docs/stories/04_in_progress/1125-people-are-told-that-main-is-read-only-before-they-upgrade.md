@@ -61,6 +61,13 @@ Built on `story-1119` (6a33515fa). It no longer depends on `1123`, which has mov
 - `tests/main-is-read-only-told.test.ts` holds the docs at the root, the guides, the walkthroughs and the scaffolds to it. It lists the 18 walkthrough files that wait for their words, and fails once one no longer needs to be listed.
 - *Skip the workflows* is gone from *Upgrades and imports*, with “Everything is written to Main without approval.” Nothing had shown it since `1119`, when the server stopped sending what it waited for (`maySkipWorkflows`). An older page that still asks to skip is sent for approval, as before.
 
+**The test first.** On the docs as `1119` left them, five of its six cases failed:
+
+- nine docs at the root said that Main is read only by a setting, and some named buttons that are gone
+- `docs/workspaces.md` did not open with the rule
+- the guide for agents in a new site did not say that Main is read only
+- eight READMEs and templates did not mention a workspace.
+
 **Waiting for the maintainer,** sent as drafts and in no file: the opening of the release notes with its *Upgrading*, the note to people who host, the guides and walkthroughs, English and Spanish, and two pictures, `covered-prompt.jpg` and `publish-options.jpg`.
 
 **The quick fix.** Five presses beside the change: *Edit in workspace*, *New workspace*, *Save*, *Publish…*, *Publish*. `tests/browser/edit-in-workspace.browser.ts` goes through them on a live page.
