@@ -17,7 +17,21 @@ export interface FileAreaOptions {
   also?: readonly string[]
   /** The site keeps these files read-only in the back office (story 337). */
   readOnly?: boolean
+  /** Writes the files in place of the port itself, which has checked that they may be. */
+  put?: PutFiles | undefined
 }
+
+/** Files by their paths in the area, as each was and is to be. */
+export type PutFiles = (
+  files: ReadonlyArray<{
+    path: string
+    before: string | null
+    after: string | null
+    /** The file it is moved from, whose bytes it keeps. */
+    from?: string
+  }>,
+  by: string | undefined,
+) => Promise<void>
 
 const INVALID_CHARACTERS = /[<>:"|?*\\/]/
 
@@ -95,6 +109,8 @@ export function createFileSystemPort(root: string, options: FileAreaOptions): Fi
     return (await kindOf(parent.file)) === 'folder' ? parent : undefined
   }
 
+  const textOf = (file: string) => readFile(file, 'utf8')
+
   const port: FileSystemPort = {
     async children(parentPath) {
       const parent = locate(parentPath)
@@ -131,7 +147,7 @@ export function createFileSystemPort(root: string, options: FileAreaOptions): Fi
       }
     },
 
-    async create(parentPath, name, content): Promise<FileResult> {
+    async create(parentPath, name, content, by): Promise<FileResult> {
       const stored = fileName(name)
       if (stored === 'InvalidName' || stored === 'InvalidFileExtension')
         return { ok: false, status: stored }
@@ -140,19 +156,24 @@ export function createFileSystemPort(root: string, options: FileAreaOptions): Fi
       const segments = [...parent.segments, stored]
       const file = join(root, ...segments)
       if (existsSync(file)) return { ok: false, status: 'AlreadyExists' }
-      await writeFile(file, content, 'utf8')
+      if (options.put)
+        await options.put([{ path: segments.join('/'), before: null, after: content }], by)
+      else await writeFile(file, content, 'utf8')
       return { ok: true, path: toPath(segments) }
     },
 
-    async update(path, content): Promise<FileResult> {
+    async update(path, content, by): Promise<FileResult> {
       const found = locate(path)
       const entry = found && found.segments.length > 0 ? await entryAt(found.segments) : undefined
       if (!found || !entry || entry.isFolder) return { ok: false, status: 'NotFound' }
-      await writeFile(found.file, content, 'utf8')
+      const own = found.segments.join('/')
+      if (options.put)
+        await options.put([{ path: own, before: await textOf(found.file), after: content }], by)
+      else await writeFile(found.file, content, 'utf8')
       return { ok: true, path: entry.path }
     },
 
-    async rename(path, name): Promise<FileResult> {
+    async rename(path, name, by): Promise<FileResult> {
       const found = locate(path)
       const entry = found && found.segments.length > 0 ? await entryAt(found.segments) : undefined
       if (!found || !entry || entry.isFolder) return { ok: false, status: 'NotFound' }
@@ -162,15 +183,27 @@ export function createFileSystemPort(root: string, options: FileAreaOptions): Fi
       const segments = [...found.segments.slice(0, -1), stored]
       const target = join(root, ...segments)
       if (target !== found.file && existsSync(target)) return { ok: false, status: 'AlreadyExists' }
-      await rename(found.file, target)
+      if (options.put && target !== found.file) {
+        const text = await textOf(found.file)
+        await options.put(
+          [
+            { path: found.segments.join('/'), before: text, after: null },
+            { path: segments.join('/'), before: null, after: text, from: found.segments.join('/') },
+          ],
+          by,
+        )
+      } else await rename(found.file, target)
       return { ok: true, path: toPath(segments) }
     },
 
-    async delete(path): Promise<FileResult> {
+    async delete(path, by): Promise<FileResult> {
       const found = locate(path)
       const entry = found && found.segments.length > 0 ? await entryAt(found.segments) : undefined
       if (!found || !entry || entry.isFolder) return { ok: false, status: 'NotFound' }
-      await rm(found.file)
+      const own = found.segments.join('/')
+      if (options.put)
+        await options.put([{ path: own, before: await textOf(found.file), after: null }], by)
+      else await rm(found.file)
       return { ok: true, path: entry.path }
     },
 
@@ -216,10 +249,15 @@ function readOnlyPort(port: FileSystemPort): FileSystemPort {
 }
 
 /** The components tree: its views, and the plain modules they import. */
-export const createComponentsPort = (root: string, readOnly = false): FileSystemPort =>
+export const createComponentsPort = (
+  root: string,
+  readOnly = false,
+  put?: PutFiles,
+): FileSystemPort =>
   createFileSystemPort(root, {
     extension: '.tsx',
     also: ['.ts'],
     rewrites: ['.cshtml'],
     readOnly,
+    ...(put ? { put } : {}),
   })

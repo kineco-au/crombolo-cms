@@ -76,6 +76,7 @@ import { createElementPort } from './adapters/elements.ts'
 import { noteChange } from './answer-wait.ts'
 import { type Approvals, approvalsGate, createApprovals, describeTime } from './approvals.ts'
 import { fixesCodeIn, heldBackTold } from './broken-before.ts'
+import { askedOnce } from './change-undo-below.ts'
 import { codeNotTaken } from './code-taken.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
 import {
@@ -123,6 +124,7 @@ import { packagesSaid } from './site-packages.ts'
 import {
   noteToPutLive,
   putHeldFilesLive,
+  stagedKeys,
   stagedMediaRefusals,
   sweepStaged,
 } from './staged-media.ts'
@@ -131,7 +133,7 @@ import {
   type TranslationServiceOptions,
   type Translations,
 } from './translation.ts'
-import { putBackInBin, undoneFiles } from './undo-bin.ts'
+import { askOfBinned, putBackInBin, undoneFiles } from './undo-bin.ts'
 import type { WebhookService } from './webhooks.ts'
 import { countsOf, LOSS_MARK, lossesOf, lossKey, type WeighedLoss } from './workspace-acceptance.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
@@ -1036,6 +1038,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       )
       const settings = await extensionSettingsIn(list)
       const mediaFrom = await latestCheckpoint(db)
+      const filesHeld = new Map<string, string[]>()
       let late = false
       let nudge = false
       const after = async (work: () => Promise<void>) => {
@@ -1043,9 +1046,11 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         late ||= !done
         return done
       }
+      const back = run.rehearse ? [] : await undoneFiles(db, list)
       const publish = (publicReady?: ReadyPublicFiles) => {
         const told = run.told === undefined ? principal : run.told
         const files = filesFor(told, tried?.since, publicReady)
+        const holds = askedOnce(deleted.holds)
         return runWorkspaceMerge(list, {
           ...(findings.size > 0 ? { findings } : {}),
           db,
@@ -1067,13 +1072,18 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           mayOpen: async (tx, ids) => (told ? readableIds(tx, told, ids) : new Set()),
           mayOpenPage: (tx) => (told ? mayOpenPage(tx, userActor(told)) : async () => false),
           follow: after,
-          binBack: async (tx, undo, runId) => {
-            const files = undo.binned.flatMap(({ files }) => files)
-            if (!run.rehearse && files.length > 0) await deleted.bringBack(new Set(files), tx)
-            return putBackInBin(tx, { ...undo, runId }, principal, deleted.holds)
+          ahead: async () => {
+            if (!run.rehearse) {
+              for (const w of list)
+                filesHeld.set(w.key, await stagedKeys(options.mediaFiles.store, w.key))
+              // Again, in case they were cleared away meanwhile.
+              if (back.length > 0) await deleted.bringBack(back)
+            }
+            await askOfBinned(db, list, principal, holds)
           },
+          binBack: (tx, undo, runId) => putBackInBin(tx, { ...undo, runId }, principal, holds),
           closing: async (tx, made) => {
-            for (const w of list) await noteToPutLive(tx, options.mediaFiles.store, w)
+            for (const w of list) await noteToPutLive(tx, w, filesHeld.get(w.key) ?? [])
             await tracker.keep(tx, before)
             const untils = new WorkspaceUntilRepository(tx)
             for (const w of list) {
@@ -1145,7 +1155,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           },
         })
       }
-      const back = run.rehearse ? [] : await undoneFiles(db, list)
       if (back.length > 0) await deleted.bringBack(back)
       let outcome: WorkspaceMergeOutcome | undefined
       try {

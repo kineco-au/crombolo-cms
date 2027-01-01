@@ -73,9 +73,10 @@ import { createAuditHistory } from './adapters/audit.ts'
 import { createBlueprintPort } from './adapters/blueprints.ts'
 import { createPackagePort } from './adapters/bundles.ts'
 import {
+  inTurnFilePort,
   oneAtATime,
   recordEdit,
-  recordingFilePort,
+  recordedPuts,
   recordLanguageAdded,
 } from './adapters/change-recording.ts'
 import { createContentTypePort, createDataTypePort, underSchemaLock } from './adapters/content.ts'
@@ -136,7 +137,6 @@ import { announceFinished } from './content-events.ts'
 import type { ContentNotifier } from './content-notifications.ts'
 import { type EmailPort, emailReady, resolveEmailPort } from './email.ts'
 import { createFileIntake } from './file-intake.ts'
-import { noteFiles } from './folder-note.ts'
 import { type DeleteLanguage, languageDeleter } from './language-deletion.ts'
 import { createLogViewerPort } from './log-viewer.ts'
 import { logger } from './logging.ts'
@@ -308,6 +308,7 @@ function createLocalizationPort(
         if (on) await createSchemaFileWriter(tx, on).writeLanguages()
         return { ok: true as const }
       })
+      if (!saved.ok && saved.status === 409) return { refused: saved.reason }
       if (!saved.ok) throw new Error(saved.reason)
       onChange?.()
     },
@@ -354,7 +355,8 @@ function localizationIn(
           language,
         ])
         const before = by ? await text() : ''
-        await shared.saveLanguage(language)
+        const refused = await shared.saveLanguage(language)
+        if (refused) return refused
         if (!by) return
         await recordEdit(db, by, file(), before, await text())
         if (!all.some((l) => sameIso(l.isoCode, language.isoCode)))
@@ -717,6 +719,8 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
   // already understands folders; the template API is id-addressed and cannot
   // express a folder at all.
   const readOnly = contentFilesLocked(options.config)
+  const puts = (prefix: string) =>
+    options.db ? recordedPuts(options.db, options.config, prefix) : undefined
   // Story 377: with the header, a workspace's own copy, kept in its file list.
   // Story 381: Main's own, each direct write recorded as its author's change.
   const workspaceFiles = (
@@ -726,15 +730,11 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     own?: (port: FileSystemPort, workspace: number) => FileSystemPort,
   ) =>
     options.db
-      ? inWorkspaces(
-          recordingFilePort(options.db, area.prefix, shared, (files) =>
-            noteFiles(options.config, files),
+      ? inWorkspaces(inTurnFilePort(options.db, shared), (w) =>
+          (own ?? ((port: FileSystemPort) => port))(
+            createWorkspaceFilePort(options.db as Db, w.id, { ...area, readOnly, main: shared }),
+            w.id,
           ),
-          (w) =>
-            (own ?? ((port: FileSystemPort) => port))(
-              createWorkspaceFilePort(options.db as Db, w.id, { ...area, readOnly, main: shared }),
-              w.id,
-            ),
         )
       : shared
   // Stories 767, 770: a route or a middleware is loaded to be checked, so never where the code is locked.
@@ -758,7 +758,13 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
             compilingFilePort(
               triedMiddleware(
                 triedRoutes(
-                  formFilePort(createComponentsPort(options.config.componentsDir, readOnly)),
+                  formFilePort(
+                    createComponentsPort(
+                      options.config.componentsDir,
+                      readOnly,
+                      puts('components/'),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -797,11 +803,19 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
   )
   deps.componentSnippets = COMPONENT_SNIPPETS
   deps.stylesheets = workspaceFiles(
-    createFileSystemPort(options.config.stylesheetsDir, { extension: '.css', readOnly }),
+    createFileSystemPort(options.config.stylesheetsDir, {
+      extension: '.css',
+      readOnly,
+      put: puts('stylesheets/'),
+    }),
     { prefix: 'stylesheets/', extension: '.css' },
   )
   deps.scripts = workspaceFiles(
-    createFileSystemPort(options.config.scriptsDir, { extension: '.js', readOnly }),
+    createFileSystemPort(options.config.scriptsDir, {
+      extension: '.js',
+      readOnly,
+      put: puts('scripts/'),
+    }),
     { prefix: 'scripts/', extension: '.js' },
   )
   if (options.db) {

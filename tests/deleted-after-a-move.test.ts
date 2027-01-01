@@ -132,16 +132,16 @@ describe(`deleted in one workspace, and moved by another since (${dialectUnderTe
       const above = node.parentId > 0 ? await nodes.byId(node.parentId) : undefined
       return `${node.trashed ? 'bin' : 'site'}: ${above?.text ?? 'the top'}`
     }
-    const begun = async (by?: Harness) => {
+    const begun = async (by?: Harness, forGood = false) => {
       const offers = await s.make(kind, 'Offers', home)
       const here = by
         ? ((await (await by.post(WORKSPACES, { name: 'Theirs' })).json()) as { key: string }).key
         : await s.opened()
       const call = by ?? s.h
-      const binned = await call.call(`${V1}/${kind}/${offers}/move-to-recycle-bin`, {
-        method: 'PUT',
-        headers: { 'crombolo-workspace': here },
-      })
+      const binned = await call.call(
+        `${V1}/${kind}/${offers}${forGood ? '' : '/move-to-recycle-bin'}`,
+        { method: forGood ? 'DELETE' : 'PUT', headers: { 'crombolo-workspace': here } },
+      )
       expect(binned.status, await binned.clone().text()).toBe(200)
       return { offers, here }
     }
@@ -185,6 +185,24 @@ describe(`deleted in one workspace, and moved by another since (${dialectUnderTe
       const done = await publish(here, [now?.accept as string])
       expect(done.status, await done.clone().text()).toBe(200)
       expect((await where(offers)).split(':')[0]).toBe('bin')
+    })
+
+    test(`${kind}: one deleted for good is asked about the same, and yes deletes it from there`, async () => {
+      await ready()
+      const { offers, here } = await begun(undefined, true)
+      await move(offers, shop)
+      const { toAccept, findings } = await planOf(here)
+      expect(toAccept).toMatchObject([
+        { title: 'Offers was moved to Shop. Delete it anyway?', loses: NO },
+      ])
+      expect(findings[0]?.says).toContain('Delete it anyway? It is deleted from there.')
+      const refused = await publish(here, [])
+      expect(refused.status).toBe(409)
+      expect(await refused.text()).toContain('was moved to \\"Shop\\" in Main since')
+      expect(await where(offers)).toBe('site: Shop')
+      const done = await publish(here, [toAccept[0]?.accept as string])
+      expect(done.status, await done.clone().text()).toBe(200)
+      expect(await where(offers)).toBe('gone')
     })
 
     test(`${kind}: no leaves it where it was moved to, as the deletion is undone there`, async () => {

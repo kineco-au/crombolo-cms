@@ -8,7 +8,7 @@ import {
   type SchemaProblem,
   type SyncReport,
 } from '@crombolo/schema'
-import type { LeftHere } from '@crombolo/server'
+import { type LeftHere, schemaRefusal } from '@crombolo/server'
 import {
   propertyHandle,
   type RuleLeft,
@@ -91,6 +91,12 @@ export function describeSync(report: SyncReport): string {
     case 'refused':
       return `refused: ${report.reason ?? `${report.problems.length} problem(s)`}`
   }
+}
+
+/** Why a sync took nothing, as a sentence of its own. */
+export const notApplied = (report: SyncReport): string => {
+  const why = schemaRefusal(report)
+  return `The schema was not applied: ${why}${report.lost || /[.?!]$/.test(why) ? '' : '.'}`
 }
 
 /** A definition as a person names it: the content type "Content page". */

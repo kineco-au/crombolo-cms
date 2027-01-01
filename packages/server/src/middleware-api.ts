@@ -20,8 +20,8 @@ import { actionFoldersOf, isMiddlewarePath } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
 import { oneAtATime, recordEdit } from './adapters/change-recording.ts'
 import { newRouteProblems } from './adapters/route-file-port.ts'
-import { writeFileAtomic } from './atomic-write.ts'
 import { type FolderResult, foldersIn, withEmptyFolders } from './definition-folders.ts'
+import { type FilesDirs, saidOnDisk, savedFiles } from './main-files.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import {
   cannotMove,
@@ -116,33 +116,31 @@ export interface MiddlewareFiles {
 /** Main's, each written recorded as its author's change. */
 export const mainMiddlewareFiles = (
   db: Db,
-  componentsDir: string,
+  { schemaDir, componentsDir }: Pick<FilesDirs, 'schemaDir' | 'componentsDir'>,
   by: string | undefined,
 ): MiddlewareFiles => {
   const at = (key: string) => join(componentsDir, ...key.split('/'))
+  const dirs = { schemaDir, componentsDir }
   return {
     read: (key) => (existsSync(at(key)) ? readFileSync(at(key), 'utf8') : undefined),
-    async write(changes) {
-      await filesInTheWay(
-        db,
-        [...changes].map(([key, text]) => ({ path: `components/${key}`, ...text })),
-      )
-      const written: string[] = []
-      try {
-        for (const [key, { after }] of changes) {
-          writeFileAtomic(at(key), after)
-          written.push(key)
-        }
-      } catch (error) {
-        for (const key of written)
-          writeFileAtomic(at(key), (changes.get(key) as { before: string }).before)
-        throw error
-      }
-      for (const [key, { before, after }] of changes)
-        await recordEdit(db, by, `components/${key}`, before, after)
-    },
+    write: (changes) =>
+      oneAtATime(db, async () => {
+        const files = [...changes].map(([key, text]) => ({ key: `components/${key}`, ...text }))
+        if (files.some(({ key, before }) => saidOnDisk(dirs, key) !== before))
+          throw new FilesMovedOn()
+        await filesInTheWay(
+          db,
+          files.map(({ key: path, before, after }) => ({ path, before, after })),
+        )
+        await savedFiles(db, dirs, files, async (tx) => {
+          for (const { key, before, after } of files) await recordEdit(tx, by, key, before, after)
+        })
+      }),
   }
 }
+
+/** A file was changed since it was read. */
+class FilesMovedOn extends Error {}
 
 /** A workspace's own. */
 export const workspaceMiddlewareFiles = (
@@ -199,7 +197,13 @@ export async function moveMiddleware(
   // What was written is not what is read: an order worked out elsewhere, or overridden.
   if (names.join('\n') !== move.wanted.join('\n'))
     return { ok: false, status: 'conflict', message: cannotMove(moved) }
-  await files.write(move.changes)
+  try {
+    await files.write(move.changes)
+  } catch (error) {
+    if (!(error instanceof FilesMovedOn)) throw error
+    const message = 'Someone else changed one of these files just now. Try again.'
+    return { ok: false, status: 'conflict', message }
+  }
   await options.changed()
   return { ok: true }
 }

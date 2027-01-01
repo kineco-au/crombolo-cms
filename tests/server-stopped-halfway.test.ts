@@ -14,23 +14,28 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { MEDIA_JOBS } from '@crombolo/content'
-import type { StopPoint } from '@crombolo/core'
+import { FILE_CONTENT_TYPE_KEY, type StopPoint } from '@crombolo/core'
 import {
   ContentTypeRepository,
-  type Db,
   NodeRepository,
   TransferRunRepository,
   UnfinishedWorkRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { createDiagnosticsPort, extractTarball, mediaStoreFor } from '@crombolo/server'
+import {
+  createDiagnosticsPort,
+  extractTarball,
+  fileSystemMediaStore,
+  mediaStoreFor,
+  removeUnnamedFileObjects,
+} from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { mediaMaker } from './support/media-commands.ts'
 import type { Cleanup } from './support/one-language-sites.ts'
 import { otherSite, shelved, siteOf } from './support/replaced-site.ts'
-import { stoppable } from './support/stops.ts'
+import { jobsLeft, stoppable } from './support/stops.ts'
 import { BULLETIN, bulletinLive } from './support/two-languages.ts'
 import { undo, undone } from './support/undone.ts'
 
@@ -242,6 +247,43 @@ for (const beside of [false, true])
       expect(filesUnder(s.config.mediaDir)).toHaveLength(1)
     })
 
+    test('a page’s file is the page’s, or goes with the clean-up of what nothing names', async () => {
+      const s = await stoppable(cleanup, beside)
+      const id = crypto.randomUUID()
+      const form = new FormData()
+      form.set('Id', id)
+      form.set('File', new File(['%PDF-1.7'], 'menu.pdf'))
+      expect((await s.h.call(`${V1}/temporary-file`, { method: 'POST', body: form })).status).toBe(
+        201,
+      )
+      const key = crypto.randomUUID()
+      const create = {
+        method: 'POST',
+        path: `${V1}/document`,
+        body: {
+          id: key,
+          documentType: { id: FILE_CONTENT_TYPE_KEY },
+          template: null,
+          parent: null,
+          values: [{ alias: 'body', culture: null, segment: null, value: { temporaryFileId: id } }],
+          variants: [{ culture: null, segment: null, name: 'menu.pdf' }],
+        },
+      }
+      const files = join(s.config.mediaDir, 'files')
+      const store = fileSystemMediaStore(s.config.mediaDir)
+      const tidied = (at: Date) => s.inDb((db) => removeUnnamedFileObjects(db, store, at))
+      expect(await s.killed({ point: 'media:file-placed', requests: [create] })).toBe(true)
+      expect(filesUnder(files)).toHaveLength(1)
+      const item = async (h: Harness) => (await h.call(`${V1}/document/${key}`)).status
+      expect(await s.started(item)).toBe(404)
+      expect(await tidied(new Date())).toBe(0)
+      expect(await tidied(new Date(Date.now() + 61 * 60_000))).toBe(1)
+      expect(existsSync(files) ? filesUnder(files) : []).toEqual([])
+      expect(await s.killed({ point: 'job:taken', requests: [create] })).toBe(false)
+      expect(await s.started(item)).toBe(200)
+      expect(filesUnder(files)).toHaveLength(1)
+    })
+
     test('media deleted, and the bin emptied, leave no file served, and an undo has it', async () => {
       const s = await stoppable(cleanup, beside)
       const make = mediaMaker(s.h)
@@ -308,17 +350,6 @@ for (const beside of [false, true])
           [MEDIA_JOBS.delete]: { key, fromBin: false, by },
           [MEDIA_JOBS.emptyBin]: { by },
         })[name]
-      // The job of a server that stopped is taken up once it has been silent for two minutes.
-      const takenUp = async (db: Db, h: Harness) => {
-        await db.q
-          .updateTable('job')
-          .set({ claimed_at: new Date(0).toISOString().replace('T', ' ').slice(0, 19) as never })
-          .where('state', '=', 'running')
-          .execute()
-        await h.server.backgroundJobs.runDue()
-        const left = await db.q.selectFrom('job').select(['name', 'state', 'last_error']).execute()
-        return left.filter(({ state }) => state !== 'succeeded')
-      }
       const after: Record<string, unknown> = {
         [MEDIA_JOBS.trash]: [true, -21],
         [MEDIA_JOBS.restore]: [false, -1],
@@ -333,9 +364,10 @@ for (const beside of [false, true])
             await s.killed({ point, job: { name, payload: payload(name, key) } }),
             `${name} ${point}`,
           ).toBe(true)
+          await s.silent()
           const seen = await s.started(async (h) => {
             const { db } = h.server
-            const left = await takenUp(db, h)
+            const left = await jobsLeft(h)
             const nodes = new NodeRepository(db)
             const node = name === MEDIA_JOBS.emptyBin ? undefined : await nodes.byKey(key)
             const parent = node && (await nodes.byId(node.parentId))
@@ -739,7 +771,9 @@ for (const beside of [false, true])
       expect(s.prepared(s.root).length).toBeGreaterThan(0)
       expect(await s.after()).toEqual({ ...WAS, ...left, extra: false })
       expect(await s.publish(sale, 'publish:to-place'), s.answered()).toBe(true)
-      expect({ ...s.at(s.root), folder: false }).toEqual(WAS)
+      // The change is committed, so the server beside may have written the type's file already.
+      const type = beside ? s.at(s.root).type : false
+      expect({ ...s.at(s.root), folder: false }).toEqual({ ...WAS, type })
       expect(await s.after()).toEqual({ ...IS, ...left, extra: true })
       expect((await s.newest()).kind).toBe('published-workspace')
     })

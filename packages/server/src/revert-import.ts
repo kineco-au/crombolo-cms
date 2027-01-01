@@ -6,7 +6,7 @@
 
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { currentSchemaState, type Db } from '@crombolo/data'
+import { currentSchemaState, type Db, resolveLockTimeoutMs } from '@crombolo/data'
 import { type RevertOptions, type RevertResult, revertRun } from '@crombolo/transfer'
 import {
   type DictionaryAnswer,
@@ -20,6 +20,13 @@ import {
 import { RUN_BACKUP_DIR } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { failedAfter, whoFinishes } from './cut-short-words.ts'
+import {
+  clearUndone,
+  isToFinish,
+  readyToUndo,
+  StillFinishingError,
+  tidyCleared,
+} from './import-finish.ts'
 import { logger } from './logging.ts'
 import { askedOf, forgetAsked, keepAsked } from './revert-asked.ts'
 import { noteRevert, type RevertToFinish, revertsToFinish } from './revert-progress.ts'
@@ -39,40 +46,76 @@ export async function revertImport(
   const { installed } = await sectionsOf(db, runId)
   const held = filesHeldBack(config)
   if (held) throw new FilesHeldBackError(held, await currentSchemaState(db))
-  const { options: asks, asked } = await revertAsks(db, config, runId, answer, options.alongside)
   const dir = join(config.siteDir, RUN_BACKUP_DIR, installed)
-  const kept = keepAsked(dir, asked)
-  const note: Omit<RevertToFinish, 'run'> = {
-    of: runId,
-    at: new Date().toISOString(),
-    by: workMark(),
-    keepWords: keepsWords(answer),
-    folder: existsSync(dir),
-    ...(kept ? { asked: kept } : {}),
-    ...(config.schemaStore ? { schemaDir: config.schemaDir } : {}),
+  let asks: Pick<RevertOptions, 'asks' | 'types'> = {}
+  let kept: string | undefined
+  let note: Omit<RevertToFinish, 'run'> | undefined
+  const look = async () => {
+    const { options: found, asked } = await revertAsks(
+      ...([db, config, runId, answer, options.alongside] as const),
+    )
+    asks = found
+    kept = keepAsked(dir, asked)
+    note = {
+      of: runId,
+      at: new Date().toISOString(),
+      by: workMark(),
+      keepWords: keepsWords(answer),
+      folder: existsSync(dir),
+      ...(kept ? { asked: kept } : {}),
+      ...(config.schemaStore ? { schemaDir: config.schemaDir } : {}),
+    }
+    return asked
   }
+  // Under the lock where its files aren't all in: a server may put them in until then.
+  const unfinished = await isToFinish(db, runId)
+  const lookHeld = async () => {
+    await readyToUndo(db, config, runId)
+    return look()
+  }
+  const asked = unfinished ? lookHeld : await look()
   let result: RevertResult | undefined
   // Held from before the note is there until the files are back: a server starting meanwhile waits.
   const undo = async () => {
     result = await revertRun(db, runId, {
       ...options,
       ...asks,
-      noting: (tx, run) => noteRevert(tx, { ...note, run }),
+      noting: async (tx, run) => {
+        await noteRevert(tx, { ...(note as Omit<RevertToFinish, 'run'>), run })
+        await clearUndone(tx, config, runId)
+      },
     })
-    return result.runId ? { run: result.runId } : undefined
+    if (!result.runId) return undefined
+    if (unfinished) await tidyCleared(db, config)
+    return { run: result.runId }
   }
-  const files = await sectionsAfter(db, config, runId, undo, answer, asked).catch(
-    async (error: unknown) => {
-      if (!result?.runId) {
-        forgetAsked(dir, kept)
-        throw error
-      }
-      await leaveRevert(db, { ...note, run: result.runId })
-      throw failedAfter(error, revertCutShort(runId))
-    },
-  )
+  const files = await onceFinished(() =>
+    sectionsAfter(db, config, runId, undo, answer, asked),
+  ).catch(async (error: unknown) => {
+    if (!result?.runId) {
+      forgetAsked(dir, kept)
+      throw error
+    }
+    await leaveRevert(db, { ...(note as Omit<RevertToFinish, 'run'>), run: result.runId })
+    throw failedAfter(error, revertCutShort(runId))
+  })
   forgetAsked(dir, kept)
   return { ...(result as RevertResult), ...(files ? { files } : {}) }
+}
+
+const LOOK_AGAIN_MS = 250
+
+/** Undoes an import somebody is still finishing once they are through, or gives up as busy (story 1322). */
+async function onceFinished<T>(undo: () => Promise<T>): Promise<T> {
+  const until = Date.now() + resolveLockTimeoutMs()
+  for (;;)
+    try {
+      return await undo()
+    } catch (error) {
+      if (!(error instanceof StillFinishingError) || Date.now() >= until) throw error
+      // Not under the lock: whoever finishes it may need that.
+      await Bun.sleep(LOOK_AGAIN_MS)
+    }
 }
 
 export const revertCutShort = (of: string, here = true): string =>
@@ -99,7 +142,8 @@ export const keptOf = ({
 /** What it says of that where it asked nothing. */
 export const keptLine = (files: RevertedSections | undefined): string => {
   const kept = files ? keptOf(files) : []
-  return kept.length > 0 ? `Changed since, and left as they are: ${kept.join(', ')}.` : ''
+  const left = kept.length > 0 ? `Changed since, and left as they are: ${kept.join(', ')}.` : ''
+  return [left, files?.filesMissing].filter(Boolean).join(' ')
 }
 
 export interface FinishedRevert {

@@ -176,7 +176,13 @@ requests, only server-side and build-time front ends can call it.
 | `1091` | Every route says what it asks of the person (0.119.0) | must | L | backlog | 1119, 1120, 1123 |
 | `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.119.0) | must | M | backlog | — |
 | `1305` | A setting an extension can't start with is not published without a word (0.120.0) | should | M | ready | — |
+| `1306` | A workspace sent for approval as a workflow is removed waits under one that is there (0.118.0) | must | S | in progress | 1097 |
+| `1314` | No file is read or written in the store while a transaction is open (0.118.0) | must | L | in progress | — |
+| `1315` | Housekeeping of media files holds no transaction while it deletes (0.119.0) | should | S | ready | — |
 | `1316` | Applying or importing a package of pages says what it will do to the pages (0.119.0) | should | S | ready | — |
+| `1318` | A staging that a stopped server cut short is said before its workspace is published (0.119.0) | should | S | ready | 1257, 1314 |
+| `1319` | A workspace that is published with the whole of a package clears the note an import of it left (0.119.0) | should | S | ready | 1119 |
+| `1322` | An import that was undone is never finished afterwards (0.118.0) | must | S | in progress | — |
 
 ### Epic J — Forms
 
@@ -254,6 +260,7 @@ cannot, what is left out and why, and how the rest splits into stories.
 | `1177` | A command works the same in a folder and on a hosted site (0.119.0) | should | L | backlog | 1120 |
 | `1179` | A refusal is written one way (0.119.0) | should | M | backlog | 1091, 1187 |
 | `1299` | A hosted site’s languages are added, changed and listed from the command line (0.120.0) | should | S | ready | — |
+| `1353` | A quick job on a hosted site is told at once (0.119.0) | could | S | ready | 1257 |
 
 ### Epic Q — A site from the command line
 
@@ -342,6 +349,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1200` | The ways into a workspace are one file (0.119.0) | should | L | backlog | 1197, 1184 |
 | `1201` | Extensions are started and stopped while the site runs by a file of their own (0.119.0) | should | M | backlog | 1186 |
 | `1202` | The document repository is modules behind one class (0.119.0) | should | L | backlog | 1186, 1088 |
+| `1284` | What is saved to a site's files while an import runs is kept, with `1294` (0.118.0) | must | L | backlog | 1097, 1290, 1295 |
 | `1334` | A restart that would leave a small site down is refused (0.119.0) | should | M | ready | 1285, 1328, 1339 |
 | `1335` | A page keeps its old code until the package its new code needs is installed (0.119.0) | should | L | ready | 1328 |
 
@@ -448,6 +456,7 @@ it.
 | `1313` | An undo in a workspace puts an item back in its order though the one before it was binned there (0.119.0) | should | S | ready | — |
 | `1345` | A workspace’s page lists everything it changes (0.119.0) | should | M | ready | — |
 | `1304` | A workspace's tree shows it as it will be: moves, orders and what is binned (0.120.0, provisional) | should | L | ready | — |
+| `1352` | A page brought back from the recycle bin isn't shown as live in its history (0.119.0) | should | S | ready | 1151 |
 
 ### Epic T — Types and templates
 

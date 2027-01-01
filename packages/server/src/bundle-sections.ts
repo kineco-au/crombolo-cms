@@ -33,7 +33,7 @@ import { isMemberTypeBefore, MEMBER_TYPES_BEFORE, MEMBER_TYPES_NOW } from '@crom
 import { appendCacheInstruction, type Db, isListedSiteFile, LEFT_OUT_PREFIX } from '@crombolo/data'
 import { effectiveProperties, loadSchemaDirectory, WORKFLOWS_DIR } from '@crombolo/schema'
 import type { BundleSection, CheckOptions, LoadedBundle } from '@crombolo/transfer'
-import { BUNDLE_SECTIONS } from '@crombolo/transfer'
+import { BUNDLE_SECTIONS, CODE_DIR } from '@crombolo/transfer'
 import { writeFileAtomic } from './atomic-write.ts'
 import { moduleFilesOf, namesModule, stylesheetModules, stylesheetsIn } from './change-code.ts'
 import type { CromboloConfig } from './config.ts'
@@ -49,6 +49,7 @@ import { type LeftHere, leftHere, type NeededHere, neededHere, sitesOwnKind } fr
 import {
   type FileBack,
   type FilePlace,
+  type FilesPart,
   type FilesTold,
   fileHash,
   filesTold,
@@ -1395,6 +1396,14 @@ function inSite(path: string): string | undefined {
   const section = sectionFor(path)
   const prefix = section && IN_SITE[section]
   return prefix ? `${prefix}${withinSection(path, section)}` : undefined
+}
+
+/** The same with the site's code; undefined for what is no file of a bundle's. */
+export function placeInSite(path: string): { part: FilesPart; path: string } | undefined {
+  if (path.startsWith(`${CODE_DIR}/`))
+    return { part: 'code', path: path.slice(`${CODE_DIR}/`.length) }
+  const at = inSite(path)
+  return at === undefined ? undefined : { part: 'files', path: at }
 }
 
 /**

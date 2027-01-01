@@ -7,6 +7,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, watch } from 'node:fs'
 import { dirname } from 'node:path'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
+import { reached } from '@crombolo/core'
 import {
   acknowledgeHolding,
   CACHE_INSTRUCTION_CHANNEL,
@@ -64,9 +65,10 @@ import {
 import { listComponents } from './components.ts'
 import { type CromboloConfig, groupsManaged, VERSION } from './config.ts'
 import { folderNameFindings, PASSED_OVER } from './definition-tree.ts'
+import { definitionsFinished, definitionsOvertaken, waitingSaid } from './definitions-waiting.ts'
 import { placeOf } from './journal.ts'
 import { logger } from './logging.ts'
-import { filesHeldBack, startedHere } from './schema-follow.ts'
+import { filesHeldBack, holdFilesBack, startedHere } from './schema-follow.ts'
 import { materialiseSchema, useSchemaStore } from './schema-store.ts'
 
 export interface SchemaBoot {
@@ -212,21 +214,32 @@ function movedOn(state: NodeSchemaState | undefined, version: string, revision: 
   return movesOn(state, { version, revision })
 }
 
-/** One sync of the directory, with key write-back in development; `node.state` moves on with it. */
+/**
+ * One sync of the directory, with key write-back in development; `node.state` moves on with it.
+ * What an earlier change still has to write there is written first, and nothing is read from files
+ * that wait for one. `copied`: the files are a change's own, in a folder apart from the site's.
+ */
 export async function syncSchemaDirectory(
   db: Db,
   config: CromboloConfig,
   node: { nodeId: string; version?: string; revision: string; state?: NodeSchemaState },
-  options: Partial<SyncOptions> = {},
+  { copied = false, ...options }: Partial<SyncOptions> & { copied?: boolean } = {},
+  tries = 5,
 ): Promise<SyncReport> {
   // The files are read under the lock the backoffice's schema writes hold, so a
   // sync never applies a snapshot that a later backoffice change has overtaken.
   return db.locks.withLock(Locks.Schema, async () => {
     const held = options.dryRun ? undefined : filesHeldBack(config)
     if (held) return emptySyncReport('refused', { reason: held })
+    const own = !options.dryRun && !copied
+    const waiting = own ? await definitionsFinished(db, config) : undefined
+    if (waiting) return emptySyncReport('refused', { reason: waitingSaid(waiting) })
+    if (own) await reached('sync:to-read')
+    const overtaken = own ? definitionsOvertaken(config) : undefined
     const loaded = loadSchemaDirectory(config.schemaDir, {
       componentsDir: config.componentsDir,
     })
+    if (own) await reached('sync:read')
     for (const file of folderNameFindings(config).passedOver)
       logger('schema').warning('{file} {why}', { file, why: PASSED_OVER })
     const moves = options.dryRun
@@ -238,11 +251,21 @@ export async function syncSchemaDirectory(
         db,
         loaded,
         { nodeId: node.nodeId, version: loaded.set.version, revision: node.revision },
-        { ...syncOptionsFor(config), ...options },
+        {
+          ...syncOptionsFor(config),
+          ...options,
+          ...(overtaken ? { overtaken } : {}),
+        },
       )
     } finally {
       if (report?.action === 'applied') moves?.made()
       else moves?.back()
+    }
+    // By another process on SQLite, where the lock is this one's alone, or by what a stopped server
+    // had sent on Postgres, which can land after its lock is free.
+    if (report.overtaken && tries > 1) {
+      await Bun.sleep(50)
+      return syncSchemaDirectory(db, config, node, options, tries - 1)
     }
     if (
       report.action === 'applied' &&
@@ -361,6 +384,20 @@ export async function bootSchema(
   })
   const nodeState = { version: loaded.set.version, revision: config.schemaRevision, ...own }
   await record(nodeState)
+  const waiting = config.syncSchemaAtBoot
+    ? await db.locks.withLock(Locks.Schema, () => definitionsFinished(db, config))
+    : undefined
+  if (waiting) {
+    logger('schema').warning('Started on the definitions the database has: {why}', {
+      why: waitingSaid(waiting),
+    })
+    holdFilesBack(config, `The site’s files can’t be read or changed here: ${waitingSaid(waiting)}`)
+    await ensureSystemMemberTypes(db)
+    await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
+    const followed = await followRaised(db, nodeState, VERSION)
+    const behind = compareStates(nodeState, await currentSchemaState(db)) < 0
+    return { nodeState, nodeId, report: undefined, compatibilityMode: behind, followed }
+  }
   if (!config.syncSchemaAtBoot) {
     const followed = await followRaised(db, nodeState, VERSION)
     return { nodeState, nodeId, report: undefined, compatibilityMode: false, followed }
@@ -416,7 +453,9 @@ export function watchSchema(
     }
     running = true
     try {
-      onReport(await syncSchemaDirectory(db, config, node, { running: true, redirects: true }))
+      const report = await syncSchemaDirectory(db, config, node, { running: true, redirects: true })
+      // Still being changed: whatever changes them has this called again.
+      if (!report.overtaken) onReport(report)
     } catch (error) {
       if (!closed) logger('schema').error('Watching the schema files failed', { error })
     } finally {

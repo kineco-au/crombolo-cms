@@ -187,7 +187,7 @@ const IN_DOCS: Record<string, number> = {
   'permissions.md': 2,
   'architecture.md': 3,
   'operations.md': 3,
-  'extensions.md': 1,
+  'extensions.md': 2,
   'mcp.md': 3,
   'workspaces.md': 64,
   'places.md': 10,

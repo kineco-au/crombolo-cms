@@ -114,9 +114,16 @@ export async function bundlesOf(db: Db, workspaceIds: readonly number[]): Promis
   return found.filter((bundle) => bundle !== undefined)
 }
 
-/** An import written to Main has filled its own by now: any still expected is another's. */
-export const endOtherExpected = (db: Db): Promise<void> =>
-  db.transaction((tx) => endOther(new ChangeRepository(tx), ''))
+/**
+ * An import written to Main has filled its own by now: any still expected is another's. Where its
+ * files go in later than its content did, at `at`, one declared since is still to come.
+ */
+export const endOtherExpected = (db: Db, at?: string): Promise<void> =>
+  db.transaction(async (tx) => {
+    const changes = new ChangeRepository(tx)
+    const held = await changes.expected()
+    if (held && (!at || held.since <= new Date(at))) await endOther(changes, '')
+  })
 
 /**
  * Story 1119: these bundles, each staged in a workspace, are published as `changeId`, which takes

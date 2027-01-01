@@ -63,6 +63,7 @@ import {
   UnknownPropertyError,
   WorkspaceRefusedError,
   WriteRejectedError,
+  withBeforehand,
 } from '@crombolo/data'
 import { closedInBin, mayOpenPage } from './access-pages.ts'
 import type { Actor, ContentPrincipal } from './actor.ts'
@@ -1278,7 +1279,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     return unknown ? refuse('invalid', 400, unknown.message) : undefined
   }
 
-  return {
+  const operations = {
     /** Whether the actor may do this at a page, or make one under it. */
     permits,
     /** Story 887: `languagesRefused`, asked before anything else is done for an act. */
@@ -2369,6 +2370,21 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 
     /** The repository these operations write through, for reads that go with them. */
     repository: repo,
+  }
+  /** Story 1314: run again once its uploads are copied, its rights and rules asked anew. */
+  const withUploads =
+    <A extends unknown[], T extends object>(write: (...args: A) => Promise<Result<T>>) =>
+    (...args: A) =>
+      withBeforehand(
+        () => write(...args),
+        (done) => done.ok && !options.checkOnly,
+      )
+  return {
+    ...operations,
+    create: withUploads(operations.create),
+    save: withUploads(operations.save),
+    createAndPublish: withUploads(operations.createAndPublish),
+    saveAndPublish: withUploads(operations.saveAndPublish),
   }
 
   /** Without its blueprint, nothing says who may see the page (story 1010). */

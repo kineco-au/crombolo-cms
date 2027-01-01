@@ -21,7 +21,7 @@ import { writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(300_000)
 
-const WITHHELD = 'An item you may not open'
+const WITHHELD = 'An item you can’t open'
 const ok = (ran: Ran) => {
   expect(ran.code, ran.out + ran.err).toBe(0)
   return ran.out
@@ -191,7 +191,7 @@ describe(`used by, and suggestions, on a site (${dialectUnderTest})`, () => {
     const named = await who.json<Array<{ variants: Array<{ name: string }> }>>(
       `${V1}/item/document?id=${below.items[0]?.id}`,
     )
-    expect(named.map((item) => item.variants[0]?.name)).toEqual(['A page you may not open'])
+    expect(named.map((item) => item.variants[0]?.name)).toEqual(['A page you can’t open'])
   })
 
   test('a wrong path suggests only what they may open', async () => {

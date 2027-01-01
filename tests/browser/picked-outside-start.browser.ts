@@ -7,7 +7,7 @@ import { editInNewWorkspace, expect, inMain, settle, signIn, test } from './fixt
 
 const API = '/umbraco/management/api/v1'
 const id = Math.random().toString(36).slice(2, 7)
-const WORDS = 'A page you may not open'
+const WORDS = 'A page you can’t open'
 
 const post = async (page: Page, path: string, data: object, headers = {}) => {
   const made = await page.request.post(`${API}${path}`, { data, headers })

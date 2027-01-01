@@ -3268,8 +3268,11 @@ again on the server, so one is never published. The checks are one module,
 **Where the bytes live.** A text body is the item's property value, in the
 database, so versions, workspaces and changes carry it as any text. An upload is
 at most 10 MB and goes to the site's file store (the media store's folder, S3 or
-Azure) under `files/<item key>/<version>/<name>`, and the value holds that key.
-Each version keeps its own object, so history and revert work; one no version
+Azure) under `files/<item key>/<number>/<name>`, and the value holds that key.
+The number is a random one, made for each upload. Before 0.118.0 it was the
+version's, and a file stored then keeps its address. It says nothing of the
+version: what a version's file is, is asked of the value it stores, never worked
+out. Each version keeps its own object, so history and revert work; one no version
 names any more goes with the hourly version cleanup. `/media/` never serves the
 prefix and the store's public address is never given for it, so the only ways in
 are the File's own address and the Delivery API's file route, with their checks.
