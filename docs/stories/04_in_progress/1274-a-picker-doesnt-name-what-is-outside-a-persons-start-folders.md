@@ -40,6 +40,6 @@ The back office asks for the name of what a picker holds by its id. The lookups 
 - [x] Somebody who starts at the top is told what they were. The first of these asks somebody who starts at the top too.
 - [x] A page inside the start folders with *Read* refused is named. “a page inside them with Read refused is named, as its tree names it”.
 - [x] With a picker of its kind that ignores start folders, an item is named; with one of another kind it isn't. “is named where a picker of its kind ignores start folders, and of no other”.
-- [ ] The words are in the picker and in the question when the link is removed, and removing it works.
-- [ ] The same tests pass on Postgres.
+- [x] The words are in the picker and in the question when the link is removed, and removing it works. `tests/browser/picked-outside-start.browser.ts`, for a page, in a workspace.
+- [x] The same tests pass on Postgres.
 - [x] The release notes have it under `### Security`.
