@@ -205,7 +205,7 @@ export const CARRIED: readonly Carried[] = [
   {
     // An empty Library folder gone for good there isn't made again as its deletion is undone; the answer names it.
     story: 1078,
-    fault: /^carried: (Before|After|Target|Within|Spare) is not there$/,
+    fault: /^carried: (Above|Before|Item|Below|After|Target|Within|Spare|Theirs) is not there$/,
     at: /^(undo|ask to undo|publish the undo of)$/,
     after: [/^library .*: (bin|delete)/, /^library published: the days pass$/],
     kept: [
@@ -219,6 +219,16 @@ export const CARRIED: readonly Carried[] = [
         trees: ['library'],
         once: true,
         steps: ['published: bin Target', 'published: the days pass', 'published: undo step 1'],
+      },
+      {
+        name: 'carried: a Library folder emptied first, binned with what it is in, gone after its days, and that undone',
+        trees: ['library'],
+        steps: [
+          'published: delete Deep',
+          'published: bin Item',
+          'published: the days pass',
+          'published: undo step 2',
+        ],
       },
     ],
   },
