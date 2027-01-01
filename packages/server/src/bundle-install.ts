@@ -155,7 +155,7 @@ import { importingConfig } from './code-taken.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { failedAfter } from './cut-short-words.ts'
 import { isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
-import { definitionsFinished, definitionsOvertaken } from './definitions-waiting.ts'
+import { definitionsOvertaken, definitionsWritten } from './definitions-waiting.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
 import { DICTIONARY_SUBJECT, dictionaryFinding, dictionaryUndo } from './dictionary-undo.ts'
 import {
@@ -167,7 +167,9 @@ import {
 import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
 import {
   afterFailure,
+  covering,
   finishImport,
+  heldBeside,
   type ImportToFinish,
   importCleared,
   importCutShort,
@@ -190,6 +192,7 @@ import {
   type StagedImport,
 } from './import-staging.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
+import { logger } from './logging.ts'
 import { settleMain } from './main-settled.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
@@ -198,6 +201,7 @@ import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './pr
 import type { AskedOfRevert } from './revert-asked.ts'
 import {
   askedOfFiles,
+  filesAt,
   filesInStep,
   filesOfRevert,
   keepingTypesInUse,
@@ -206,7 +210,6 @@ import {
 import { RevertProgress, revertFinished } from './revert-progress.ts'
 import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
-import { filesHeldBack } from './schema-follow.ts'
 import { publishSchema } from './schema-store.ts'
 import { sensitiveFieldsAsked } from './sensitive-in-files.ts'
 import type { SiteDataApplied } from './site-data.ts'
@@ -1244,7 +1247,7 @@ async function onSettled<T>(
   put: (overtaken: Overtaken) => Promise<T>,
 ): Promise<T> {
   for (let tries = SETTLE_TRIES; ; tries--) {
-    await definitionsFinished(db, config)
+    await definitionsWritten(db, config)
     const overtaken = definitionsOvertaken(config)
     noteSettled(staged.dir, settleDefinitions(config, staged, replace))
     await reached('import:settled')
@@ -1545,7 +1548,9 @@ async function installBundleContentAs(
    * schema change is caught from an overlay copy, and a file an editor may
    * have changed is not replaced without being asked.
    */
-  if (carriesSections(carried)) await wholeFolders(db, config)
+  const next = { bundle: manifest.id, replace: Boolean(replace), brings: bringsOf(effective) }
+  if (carriesSections(carried))
+    await db.locks.withLock(Locks.Schema, () => wholeFolders(db, config, next))
   const plan = carriesSections(carried)
     ? await planSections(db, config, carried, effective)
     : undefined
@@ -1623,7 +1628,7 @@ async function installBundleContentAs(
     )
 
   // Story 1066: over files older than Main's types it would put those back.
-  const held = plan || replace ? filesHeldBack(config) : undefined
+  const held = plan || replace ? await heldBeside(db, config, covering(next)) : undefined
   if (held) return refuse([held], backup)
 
   const changedFiles = changedFileSections(config, carried, plan, {
@@ -1711,6 +1716,7 @@ async function installBundleContentAs(
         db.locks.withLock(Locks.ContentTree, () =>
           db.transaction(async (tx) => {
             if (await overtaken(tx)) throw new DefinitionsMoving()
+            const before = await currentSchemaState(tx)
             // Story 383: replacing a site that holds pages is a change marked as replacing everything.
             const replacing = replace ? await new ChangeRepository(tx).holdsPages() : false
             if (staged) await filesInTheWay(tx, stagedWrites(config, staged))
@@ -1799,9 +1805,8 @@ async function installBundleContentAs(
               imported.runId,
             )
             await noteImport(tx, {
-              ...{ run: imported.runId, dir: basename(runDir), bundle: manifest.id },
-              replace: Boolean(replace),
-              brings: bringsOf(effective),
+              ...{ run: imported.runId, dir: basename(runDir), ...next },
+              ...(taken ? { definitionsOut: { version: before.version, hash: before.hash } } : {}),
             })
             made = imported
             return imported
@@ -1923,6 +1928,8 @@ export interface RevertedSections extends RestoredFiles {
   filesKept?: string[]
   /** Story 1322: that not all of the import's files had gone in, where its undo is undone. */
   filesMissing?: string
+  /** Story 1284: why types that it brought stay, where something made since uses them. */
+  typesKept?: string
 }
 
 /** Puts the dictionary back as a run found it. */
@@ -2121,7 +2128,16 @@ async function syncReverted(
   db: Db,
   config: CromboloConfig,
   /** Whether they go in whatever their version, and the types no file was of before. */
-  { stand, unfiled }: { stand: boolean; unfiled: readonly string[] },
+  {
+    stand,
+    unfiled,
+    only,
+  }: {
+    stand: boolean
+    unfiled: readonly string[]
+    /** No type goes that other items than these use. */
+    only?: ReadonlySet<string>
+  },
 ): Promise<SyncReport> {
   return syncSchemaDirectory(
     db,
@@ -2131,7 +2147,9 @@ async function syncReverted(
     // what retiring it here is for.
     {
       running: true,
-      forceRetireTypes: true,
+      copied: only !== undefined,
+      known: only !== undefined,
+      ...(only ? { leaving: only } : { forceRetireTypes: true }),
       takeFiles: stand,
       unfiled: new Set(unfiled),
     },
@@ -2159,6 +2177,53 @@ async function definitionsStand(db: Db, config: CromboloConfig, runId: string): 
   return left !== undefined && left.hash === (await currentSchemaState(db)).hash
 }
 
+/**
+ * Story 1284: whether a run's types are in the database as it left them, and the files are as the
+ * database was before it: it was stopped before they went in, so no file tells that they go.
+ */
+async function typesNeverFiled(db: Db, config: CromboloConfig, runId: string): Promise<boolean> {
+  const run = await new TransferRunRepository(db).byId(runId)
+  const states = (await allSchemaStates(db)).filter(({ status }) => status === 'current')
+  const at = states.findIndex(({ id }) => id === run?.schemaStateId)
+  const [before, left] = [states[at - 1], states[at]]
+  if (!before || !left || before.hash === left.hash) return false
+  return (
+    left.hash === (await currentSchemaState(db)).hash &&
+    (await filesAt(config, { version: before.version, hash: before.hash }))
+  )
+}
+
+/** The items a run made, by key. */
+const madeBy = async (db: Db, runId: string): Promise<ReadonlySet<string>> =>
+  new Set(
+    (await new TransferRunRepository(db).changes(runId)).flatMap(({ action, nodeKey }) =>
+      action === 'create' ? [nodeKey] : [],
+    ),
+  )
+
+/** The same as `notTaken`, for types that never got to the files: what was made with one since. */
+const typesUsedSince = (report: SyncReport): string | undefined => {
+  const refused = notTaken(report)
+  const used = (report.removed ?? []).map(({ type, uses }) => `${type} came with it, but ${uses}`)
+  return refused === undefined || used.length === 0 ? refused : used.join('; ')
+}
+
+/** The types there were once these definitions are taken in, with nothing kept. */
+const typesTried = (
+  db: Db,
+  config: CromboloConfig,
+  taking: Parameters<typeof syncReverted>[2],
+  words: (report: SyncReport) => string | undefined = notTaken,
+): Promise<{ types?: ReadonlySet<string>; refused?: string }> =>
+  holdingTypes(db, config, () =>
+    db.locks.withLock(Locks.ContentTree, () =>
+      tried(db, async (tx) => {
+        const refused = words(await syncReverted(tx, config, taking))
+        return refused === undefined ? { types: await typesThere(tx) } : { refused }
+      }),
+    ),
+  )
+
 /** Story 1041: the types there once a run's files are back, or why the site can't take them (story 1139). */
 async function typesReverted(
   db: Db,
@@ -2167,21 +2232,23 @@ async function typesReverted(
   { installed, again }: { installed: string; again: boolean },
   files: readonly FileBack[],
 ): Promise<{ types?: ReadonlySet<string>; refused?: string }> {
-  if (!files.some(({ path }) => isDefinitionKey(path))) return {}
+  if (!files.some(({ path }) => isDefinitionKey(path))) {
+    if (again || !(await typesNeverFiled(db, config, runId))) return {}
+    const only = await madeBy(db, runId)
+    return typesTried(db, config, { stand: true, unfiled: [], only }, (report) => {
+      const used = typesUsedSince(report)
+      return (
+        used && `${used}. Delete what uses it and revert again, or import the same package again`
+      )
+    })
+  }
   const taking = {
     stand: await definitionsStand(db, config, runId),
     unfiled: await unfiledTypes(db, config),
   }
   const definitions = definitionsReverted(config, installed, again, files)
   try {
-    return await holdingTypes(db, definitions.config, () =>
-      db.locks.withLock(Locks.ContentTree, () =>
-        tried(db, async (tx) => {
-          const refused = notTaken(await syncReverted(tx, definitions.config, taking))
-          return refused === undefined ? { types: await typesThere(tx) } : { refused }
-        }),
-      ),
-    )
+    return await typesTried(db, definitions.config, taking)
   } finally {
     definitions.close()
   }
@@ -2307,6 +2374,7 @@ async function filesAndWordsBack(
   const files = await restoreSectionFiles(config, installed, again, progress, told)
   await announceFiles(db, config, folders.length > 0 ? folders : fileSectionsOf(going))
   let schema: string | undefined
+  let typesKept: string | undefined
   if (folders.includes('schema') || going.some(isDefinitionKey)) {
     const { unfiled } = told
     const report = await syncReverted(db, config, { stand: stand === true, unfiled })
@@ -2319,6 +2387,16 @@ async function filesAndWordsBack(
     schema = report.action
     await reached('revert:step')
     if (config.schemaStore) await publishSchema(config.schemaStore, config.schemaDir)
+  }
+  if (schema === undefined && !again && (await typesNeverFiled(db, config, runId))) {
+    const only = await madeBy(db, runId)
+    const report = await syncReverted(db, config, { stand: true, unfiled: [], only })
+    const refused = typesUsedSince(report)
+    if (refused === undefined) schema = report.action
+    else {
+      typesKept = `Not all its types went: ${refused}. Import the same package again to keep them.`
+      logger('revert').warning('{typesKept}', { typesKept })
+    }
   }
   if (folders.length === 0 && existsSync(dir))
     await progress.step('noted files', () =>
@@ -2360,5 +2438,6 @@ async function filesAndWordsBack(
     dictionary: words !== undefined,
     ...(told.kept.length > 0 ? { filesKept: told.kept } : {}),
     ...(words && words.kept.length > 0 ? { wordsKept: words.kept } : {}),
+    ...(typesKept ? { typesKept } : {}),
   }
 }

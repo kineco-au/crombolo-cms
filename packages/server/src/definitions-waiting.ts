@@ -2,6 +2,7 @@
 import { type Db, Locks, UnfinishedWorkRepository } from '@crombolo/data'
 import type { CromboloConfig } from './config.ts'
 import { componentDefinitionFiles, isDefinitionKey } from './definition-tree.ts'
+import { wholeFolders } from './import-finish.ts'
 import { filesHands, finishEarlierFiles, MAIN_FILES, type MainFiles } from './main-files.ts'
 import { publicBytesFor } from './public-bytes.ts'
 import { schemaFilesIn } from './schema-transfer.ts'
@@ -10,6 +11,8 @@ export interface DefinitionsWaiting {
   files: string[]
   /** Why the last try to write them failed. */
   why: string | undefined
+  /** An import's are what waits, and why it does (story 1284). */
+  importing?: string
 }
 
 export async function definitionsWaiting(db: Db): Promise<DefinitionsWaiting | undefined> {
@@ -28,6 +31,16 @@ export async function definitionsFinished(
   db: Db,
   config: CromboloConfig,
 ): Promise<DefinitionsWaiting | undefined> {
+  const importing = await wholeFolders(db, config)
+  if (importing) return { files: [], why: undefined, importing }
+  return definitionsWritten(db, config)
+}
+
+/** The same, whatever an import has left. */
+export async function definitionsWritten(
+  db: Db,
+  config: CromboloConfig,
+): Promise<DefinitionsWaiting | undefined> {
   if (!(await definitionsWaiting(db))) return undefined
   await finishEarlierFiles(
     db,
@@ -40,7 +53,8 @@ export async function definitionsFinished(
   return definitionsWaiting(db)
 }
 
-export const waitingSaid = ({ files, why }: DefinitionsWaiting): string =>
+export const waitingSaid = ({ files, why, importing }: DefinitionsWaiting): string =>
+  importing ??
   `a change saved earlier isn’t in the site’s files yet, so they are older than what the site has: ${files.join(', ')}.${why ? ` The last try to write them failed: ${why}` : ' Try again in a minute.'}`
 
 /** Why a command that takes the site's definitions in can't yet; what waits is written first. */

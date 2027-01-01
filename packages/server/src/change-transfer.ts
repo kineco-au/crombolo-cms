@@ -936,7 +936,7 @@ export interface ChangeTransferOptions {
           theirs: string | null,
         ): Promise<{ text: string | null } | undefined>
         /** Story 493: brings the list of the site's files to the disk before it is read. */
-        reconcile?(): Promise<boolean>
+        reconcile?(how?: { asItIs?: boolean }): Promise<boolean>
         /** Story 458: the files a workspace's merge finds in conflict, with each one's base. */
         throughLink?(key: string): boolean
         startUpCode?(): Map<string, string>
@@ -1952,7 +1952,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /** A change made here, as a bundle with the media it carries. */
   async function exportChange(id: string) {
-    await options.schema()?.reconcile?.()
+    await options.schema()?.reconcile?.({ asItIs: true })
     const changes = new ChangeRepository(db)
     const change = await changes.byId(id)
     if (!change) return undefined
@@ -2414,7 +2414,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /** What was edited, moved, deleted or restored since a point, by key, with the access rules recorded since. */
   async function touchedSince(at: Date) {
-    await options.schema()?.reconcile?.()
+    await options.schema()?.reconcile?.({ asItIs: true })
     const rows = await db.q
       .selectFrom('content_version as v')
       .innerJoin('node as n', 'n.id', 'v.node_id')

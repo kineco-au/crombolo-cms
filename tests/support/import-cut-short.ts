@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { atStopPoints, ObjectTypes, type StopPoint } from '@crombolo/core'
 import { type Db, NodeRepository } from '@crombolo/data'
 import { type CromboloConfig, installBundleContent, VERSION } from '@crombolo/server'
-import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
+import { type BundleNode, exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
 import { importsToFinish } from '../../packages/server/src/import-finish.ts'
 
 /** What the site has first, and what the import writes over it or adds. */
@@ -37,7 +37,7 @@ export const ALL_IN: Record<string, string> = { ...THEIRS }
 export async function bundleOfNow(
   db: Db,
   brings: Readonly<Record<string, string>> = THEIRS,
-  { whole = false }: { whole?: boolean } = {},
+  { whole = false, page }: { whole?: boolean; page?: BundleNode } = {},
 ): Promise<{ bundle: string; gone: () => void }> {
   const { set } = await exportBundle(db, {
     roots: (await new NodeRepository(db).roots(ObjectTypes.Document, 0, 100)).items,
@@ -49,6 +49,7 @@ export async function bundleOfNow(
     siteName: 'source',
     nodeId: 'source',
   })
+  if (page) set.nodes.push(page)
   if (whole) set.manifest.scope = 'site'
   const files = Object.entries(brings).map(([path, text]) => ({
     path: path.startsWith('lib/') ? `code/${path}` : path,

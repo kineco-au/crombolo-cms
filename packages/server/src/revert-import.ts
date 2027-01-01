@@ -22,6 +22,7 @@ import type { CromboloConfig } from './config.ts'
 import { failedAfter, whoFinishes } from './cut-short-words.ts'
 import {
   clearUndone,
+  heldBeside,
   isToFinish,
   readyToUndo,
   StillFinishingError,
@@ -30,7 +31,7 @@ import {
 import { logger } from './logging.ts'
 import { askedOf, forgetAsked, keepAsked } from './revert-asked.ts'
 import { noteRevert, type RevertToFinish, revertsToFinish } from './revert-progress.ts'
-import { FilesHeldBackError, filesHeldBack } from './schema-follow.ts'
+import { FilesHeldBackError } from './schema-follow.ts'
 import { isThisProcess, stillAtWork, workMark } from './work-mark.ts'
 
 const log = logger('revert')
@@ -44,7 +45,7 @@ export async function revertImport(
   answer: DictionaryAnswer = {},
 ): Promise<RevertResult & { files?: RevertedSections }> {
   const { installed } = await sectionsOf(db, runId)
-  const held = filesHeldBack(config)
+  const held = await heldBeside(db, config, (one) => one.run === installed)
   if (held) throw new FilesHeldBackError(held, await currentSchemaState(db))
   const dir = join(config.siteDir, RUN_BACKUP_DIR, installed)
   let asks: Pick<RevertOptions, 'asks' | 'types'> = {}
@@ -143,7 +144,7 @@ export const keptOf = ({
 export const keptLine = (files: RevertedSections | undefined): string => {
   const kept = files ? keptOf(files) : []
   const left = kept.length > 0 ? `Changed since, and left as they are: ${kept.join(', ')}.` : ''
-  return [left, files?.filesMissing].filter(Boolean).join(' ')
+  return [left, files?.typesKept, files?.filesMissing].filter(Boolean).join(' ')
 }
 
 export interface FinishedRevert {

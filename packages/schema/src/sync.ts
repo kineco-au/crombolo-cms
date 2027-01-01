@@ -163,6 +163,9 @@ export interface RemovedInUse {
   /** With the first few of the items by name, and with only how many. */
   says: string
   counted: string
+  /** The type, and what uses it with the first few by name. */
+  type: string
+  uses: string
 }
 
 export type SyncAction = 'applied' | 'would-apply' | 'skipped-older' | 'skipped-same' | 'refused'
@@ -760,7 +763,13 @@ async function syncOnce(
             const staying = await itemsStaying(tx, kind, key, options)
             const says = `${kind.noun} "${alias}" was removed from schema/ but ${staying.counted}`
             if (staying.count > 0)
-              removed.push({ key, says: `${says}${staying.named}`, counted: says })
+              removed.push({
+                key,
+                says: `${says}${staying.named}`,
+                counted: says,
+                type: `${kind.noun} "${alias}"`,
+                uses: `${staying.counted}${staying.named}`,
+              })
             if (staying.count > 0 && !options.forceRetireTypes)
               throw new SchemaSyncRefused(
                 `${says}${staying.named}; restore the file, or retire it deliberately with \`crombolo types sync --force-retire-types\``,

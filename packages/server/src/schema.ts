@@ -64,6 +64,7 @@ import { listComponents } from './components.ts'
 import { type CromboloConfig, groupsManaged, VERSION } from './config.ts'
 import { folderNameFindings, PASSED_OVER } from './definition-tree.ts'
 import { definitionsFinished, definitionsOvertaken, waitingSaid } from './definitions-waiting.ts'
+import { definitionsOut } from './import-notes.ts'
 import { placeOf } from './journal.ts'
 import { logger } from './logging.ts'
 import { filesHeldBack, holdFilesBack, startedHere } from './schema-follow.ts'
@@ -216,24 +217,30 @@ function movedOn(state: NodeSchemaState | undefined, version: string, revision: 
  * One sync of the directory, with key write-back in development; `node.state` moves on with it.
  * What an earlier change still has to write there is written first, and nothing is read from files
  * that wait for one. `copied`: the files are a change's own, in a folder apart from the site's.
+ * `known`: the caller has seen which definitions the files are, so they are read though held back.
  */
 export async function syncSchemaDirectory(
   db: Db,
   config: CromboloConfig,
   node: { nodeId: string; version?: string; revision: string; state?: NodeSchemaState },
-  { copied = false, ...options }: Partial<SyncOptions> & { copied?: boolean } = {},
+  {
+    copied = false,
+    known = false,
+    ...options
+  }: Partial<SyncOptions> & { copied?: boolean; known?: boolean } = {},
   tries = 5,
 ): Promise<SyncReport> {
   // The files are read under the lock the backoffice's schema writes hold, so a
   // sync never applies a snapshot that a later backoffice change has overtaken.
   return db.locks.withLock(Locks.Schema, async () => {
-    const held = options.dryRun ? undefined : filesHeldBack(config)
+    const held = options.dryRun || known ? undefined : filesHeldBack(config)
     if (held) return emptySyncReport('refused', { reason: held })
     const own = !options.dryRun && !copied
     const waiting = own ? await definitionsFinished(db, config) : undefined
     if (waiting) return emptySyncReport('refused', { reason: waitingSaid(waiting) })
     if (own) await reached('sync:to-read')
-    const overtaken = own ? definitionsOvertaken(config) : undefined
+    const moved = own ? definitionsOvertaken(config) : undefined
+    const overtaken = moved && (async (tx: Db) => (await definitionsOut(tx)) || moved(tx))
     const loaded = loadSchemaDirectory(config.schemaDir, {
       componentsDir: config.componentsDir,
     })
@@ -331,7 +338,12 @@ export async function bootSchema(
     logger('schema').warning('Started on the definitions the database has: {why}', {
       why: waitingSaid(waiting),
     })
-    holdFilesBack(config, `The site’s files can’t be read or changed here: ${waitingSaid(waiting)}`)
+    // An import's are brought by importing again, which would be held back too.
+    if (!waiting.importing)
+      holdFilesBack(
+        config,
+        `The site’s files can’t be read or changed here: ${waitingSaid(waiting)}`,
+      )
     await ensureSystemMemberTypes(db)
     await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
     const followed = await followRaised(db, nodeState, VERSION)
