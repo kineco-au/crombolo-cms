@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { type Refusal, systemActor, userActor } from '@crombolo/content'
+import { MAIN_MERGE_ONLY_WORDS, type Refusal, systemActor } from '@crombolo/content'
 import {
   ContentTypeRepository,
   DocumentRepository,
@@ -14,10 +14,11 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { siteDocumentOperations, siteElementOperations } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
+import { codeActor } from './support/code-actor.ts'
 import { contentSite, someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
+import { inWorkspace } from './support/in-main.ts'
 import { BULLETIN, bulletinLive, DE, EN, quote, valuesSaid } from './support/two-languages.ts'
 
 setDefaultTimeout(120_000)
@@ -156,7 +157,7 @@ async function site() {
 describe(`a page, no language named (${dialectUnderTest})`, () => {
   test('is not published or taken down by someone without all of its languages', async () => {
     const { pages, key, board, state, shared } = await site()
-    const actor = userActor(german())
+    const actor = codeActor(german())
     const before = await state(key)
     const acts: Record<string, () => Promise<Answer>> = {
       publish: () => pages.publish(actor, key, { cultures: null }),
@@ -200,7 +201,7 @@ describe(`a page, no language named (${dialectUnderTest})`, () => {
       values: both.values.filter(mine),
       variants: both.variants.filter(mine).map((v) => ({ ...v, name: 'Nur' })),
     }
-    const actor = userActor(german())
+    const actor = codeActor(german())
     const { key } = made(await pages.createAndPublish(actor, own, null))
     made(await pages.publish(actor, key, { cultures: null }))
     made(await pages.unpublish(actor, key, null))
@@ -209,18 +210,18 @@ describe(`a page, no language named (${dialectUnderTest})`, () => {
   test('the site’s first language taken down does not take the others with it', async () => {
     const { pages, key, state } = await site()
     const before = await state(key)
-    refusedFor(await pages.unpublish(userActor(english()), key, [EN]), 'unpublish')
-    refusedFor(await pages.publishMany(userActor(english()), [key], [EN], 'unpublish'), 'several')
+    refusedFor(await pages.unpublish(codeActor(english()), key, [EN]), 'unpublish')
+    refusedFor(await pages.publishMany(codeActor(english()), [key], [EN], 'unpublish'), 'several')
     expect(await state(key)).toEqual(before)
     made(await pages.unpublish(system, key, [DE]))
-    made(await pages.unpublish(userActor(english()), key, [EN]))
+    made(await pages.unpublish(codeActor(english()), key, [EN]))
   })
 
   test('is not taken down or brought back in a workspace', async () => {
     const { db, config, key, state, workspace, pages: main } = await site()
     const spring = await workspace('Spring')
     const { operations } = await siteDocumentOperations(db, config, { workspace: spring })
-    const actor = userActor(german())
+    const actor = codeActor(german())
     const before = await state(key, 'document', spring.id)
     expect(refusedFor(await operations.unpublish(actor, key, null), 'unpublish')).toContain(
       NAME_ONE,
@@ -241,8 +242,8 @@ describe(`a page, no language named (${dialectUnderTest})`, () => {
 
 describe(`a Library item, no language named (${dialectUnderTest})`, () => {
   test('is held to the same', async () => {
-    const { library, motto, itemInput, state } = await site()
-    const actor = userActor(german())
+    const { db, config, library, motto, itemInput, state, workspace } = await site()
+    const actor = codeActor(german())
     const { key } = motto
     const before = await state(key, 'element')
     const same = await itemInput({ en: 'English draft', de: 'Hallo' }, { key })
@@ -266,35 +267,46 @@ describe(`a Library item, no language named (${dialectUnderTest})`, () => {
     const failed: string[] = []
     for (const [what, act] of [...Object.entries(none), ...Object.entries(named)]) {
       const result = await act()
-      if (result.ok || (what in none && !result.reason.includes(NAME_ONE)))
+      // Main takes none of these, whoever asks (story 1119).
+      if (result.ok || (what in none && result.reason !== MAIN_MERGE_ONLY_WORDS))
         failed.push(`${what}: ${result.ok ? 'done' : result.reason}`)
       if (!Bun.deepEquals(await state(key, 'element'), before)) failed.push(`${what}: changed`)
     }
     expect(failed).toEqual([])
-    expect(
-      refusedFor(await library.unpublish(userActor(english()), key, [EN]), 'the first language'),
-    ).toBeTruthy()
+
+    const spring = await workspace('Spring')
+    const there = await siteElementOperations(db, config, { workspace: spring })
+    const now = () => state(key, 'element', spring.id)
+    const held = await now()
+    const refused: Record<string, () => Promise<Answer>> = {
+      'save theirs': () => there.save(actor, key, theirs),
+      'make theirs': async () => there.create(actor, await itemInput({ en: 'x', de: 'y' })),
+      'unpublish theirs': () => there.unpublish(actor, key, [EN]),
+      'the first language': () => there.unpublish(codeActor(english()), key, [EN]),
+    }
+    for (const [what, act] of Object.entries(refused)) {
+      expect(refusedFor(await act(), what)).not.toBe(MAIN_MERGE_ONLY_WORDS)
+      expect(await now(), what).toEqual(held)
+    }
 
     const mine = await itemInput({ en: 'English draft', de: 'Neu' }, { key })
-    made(await library.save(actor, key, mine))
     const alone = {
       ...mine,
       values: mine.values.filter((v) => v.culture !== EN),
       variants: mine.variants.filter((v) => v.culture !== EN),
     }
-    made(await library.saveAndPublish(actor, key, alone, [DE]))
-    const now = await state(key, 'element')
-    expect(now.draft).toEqual({ ...before.draft, [`words@${DE}`]: 'Neu' })
-    expect(now.live).toMatchObject({ [`words@${EN}`]: 'Hello', [`words@${DE}`]: 'Neu' })
-    made(await library.unpublish(actor, key, [DE]))
-    made(await library.publish(actor, key, [DE]))
+    made(await there.save(actor, key, alone))
+    expect((await now()).draft).toEqual({ ...held.draft, [`words@${DE}`]: 'Neu' })
+    made(await there.unpublish(actor, key, [DE]))
+    made(await there.bringBack(actor, key, [DE]))
+    expect(await state(key, 'element')).toEqual(before)
   })
 
   test('nor is it taken down or brought back in a workspace', async () => {
     const { db, config, motto, state, workspace } = await site()
     const spring = await workspace('Spring')
     const library = await siteElementOperations(db, config, { workspace: spring })
-    const actor = userActor(german())
+    const actor = codeActor(german())
     const { key } = motto
     const now = () => state(key, 'element', spring.id)
     const before = await now()
@@ -343,7 +355,7 @@ describe(`publishing a workspace (${dialectUnderTest})`, () => {
     const autumn = await open('Autumn')
     const mine = await itemInput({ en: 'English draft', de: 'Neu' }, { key: motto.key })
     const there = await siteElementOperations(db, config, { workspace: autumn })
-    made(await there.save(userActor(german()), motto.key, mine))
+    made(await there.save(codeActor(german()), motto.key, mine))
     const done = await publish(autumn)
     expect(done.status, await done.text()).toBe(200)
     expect((await state(motto.key, 'element')).live[`words@${DE}`]).toBe('Neu')
@@ -352,7 +364,6 @@ describe(`publishing a workspace (${dialectUnderTest})`, () => {
 
 describe(`a save by someone limited to one language (${dialectUnderTest})`, () => {
   test('of a page as the back office sends it, its shared blocks holding another’s words', async () => {
-    aboutMain('1119')
     const { key, state, motto, signedIn } = await site()
     const person = await signedIn()
     type Sent = { values: Array<{ alias: string; culture: string | null; value: never }> }
@@ -372,11 +383,10 @@ describe(`a save by someone limited to one language (${dialectUnderTest})`, () =
         expect(now.draft[`${alias}@${culture}`]).toEqual(before.draft[`${alias}@${culture}`])
       expect(JSON.stringify(now.draft.all)).toBe(JSON.stringify(before.draft.all))
     }
-    const every = { publishSchedules: [{ culture: null }] }
-    const none = await person.put(`${V1}/document/${key}/publish`, every)
+    const opened = await person.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Down' })
+    const down = inWorkspace(person, ((await opened.json()) as { key: string }).key)
+    const none = await down.put(`${V1}/document/${key}/unpublish`, { cultures: null })
     expect([none.status, await none.text()]).toEqual([403, expect.stringContaining(NAME_ONE)])
-    const theirs = { publishSchedules: [{ culture: DE }] }
-    expect((await person.put(`${V1}/document/${key}/publish`, theirs)).status).toBe(200)
     expect((await state(key)).live).toMatchObject({
       [`title@${EN}`]: 'Hello',
       [`title@${DE}`]: 'Neu',
@@ -390,9 +400,12 @@ describe(`a save by someone limited to one language (${dialectUnderTest})`, () =
   })
 
   test('changes nothing shared by calling it a language’s', async () => {
-    const { pages, library, key, input, state, motto, itemInput } = await site()
-    const actor = userActor(translator())
-    const before = [await state(key), await state(motto.key, 'element')]
+    const { db, config, pages, key, input, state, motto, itemInput, workspace } = await site()
+    const spring = await workspace('Spring')
+    const library = await siteElementOperations(db, config, { workspace: spring })
+    const held = async () => [await state(key), await state(motto.key, 'element', spring.id)]
+    const actor = codeActor(translator())
+    const before = await held()
     const whole = { ...input({ en: 'English draft', de: 'Hallo' }), key }
     const labelled = (alias: string, value: unknown) => ({
       alias,
@@ -437,20 +450,19 @@ describe(`a save by someone limited to one language (${dialectUnderTest})`, () =
     for (const [what, act] of Object.entries(tried)) {
       const result = await act()
       if (result.ok) failed.push(`${what}: done`)
-      const now = [await state(key), await state(motto.key, 'element')]
-      if (!Bun.deepEquals(now, before)) failed.push(`${what}: changed`)
+      if (!Bun.deepEquals(await held(), before)) failed.push(`${what}: changed`)
     }
     // Someone who may write what is shared still may not write another language through none.
     const none = { alias: 'title', culture: null, segment: null, value: 'x' }
     const rest = whole.values.filter((v) => v.alias !== 'title')
     const through = await pages.save(
-      userActor(german()),
+      codeActor(german()),
       key,
       { ...whole, values: [...rest, none] as never },
       { overwrite: true },
     )
     if (through.ok) failed.push('another language through none: done')
     expect(failed).toEqual([])
-    expect([await state(key), await state(motto.key, 'element')]).toEqual(before)
+    expect(await held()).toEqual(before)
   })
 })

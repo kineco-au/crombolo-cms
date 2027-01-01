@@ -28,6 +28,8 @@ import {
 } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { importPublished } from './support/import-published.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PAGE_TYPE = `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
@@ -73,8 +75,8 @@ interface Report {
   }>
 }
 
-/** A page here, and a bundle package of the same page with both of its values changed. */
-async function conflicted(sealedWith?: string, published = false) {
+/** A page imported, then changed here, and a bundle package of it with both of its values changed too. */
+async function conflicted(sealedWith?: string) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'transfer-dashboard-'))
   dirs.push(root)
   writeFiles(root, {
@@ -94,8 +96,8 @@ async function conflicted(sealedWith?: string, published = false) {
     template: null,
     parent: null,
     values: [
-      { alias: 'title', culture: null, segment: null, value: 'Local title' },
-      { alias: 'summary', culture: null, segment: null, value: 'Local summary' },
+      { alias: 'title', culture: null, segment: null, value: 'First title' },
+      { alias: 'summary', culture: null, segment: null, value: 'First summary' },
     ],
     variants: [{ culture: null, segment: null, name: 'Page' }],
   })
@@ -116,14 +118,12 @@ async function conflicted(sealedWith?: string, published = false) {
     ...set,
     nodes: set.nodes.map((n) => ({
       ...n,
-      ...(published ? { variants: n.variants.map((v) => ({ ...v, published: true })) } : {}),
       values: n.values.map((v) => ({
         ...v,
         value: v.property === 'title' ? 'Bundle title' : 'Bundle summary',
       })),
     })),
   }
-  const dir = join(root, 'bundle')
   const info = {
     name: 'campaign',
     version: '1.0.0',
@@ -132,13 +132,31 @@ async function conflicted(sealedWith?: string, published = false) {
     peerRange: `^${VERSION}`,
     bundleType: 'site' as const,
   }
-  const payload = writeBundle(changed, undefined, [], {
-    seal: sealedWith ? newSeal(sealedWith, { n: 2 ** 10, r: 8, p: 1 }) : undefined,
-  })
-  for (const file of writeBundlePackage(payload, { ...info, private: true })) {
-    mkdirSync(join(dir, file.path, '..'), { recursive: true })
-    writeFileSync(join(dir, file.path), file.bytes ?? (file.text as string))
+  const written = (name: string, content: ContentSet, sealed?: string) => {
+    const at = join(root, name)
+    const payload = writeBundle(content, undefined, [], {
+      seal: sealed ? newSeal(sealed, { n: 2 ** 10, r: 8, p: 1 }) : undefined,
+    })
+    for (const file of writeBundlePackage(payload, { ...info, private: true })) {
+      mkdirSync(join(at, file.path, '..'), { recursive: true })
+      writeFileSync(join(at, file.path), file.bytes ?? (file.text as string))
+    }
+    return at
   }
+  await importPublished(h, {
+    bundle: written('first', { ...set, manifest: { ...set.manifest, id: crypto.randomUUID() } }),
+    backupTaken: true,
+  })
+  const edited = await h.put(`${V1}/document/${key}`, {
+    template: null,
+    values: [
+      { alias: 'title', culture: null, segment: null, value: 'Local title' },
+      { alias: 'summary', culture: null, segment: null, value: 'Local summary' },
+    ],
+    variants: [{ culture: null, segment: null, name: 'Page' }],
+  })
+  expect(edited.status, await edited.clone().text()).toBe(200)
+  const dir = written('bundle', changed, sealedWith)
   // The check the CLI runs, which is what puts the import on the dashboard.
   const checked = await checkBundleContent(h.server.db, h.server.config, { bundle: dir })
   expect(checked.check.outstanding).toHaveLength(sealedWith ? 1 : 2)
@@ -152,7 +170,12 @@ async function conflicted(sealedWith?: string, published = false) {
         nodeState: { version: '1.0.0', revision: '0' },
       }).byKey(key)
     )?.values.find((v) => v.alias === alias)?.value
-  return { h, key, dir, bundleId, act, report, value }
+  /** Publishes the workspace an import went into. */
+  const publishes = async (imported: Response) => {
+    const { workspace } = (await imported.json()) as { workspace: { key: string } }
+    await publishedAsMade(h, workspace.key)
+  }
+  return { h, key, dir, bundleId, act, report, value, publishes }
 }
 
 describe('the answers a finding offers', () => {
@@ -266,7 +289,7 @@ describe(`answering and importing from the dashboard (${dialectUnderTest})`, () 
   })
 
   test('the import runs from the dashboard, writes the chosen values, and clears what was pending', async () => {
-    const { h, act, key, value, report, bundleId } = await conflicted()
+    const { h, act, key, value, report, bundleId, publishes } = await conflicted()
     await act('answer', { nodeKey: key, handle: 'title', resolution: 'keep-local' })
     await act('answer', { nodeKey: key, handle: 'summary', resolution: 'take-bundle' })
 
@@ -285,7 +308,8 @@ describe(`answering and importing from the dashboard (${dialectUnderTest})`, () 
       imported = await act('import', { backupTaken: true })
     } else imported = await act('import')
     expect(imported.status).toBe(200)
-    expect(await imported.json()).toMatchObject({ ok: true, counts: { update: 1 } })
+    expect(await value('summary')).toBe('Local summary')
+    await publishes(imported)
     expect(await value('title')).toBe('Local title')
     expect(await value('summary')).toBe('Bundle summary')
     expect((await report()).transfers).toEqual([])
@@ -296,7 +320,9 @@ describe(`answering and importing from the dashboard (${dialectUnderTest})`, () 
     const { act, key, value } = await conflicted()
     const answered = await act('answer', { nodeKey: key, handle: '*', resolution: 'skip' })
     expect(await answered.json()).toMatchObject({ outstanding: 0 })
-    expect((await act('import', { backupTaken: true })).status).toBe(200)
+    const imported = await act('import', { backupTaken: true })
+    expect(imported.status).toBe(200)
+    expect(await imported.json()).toMatchObject({ staged: true, workspace: null })
     expect(await value('title')).toBe('Local title')
   })
 
@@ -351,7 +377,7 @@ describe(`answering and importing from the dashboard (${dialectUnderTest})`, () 
 describe(`an encrypted import from the dashboard (${dialectUnderTest})`, () => {
   test('waits for the passphrase, refuses a wrong one, and is answered and imported with it', async () => {
     const PASS = 'a passphrase for the dashboard'
-    const { act, report, value } = await conflicted(PASS)
+    const { act, report, value, publishes } = await conflicted(PASS)
     const sealed = await report()
     expect(sealed.findings.filter((f) => f.status === 'open').map((f) => f.code)).toEqual([
       'content-sealed',
@@ -380,13 +406,14 @@ describe(`an encrypted import from the dashboard (${dialectUnderTest})`, () => {
       })
     const imported = await act('import', { backupTaken: true, passphrase: PASS })
     expect(imported.status).toBe(200)
+    await publishes(imported)
     expect(await value('title')).toBe('Bundle title')
   })
 })
 
 describe(`a page a workflow covers, at an import from the dashboard (${dialectUnderTest}, stories 669, 695)`, () => {
   const covered = async (body: Record<string, unknown>) => {
-    const site = await conflicted(undefined, true)
+    const site = await conflicted()
     // A kept title that is only a draft would hold the page back (story 981).
     const live = await site.h.put(`${V1}/document/${site.key}/publish`, {
       publishSchedules: [{ culture: null }],
@@ -425,7 +452,7 @@ describe(`a page a workflow covers, at an import from the dashboard (${dialectUn
     const report = await site.h.json<
       Report & { maySkipWorkflows?: boolean; findings: Array<{ message?: string }> }
     >(`${API}/change-report`)
-    expect(report.maySkipWorkflows).toBe(true)
+    expect(report.maySkipWorkflows).toBeUndefined()
     expect(report.findings.find((f) => f.code === 'workflow-covers')).toMatchObject({
       subjectKey: site.key,
       message: 'Page check',
@@ -501,9 +528,9 @@ describe(`a page a workflow covers, at an import from the dashboard (${dialectUn
     expect(held?.stagedAsCame).toBe(false)
   })
 
-  test('an administrator skipping the workflows writes it to Main without approval', async () => {
+  test('asked to skip the workflows, as by an older page, it is sent for approval all the same', async () => {
     const { imported, value } = await covered({ skipWorkflows: true })
-    expect(imported.workspace ?? null).toBeNull()
-    expect(await value('summary')).toBe('Bundle summary')
+    expect(imported).toMatchObject({ staged: true, request: { workflows: ['Page check'] } })
+    expect(await value('summary')).toBe('Local summary')
   })
 })

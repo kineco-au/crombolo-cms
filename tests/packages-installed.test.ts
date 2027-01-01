@@ -19,6 +19,7 @@ import { BACKOFFICE } from './support/harness.ts'
 import type { Cleanup } from './support/one-language-sites.ts'
 import { type TestRegistry, testRegistry } from './support/package-registry.ts'
 import { stoppable } from './support/stops.ts'
+import { undo } from './support/undone.ts'
 
 const WAITS = 'Its code takes effect once the site restarts.'
 
@@ -43,9 +44,10 @@ const publish = async ({ json, lock }: Word) => {
   const done = await site.ok(await site.send('POST', `${site.workspaces}/${key}/publish`, {}))
   return (await done.json()) as { changeId: string; warnings: string[] }
 }
-const undo = async (id: string) => {
+const undoAndPublish = async (id: string) => {
+  const { change } = await undo(site.h, id)
   const done = await site.ok(
-    await site.send('POST', `${BACKOFFICE}/crombolo/api/changes/${id}/revert`, {}),
+    await site.send('POST', `${site.workspaces}/${change?.key}/publish`, {}),
   )
   return (await done.json()) as { warnings: string[] }
 }
@@ -91,7 +93,7 @@ describe(`the packages of a change (${dialectUnderTest})`, () => {
     expect(installed(second)).toBe(true)
     // An install leaves what nothing asks for any more.
     rmSync(join(site.root, 'node_modules'), { recursive: true })
-    expect((await undo(two.changeId)).warnings).toEqual([WAITS])
+    expect((await undoAndPublish(two.changeId)).warnings).toEqual([WAITS])
     expect([installed(first), installed(second)]).toEqual([true, false])
     expect(await unfinished()).toEqual([])
   }, 60_000)
@@ -112,7 +114,7 @@ describe(`the packages of a change (${dialectUnderTest})`, () => {
     const status = await siteStatus(site.h.server.config)
     expect(status.warnings.join()).toContain('aren’t installed yet')
     watching()
-    await undo(done.changeId)
+    await undoAndPublish(done.changeId)
     expect(site.text('package.json')).toBe(before.json)
     expect(installed(before)).toBe(true)
     expect(await unfinished()).toEqual([])
@@ -204,14 +206,12 @@ describe(`a server killed as it installs packages (${dialectUnderTest})`, () => 
       const { items } = await h.json<{ items: Array<{ id: string }> }>(
         `${BACKOFFICE}/crombolo/api/changes`,
       )
-      return items[0]?.id
+      return (await undo(h, items[0]?.id as string)).change?.key
     })
     expect(
       await s.killed({
         point: 'packages:install',
-        requests: [
-          { method: 'POST', path: `${BACKOFFICE}/crombolo/api/changes/${change}/revert`, body: {} },
-        ],
+        requests: [{ method: 'POST', path: `${workspaces}/${change}/publish`, body: {} }],
       }),
       s.answered(),
     ).toBe(true)

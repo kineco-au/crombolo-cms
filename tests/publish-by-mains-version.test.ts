@@ -14,6 +14,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { giveAdminsInstallCode, ORIGIN } from './support/harness.ts'
 import { make, releaseCall } from './support/releases.ts'
 import { writeFiles } from './support/schema-files.ts'
+import { undone } from './support/undone.ts'
 import { API, closeSites, site, type, WORKSPACES } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(60_000)
@@ -268,7 +269,7 @@ describe(`undoing a publish (${dialectUnderTest}, story 927)`, () => {
     const { items } = await s.admin.json<{ items: Array<{ id: string }> }>(`${API}/changes`)
     await s.raised()
     expect(await s.version()).toBe('1.3.0')
-    await s.ok(await s.call(s.admin, 'POST', `${API}/changes/${items[0]?.id}/revert`, {}))
+    await undone(s.admin, items[0]?.id as string)
     expect(await s.version()).toBe('2.0.0')
     expect(s.main(SETTINGS)).not.toContain('hideTopLevel')
     expect(s.main(NOTICE)).toContain("'Notice'")

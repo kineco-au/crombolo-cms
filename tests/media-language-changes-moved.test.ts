@@ -11,6 +11,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { type BrochureType, DE, EN, FR, picture } from './support/media-languages.ts'
 import { type MovingSite, movingSite } from './support/media-moves.ts'
+import { undone } from './support/undone.ts'
 
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
 const open: MovingSite[] = []
@@ -49,7 +50,7 @@ async function changed(from: MovingSite, key: string, ...save: [names: never, va
 }
 const undo = async (s: MovingSite) => {
   const { items } = await s.h.json<{ items: Array<{ id: string }> }>(CHANGES)
-  await s.done(await s.send('POST', `${CHANGES}/${items[0]?.id}/revert`, {}))
+  await undone(s.h, items[0]?.id as string)
 }
 
 describe(`media in languages carried by a change (${dialectUnderTest})`, () => {
@@ -70,7 +71,9 @@ describe(`media in languages carried by a change (${dialectUnderTest})`, () => {
     await undo(to)
     expect((await to.held(key)).names).toEqual({ [EN]: 'Hours', [DE]: 'Zeiten' })
     expect(await to.src(key, FR)).toBe('')
-    await to.done(await to.take(french))
+    // Brought again it is here already: what has it back is the undo undone.
+    await undo(to)
+    expect(await to.whole(key)).toEqual(await from.whole(key))
 
     const without = await changed(from, key, { [DE]: '' } as never, [])
     await to.done(await to.take(without))

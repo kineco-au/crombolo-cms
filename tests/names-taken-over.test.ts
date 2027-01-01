@@ -11,6 +11,7 @@ import { dialectUnderTest, migratedDb } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 import { closeTypeSites, KINDS, madeKey, PAGE, typeSite } from './support/type-site.ts'
+import { undone } from './support/undone.ts'
 
 const open: Db[] = []
 const dirs: string[] = []
@@ -176,7 +177,7 @@ describe(`a type takes the name another leaves (${dialectUnderTest})`, () => {
     await kept()
     const changes = `${BACKOFFICE}/crombolo/api/changes`
     const { items } = await s.said<{ items: Array<{ id: string }> }>(await s.send('GET', changes))
-    await s.said(await s.send('POST', `${changes}/${items[0]?.id}/revert`, {}))
+    await undone(s.h, String(items[0]?.id))
     expect(await s.now('first', 'last')).toEqual({ first: s.own('first'), last: s.own('last') })
     await kept()
   })
@@ -238,7 +239,7 @@ export const article = pageType({
     expect(await held()).toEqual({ summary: 'The title', title: 'The summary' })
     const changes = `${BACKOFFICE}/crombolo/api/changes`
     const { items } = await said<{ items: Array<{ id: string }> }>(await s.send('GET', changes))
-    await said(await s.send('POST', `${changes}/${items[0]?.id}/revert`, {}))
+    await undone(s.h, String(items[0]?.id))
     expect(await held()).toEqual({ title: 'The title', summary: 'The summary' })
   })
 

@@ -35,7 +35,6 @@ import {
   installBundleContent,
   listeningBodyLimit,
   mediaStoreFor,
-  NOT_COVERED,
   numberSetting,
   placeBlobs,
   provenanceProblem,
@@ -510,7 +509,7 @@ async function importStartupBundles(
         `This site has content, so ${target} goes into a change to publish. The site has not started.`,
         { hint: 'Name who owns the change with --owner <user>.' },
       )
-    return orStagingRefused(() => stager.stage({ ...input, always: true }))
+    return orStagingRefused(() => stager.stage(input))
   }
   const sayStagedAt = (id: string, staged: StagedAnswer | undefined) => {
     const out: string[] = []
@@ -680,13 +679,11 @@ async function importStartupBundles(
           under: prepared.under?.key ?? null,
           answers: answersGiven(prepared.options),
         })
-        if (staged !== NOT_COVERED) {
-          sayStagedAt(
-            set.manifest.id,
-            staged?.workspace ? staged : { workspace: null, request: null, notes: staged?.notes },
-          )
-          continue
-        }
+        sayStagedAt(
+          set.manifest.id,
+          staged?.workspace ? staged : { workspace: null, request: null, notes: staged?.notes },
+        )
+        continue
       }
       // Its media files are placed once its content is in, so they are held to it before.
       if (!resolved.loaded.unchanged())

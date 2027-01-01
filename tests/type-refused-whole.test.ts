@@ -11,8 +11,8 @@ import {
   WorkspaceFileRepository,
   writingIn,
 } from '@crombolo/data'
-import { aboutMain } from './support/about-main.ts'
 import { expectServerError } from './support/answers.ts'
+import { BACKOFFICE } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import {
   closeTypeSites,
@@ -25,6 +25,7 @@ import {
 
 afterEach(closeTypeSites)
 
+const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const IN_A_WORKSPACE = KINDS.filter(({ what }) => what !== 'member')
 /** Each can't be written as `export const <alias>`, or not as a file of its own. */
 const BAD = ['', 'has space', '1st', 'half-made', '../outside', 'class', 'default']
@@ -89,7 +90,6 @@ describe('an alias that cannot be a type’s', () => {
 
   for (const kind of KINDS)
     test(`is not copied into another ${kind.what} type`, async () => {
-      aboutMain('1119')
       const s = await typeSite()
       const { key } = await s.left(kind, 'has space')
       const before = await s.kept()
@@ -98,20 +98,9 @@ describe('an alias that cannot be a type’s', () => {
       await refusedNaming(response, 'has spaceCopy')
     })
 
-  test('is refused on a site with no files too, and one a type has already is kept', async () => {
-    aboutMain('1119')
+  test('is refused on a site with no files too', async () => {
     const s = await typeSite({ schemaDir: join(process.cwd(), 'output', 'no-such-schema') })
     await refusedNaming(await s.make(PAGE, 'half-made'), 'half-made')
-    const types = new ContentTypeRepository(s.db)
-    const good = madeKey(await s.make(PAGE, 'steady'))
-    const pattern = await types.byKey(good)
-    if (!pattern) throw new Error('the type was not made')
-    const key = crypto.randomUUID()
-    await types.save({ ...pattern, key, alias: 'long-kept', name: 'Kept' })
-    const read = (await (await s.send('GET', `document-type/${key}`)).json()) as object
-    const saved = await s.send('PUT', `document-type/${key}`, { ...read, name: 'Renamed' })
-    expect(saved.status, await saved.clone().text()).toBe(200)
-    expect((await types.byKey(key))?.name).toBe('Renamed')
   })
 })
 
@@ -157,49 +146,63 @@ const DATA = {
   values: [],
 }
 
+/** Taken in a workspace, refused at its publish, and Main as it was. */
+async function stoppedAtPublish(
+  s: Awaited<ReturnType<typeof typeSite>>,
+  change: (space: string) => Promise<Response>,
+  says: string,
+) {
+  const space = await s.workspace()
+  const made = await change(space)
+  expect(made.ok, await made.clone().text()).toBe(true)
+  const before = await s.kept()
+  const refused = await s.send('POST', `${WORKSPACES}/${space}/publish`, {})
+  const said = await refused.text()
+  expect(await s.kept()).toEqual(before)
+  expect(refused.status, said).toBe(409)
+  expect(said).toContain(says)
+}
+
 describe('a file that can’t be written', () => {
   for (const kind of KINDS)
     test(`leaves no ${kind.what} type, no folder and no new version`, async () => {
-      aboutMain('1119')
       const s = await typeSite()
-      const before = await s.kept()
-      const response = await s.make(kind, 'stopped', { crombolo: { folder: 'blocked' } })
-      expect(response.status).toBe(400)
-      expect(await response.text()).toContain(`${kind.dir}/blocked is a file`)
-      expect(await s.kept()).toEqual(before)
+      const says = `${kind.dir}/blocked is a file`
+      const inIt = { crombolo: { folder: 'blocked' } }
+      if (kind.what === 'member') {
+        const before = await s.kept()
+        const response = await s.make(kind, 'stopped', inIt)
+        expect(response.status).toBe(400)
+        expect(await response.text()).toContain(says)
+        expect(await s.kept()).toEqual(before)
+      } else await stoppedAtPublish(s, (space) => s.make(kind, 'stopped', inIt, space), says)
       const again = await s.make(kind, 'stopped')
       expect(again.status, await again.clone().text()).toBe(201)
       expect(existsSync(join(s.root, kind.dir, 'stopped.type.ts'))).toBe(true)
     })
 
   test('leaves no data type', async () => {
-    aboutMain('1119')
     const s = await typeSite()
-    const before = await s.kept()
-    const response = await s.send('POST', 'data-type', {
-      ...DATA,
-      crombolo: { folder: 'blocked' },
-    })
-    expect(response.status).toBe(400)
-    expect(await response.text()).toContain('components/data-types/blocked is a file')
-    expect(await s.kept()).toEqual(before)
+    await stoppedAtPublish(
+      s,
+      (space) => s.send('POST', 'data-type', { ...DATA, crombolo: { folder: 'blocked' } }, space),
+      'components/data-types/blocked is a file',
+    )
     const again = await s.send('POST', 'data-type', DATA)
     expect(again.status, await again.clone().text()).toBe(201)
   })
 
   test('leaves a renamed type as it was, its file and the version with it', async () => {
-    aboutMain('1119')
     const s = await typeSite()
     const key = madeKey(await s.make(PAGE, 'steady'))
     const read = (await (await s.send('GET', `document-type/${key}`)).json()) as object
     // Someone's own file, which a rename must not write over.
     writeFiles(s.root, { 'components/content-types/moved.type.ts/note.txt': '' })
-    const before = await s.kept()
-    const response = await s.send('PUT', `document-type/${key}`, { ...read, alias: 'moved' })
-    const said = await response.text()
-    expect(await s.kept()).toEqual(before)
-    expect(response.status, said).toBe(400)
-    expect(said).toContain('already there')
+    await stoppedAtPublish(
+      s,
+      (space) => s.send('PUT', `document-type/${key}`, { ...read, alias: 'moved' }, space),
+      'moved.type.ts is a folder, where a file of that name goes',
+    )
   })
 
   test('in a store that is away saves nothing, asked with no transaction open (story 1314)', async () => {
@@ -304,12 +307,12 @@ describe('a type an earlier release left with no file', () => {
   for (const kind of KINDS)
     for (const alias of ['', 'has space']) {
       test(`a ${kind.what} type called "${alias}" can be deleted`, async () => {
-        aboutMain('1119')
         const s = await typeSite()
         const { key, types } = await s.left(kind, alias)
         const response = await s.send('DELETE', `${kind.path}/${key}`)
         expect(response.status, await response.clone().text()).toBe(200)
-        expect(await types.byKey(key)).toBeUndefined()
+        expect((await s.send('GET', `${kind.path}/${key}`)).status).toBe(404)
+        expect((await types.all()).map((type) => type.key)).not.toContain(key)
         expect(s.problems()).toEqual([])
       })
 
@@ -342,7 +345,6 @@ describe('a type an earlier release left with no file', () => {
   })
 
   test('is named by no other type until it has one', async () => {
-    aboutMain('1119')
     const s = await typeSite()
     const { key } = await s.left(PAGE, 'has space')
     const before = await s.kept()

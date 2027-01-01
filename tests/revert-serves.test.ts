@@ -11,7 +11,9 @@ import { exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { inVersions } from './support/in-versions.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { undone } from './support/undone.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -145,7 +147,7 @@ async function site() {
     ).items[0] as { id: string; kind: string }
   const revert = async (id?: string) => {
     const change = id ?? (await latest()).id
-    await ok(h.post(`${BACKOFFICE}/crombolo/api/changes/${change}/revert`, {}))
+    await undone(h, change)
   }
   const words = (
     doc:
@@ -187,15 +189,14 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
     expect(await s.draft(key)).toEqual({ title: 'Old' })
   })
 
-  test('an edit only saved: nothing live moves, and the draft goes back', async () => {
+  test('an edit only saved: what is live and its text are as they were', async () => {
     aboutMain('1123')
     const s = await site()
     const key = await s.setUp.make('Old')
     await s.setUp.publish(key)
-    const served = (await s.repo.eventMarkers(key))?.served
     await s.save(key, 'New')
     await s.revert()
-    expect((await s.repo.eventMarkers(key))?.served).toEqual(served as never)
+    expect(await s.serves(key)).toEqual({ page: 'Old' })
     expect(await s.draft(key)).toEqual({ title: 'Old' })
   })
 
@@ -211,7 +212,7 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
     expect(await s.draft(key)).toEqual({ title: 'Old' })
   })
 
-  test('a draft waiting when the change came is back, unpublished, and never went live', async () => {
+  test('a draft waiting when the change came never went live, and is among its versions', async () => {
     const s = await site()
     const key = await s.setUp.make('Live')
     await s.setUp.publish(key)
@@ -220,7 +221,8 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
     await s.publish(key)
     await s.revert()
     expect(await s.serves(key)).toEqual({ page: 'Live' })
-    expect(await s.draft(key)).toEqual({ title: 'Waiting' })
+    expect(await s.draft(key)).toEqual({ title: 'Live' })
+    expect(await inVersions(s.db, key)).toContain('Waiting')
   })
 
   test('a take-down and a move to the recycle bin put the page back live', async () => {
@@ -254,7 +256,7 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
     expect(await s.draft(key)).toEqual({ 'title en-US': 'One', 'title fr-FR': 'Un', hero: 'Sea' })
   })
 
-  test('each language goes back to the version it served, under the draft it had', async () => {
+  test('each language goes back to the version it served, and the draft it had is among its versions', async () => {
     const s = await site()
     const key = await s.setUp.make(A)
     await s.setUp.publish(key, ['en-US', 'fr-FR'])
@@ -268,10 +270,13 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
     await s.revert()
     expect([await s.serves(key), await s.hero(key)]).toEqual(before)
     expect(await s.draft(key)).toEqual({
-      'title en-US': 'Draft',
-      'title fr-FR': 'Brouillon',
-      hero: 'Sand',
+      'title en-US': 'Two',
+      'title fr-FR': 'Un',
+      hero: 'Hill',
     })
+    expect(await inVersions(s.db, key)).toEqual(
+      expect.arrayContaining(['Draft', 'Brouillon', 'Sand']),
+    )
   })
 
   test('a revert reverted serves the change again', async () => {
@@ -281,9 +286,9 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
     await s.save(key, 'New')
     await s.publish(key)
     await s.revert()
-    const undone = await s.latest()
-    expect(undone.kind).toBe('revert')
-    await s.revert(undone.id)
+    const again = await s.latest()
+    expect(again.kind).toBe('published-workspace')
+    await s.revert(again.id)
     expect(await s.serves(key)).toEqual({ page: 'New' })
   })
 

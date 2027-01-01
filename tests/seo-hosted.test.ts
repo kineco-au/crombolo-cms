@@ -319,8 +319,8 @@ describe(`crombolo seo on a hosted site (${dialectUnderTest})`, () => {
     expect(opening.err).toContain('Workspaces are for people who look after content.')
   })
 
-  test('where Main takes changes only from a workspace, what travels goes into one', async () => {
-    const { ok, refused, main, workspaces, saves } = await hosted({ mainWorkspaceOnly: true })
+  test('what travels goes into one', async () => {
+    const { ok, refused, main, workspaces, saves } = await hosted()
     await refused(
       ['seo', 'set', 'siteName', 'Harbour', '--workspace', 'main'],
       'usage',

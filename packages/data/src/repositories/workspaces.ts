@@ -17,8 +17,8 @@ import { nowLiveOf } from '../now-live.ts'
 import { inChunks } from '../read-ahead.ts'
 import { assertOpen, namesNoLonger, namesWorkspace } from '../workspace-open.ts'
 import { ApprovalNoticeRepository } from './approval-notices.ts'
-import { ChangeSourceRepository } from './change-sources.ts'
-import type { Change, ChangeApproval } from './changes.ts'
+import { ChangeSourceRepository, IMPORT_SOURCE } from './change-sources.ts'
+import { type ChangeApproval, ChangeRepository } from './changes.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
 import { LinkedWorkspaceRepository } from './linked-workspaces.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
@@ -26,13 +26,13 @@ import { dropWorkspaceComments } from './page-comments.ts'
 import { reopenTranslationJob, settleTranslationJob } from './translation-jobs.ts'
 import { workedIn } from './workspace-activity.ts'
 import {
+  type AnnouncedChange,
   type ConflictedItem,
   type GoLiveEvent,
   type MergedPage,
   recordWorkspaceEvent,
   WORKSPACE_CONFLICTED,
   WORKSPACE_DISCARDED,
-  WORKSPACE_MERGED_KIND,
   WORKSPACE_OPENED,
   WORKSPACE_PUBLISHED,
   type WorkspaceFacts,
@@ -151,6 +151,13 @@ export interface StagedChange {
     parentKey: string | null
     /** What the same change binned out of it, which stays with it where a later one takes it out. */
     items?: string[]
+  }>
+  /** Story 1293: the folders it makes whatever is in them, each after the one it is in. */
+  foldersMade?: Array<{
+    key: string
+    kind: 'element' | 'blueprint'
+    name: string
+    parentKey: string | null
   }>
   /** Story 1076: the drafts it leaves beside what it makes live, written once it is published. */
   drafts?: StagedDraft[]
@@ -828,6 +835,7 @@ export class WorkspaceRepository {
         if (gone && !quiet)
           await recordWorkspaceEvent(tx, WORKSPACE_DISCARDED, factsOf(gone), { by })
         if (gone) await new LinkedWorkspaceRepository(tx).end(gone, 'discarded')
+        if (gone && !quiet) await notPublished(tx, gone)
         const versions = () =>
           tx.q.selectFrom('content_version').select('id').where('workspace_id', '=', id)
         // Story 434: its pages first; its types and data types go with its schema, after them.
@@ -1074,6 +1082,27 @@ export class WorkspaceRepository {
     return out
   }
 
+  /**
+   * The open workspace each of these changes is staged in and waits in, by the change's key. One
+   * linked to a workspace on another site is somebody's own work, not that change.
+   */
+  async waitingWith(changes: readonly string[]): Promise<Map<string, Workspace>> {
+    const wanted = new Set(changes.map(normaliseUuid))
+    const out = new Map<string, Workspace>()
+    if (wanted.size === 0) return out
+    const rows = await this.#db.q
+      .selectFrom('workspace')
+      .selectAll()
+      .where('state', '=', 'open')
+      .where('staged_changes', 'is not', null)
+      .orderBy('id')
+      .execute()
+    for (const workspace of await this.#withMembers(rows))
+      for (const { key, linked } of workspace.stagedChanges ?? [])
+        if (!linked && wanted.has(normaliseUuid(key))) out.set(normaliseUuid(key), workspace)
+    return out
+  }
+
   /** Story 439: a page's conflicts answered, its staged bases go. */
   async clearStagedBases(id: number, pageKey: string): Promise<void> {
     const row = await this.#db.q
@@ -1245,6 +1274,40 @@ export class WorkspaceRepository {
         name: folder.text,
       })
       .execute()
+  }
+
+  /** Story 1273: a Library folder to go to the recycle bin, once the items binned out of it are there. */
+  async binsFolder(id: number, folder: Pick<NodeRow, 'id' | 'text' | 'parentId'>): Promise<void> {
+    await this.#db.q
+      .insertInto('workspace_pending')
+      .values({
+        workspace_id: id,
+        node_id: folder.id,
+        kind: 'trash',
+        target_parent_id: null,
+        sort_order: null,
+        user_id: null,
+        recorded_at: DbDate.toDb(new Date()),
+        base_parent_id: folder.parentId,
+        base_sort_order: null,
+        base_event_id: null,
+        name: folder.text,
+      })
+      .execute()
+  }
+
+  /** The open changes that wait to put a Library folder in the recycle bin, oldest first. */
+  async binningFolder(nodeId: number): Promise<Workspace[]> {
+    const rows = await this.#db.q
+      .selectFrom('workspace_pending as p')
+      .innerJoin('workspace as w', 'w.id', 'p.workspace_id')
+      .select('w.id')
+      .where('p.node_id', '=', nodeId)
+      .where('p.kind', '=', 'trash')
+      .where('w.state', '=', 'open')
+      .orderBy('w.id')
+      .execute()
+    return this.byIds(rows.map(({ id }) => Number(id)))
   }
 
   /**
@@ -1453,7 +1516,7 @@ export class WorkspaceRepository {
    */
   async announceMerged(
     id: number,
-    change: { key: string; name: string | null },
+    change: AnnouncedChange,
     by: string | null,
     pages?: readonly MergedPage[],
     scheduledFor?: Date,
@@ -1830,6 +1893,21 @@ const asksOf = (request: WorkspaceRequest | undefined): Pick<Workspace, 'asks'> 
 const nameOf = (row: { name: string }) => String(row.name).trim().toLowerCase()
 
 /** Story 1148: a link to another site's belongs to a workspace, so one that has it is one. */
+/**
+ * Story 1119: a declared import whose workspace is discarded is not to come: the files a start-up
+ * found for it stay on the site, as a finished change of its own.
+ */
+async function notPublished(tx: Db, gone: Workspace): Promise<void> {
+  const sources = new ChangeSourceRepository(tx)
+  const bundle = await sources.bundleOf(gone.id)
+  const changes = new ChangeRepository(tx)
+  if (bundle === undefined || (await changes.expected())?.bundleId !== bundle) return
+  const others = (await sources.stagedAllFrom(`${IMPORT_SOURCE}${bundle}`)).some(
+    (id) => id !== gone.id,
+  )
+  if (!others) await changes.finishExpected(gone.name)
+}
+
 const changeOnlyOf = (
   row: { change_only?: unknown },
   { stagedChanges, stagedReadOnly }: Pick<Workspace, 'stagedChanges' | 'stagedReadOnly'>,
@@ -1850,54 +1928,4 @@ export function stagedOf(
   if (!text) return { stagedChanges: null, stagedReadOnly: false }
   const parsed = JSON.parse(String(text)) as { readOnly: boolean; changes: StagedChange[] }
   return { stagedChanges: parsed.changes, stagedReadOnly: parsed.readOnly }
-}
-
-/**
- * Story 1072: the workspaces a change published, together or alone; undefined for a change that
- * published none, `unknown` where nothing says any more which they were.
- */
-export async function publishedWith(
-  db: Db,
-  change: Pick<Change, 'key' | 'name' | 'workspaceKey' | 'startedAt'>,
-): Promise<Workspace[] | 'unknown' | undefined> {
-  if (!change.workspaceKey) return undefined
-  const workspaces = new WorkspaceRepository(db)
-  const release = await db.q
-    .selectFrom('workspace_release')
-    .select('id')
-    .where('change_key', '=', change.key)
-    .executeTakeFirst()
-  if (release) {
-    const rows = await db.q
-      .selectFrom('workspace')
-      .select('id')
-      .where('release_id', '=', Number(release.id))
-      .execute()
-    return workspaces.byIds(rows.map((row) => Number(row.id)))
-  }
-  const first = await workspaces.byKey(change.workspaceKey)
-  if (!first) return 'unknown'
-  if (change.name === first.name || normaliseUuid(change.key) === first.key) return [first]
-  const near = (hours: number) =>
-    DbDate.toDb(new Date(change.startedAt.getTime() + hours * 3_600_000))
-  const events = await db.q
-    .selectFrom('content_event')
-    .select(['entity_key', 'facts'])
-    .where('entity_type', '=', 'Workspace')
-    .where('kind', '=', WORKSPACE_MERGED_KIND)
-    .where('occurred_at', '>=', near(-1))
-    .where('occurred_at', '<=', near(1))
-    .execute()
-  const keys = events.flatMap((event) => {
-    const facts = typeof event.facts === 'string' ? JSON.parse(event.facts) : event.facts
-    const made = (facts as { webhook?: { change?: { key?: string } } }).webhook?.change?.key
-    return made && event.entity_key && normaliseUuid(made) === normaliseUuid(change.key)
-      ? [String(event.entity_key)]
-      : []
-  })
-  const found: Workspace[] = []
-  for (const key of new Set(keys)) found.push(...[(await workspaces.byKey(key)) ?? []].flat())
-  // Some of its events may have been cleared away: its name has each of theirs.
-  const whole = found.map((w) => w.name).join(', ').length === change.name?.length
-  return whole && found.some((w) => w.key === first.key) ? found : 'unknown'
 }

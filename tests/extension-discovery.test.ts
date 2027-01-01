@@ -9,6 +9,7 @@ import type { BundlePackage } from '@crombolo/backoffice-host'
 import { entryCovers, extensionEntryProblems, sealSecret, settingsOf } from '@crombolo/server'
 import { siteDeclaring, stubBundlePackage } from './support/bundles.ts'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
+import { inWorkspace, publishedAsMade } from './support/in-main.ts'
 
 const open: Harness[] = []
 afterEach(async () => {
@@ -154,18 +155,27 @@ describe('an installed extension', () => {
     expect(item?.settings.find((s) => s.key === 'loud')?.locked).toBe(false)
 
     // A setting the config locks is refused; another is kept, and it runs with it (story 825).
-    const locked = await h.post(`${BACKOFFICE}/crombolo/api/bundles/settings`, {
+    const opened = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Spring' })
+    const { key } = (await opened.json()) as { key: string }
+    const locked = await inWorkspace(h, key).post(`${BACKOFFICE}/crombolo/api/bundles/settings`, {
       id: 'crm',
       values: { greeting: 'yo' },
     })
     expect(locked.status).toBe(400)
-    const saved = await h.post(`${BACKOFFICE}/crombolo/api/bundles/settings`, {
+    const saved = await inWorkspace(h, key).post(`${BACKOFFICE}/crombolo/api/bundles/settings`, {
       id: 'crm',
       values: { loud: true },
     })
     expect(saved.status, await saved.clone().text()).toBe(200)
     expect(await saved.json()).toEqual({ ok: true, message: "CRM's settings are saved." })
-    expect(await (await settingsOfRoute(h)).json()).toEqual({ greeting: 'hi', loud: true })
+    await publishedAsMade(h, key)
+    await h.server.poll()
+    let now: unknown
+    for (let i = 0; i < 60 && !Bun.deepEquals(now, { greeting: 'hi', loud: true }); i++) {
+      if (i > 0) await Bun.sleep(250)
+      now = await (await settingsOfRoute(h)).json()
+    }
+    expect(now).toEqual({ greeting: 'hi', loud: true })
   })
 
   test('is not started when nothing grants it, nor when the config grants too little', async () => {

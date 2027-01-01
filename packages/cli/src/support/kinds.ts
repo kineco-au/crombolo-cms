@@ -95,9 +95,8 @@ function itemsOf(config: CromboloConfig, files: readonly Written[]): KindItem[] 
   })
 }
 
-/** Whether the site keeps any workflow, so that one might name a kind: none needs no database. */
-const mainGated = (config: CromboloConfig): boolean => {
-  if (config.mainWorkspaceOnly === true) return true
+/** Whether the folder keeps any workflow, so that one might name a kind: none needs no database. */
+const keepsWorkflows = (config: CromboloConfig): boolean => {
   const dir = join(config.componentsDir, 'workflows')
   return existsSync(dir) && readdirSync(dir, { recursive: true }).length > 0
 }
@@ -136,8 +135,9 @@ export type KindPlace = { workspace: Workspace } | { main: true; after?: () => P
 
 /**
  * Where a change to these files goes: into the workspace `--workspace` names, written there
- * now; or Main, where a workflow naming their kind refuses it unless an administrator gives a
- * reason, recorded once the change is made (`after`). What a workspace takes is in the audit log.
+ * now; or this folder's own files, unless a workflow names their kind: a member type's then takes
+ * an administrator's reason, recorded once the change is made (`after`). What a workspace takes is
+ * in the audit log.
  */
 export async function placeForFiles(
   config: TypesConfig,
@@ -146,7 +146,7 @@ export async function placeForFiles(
 ): Promise<KindPlace> {
   const items = itemsOf(config, files)
   if (flags.workspace === undefined) await askOfFiles(config, files)
-  if (flags.workspace === undefined && (items.length === 0 || !mainGated(config)))
+  if (flags.workspace === undefined && (items.length === 0 || !keepsWorkflows(config)))
     return { main: true }
   const actor = commandActor({
     withoutApproval: flags['without-approval'],
@@ -185,7 +185,7 @@ export async function placeForFiles(
     if (flags.workspace !== undefined) await askOfFiles(config, files)
     const verdict = await kindCoveredInMain(db, actor, items, {
       on: config.publishWithoutApproval !== false,
-      workspaceOnly: config.mainWorkspaceOnly === true,
+      folder: true,
     })
     if (!verdict) return { main: true }
     if ('refusal' in verdict)
@@ -260,7 +260,6 @@ export const settingAsked = (db: Db, config: CromboloConfig, flags: KindFlags): 
     withoutApproval: flags['without-approval'],
     ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
   }),
-  gated: mainGated(config),
 })
 
 /**
@@ -278,12 +277,9 @@ export async function gateMain(
     withoutApproval: flags['without-approval'],
     ...(flags.reason !== undefined ? { reason: flags.reason } : {}),
   })
-  const verdict = mainGated(config)
-    ? await kindCoveredInMain(db, actor, items, {
-        on: config.publishWithoutApproval !== false,
-        workspaceOnly: config.mainWorkspaceOnly === true,
-      })
-    : undefined
+  const verdict = await kindCoveredInMain(db, actor, items, {
+    on: config.publishWithoutApproval !== false,
+  })
   if (verdict && 'refusal' in verdict)
     throw new CliError('refused', refusalWords(verdict.refusal), { hint: 'Nothing was changed.' })
   return async () => {

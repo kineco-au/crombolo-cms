@@ -18,7 +18,6 @@ import {
   STATE_AUDIT_LOG,
 } from '@crombolo/data'
 import { type CromboloConfig, pluginAuditPlan } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -158,23 +157,22 @@ describe('what is recorded', () => {
   })
 
   test("a page's life: who, what, when and from where, still named once it is deleted", async () => {
-    aboutMain('1119')
     const { h, me, create, entries } = await site()
     const home = await create('Home')
     expect(
       (
-        await h.call(`${V1}/document/${home}/publish`, {
+        await h.call(`${V1}/document/${home}/move-to-recycle-bin`, {
           method: 'PUT',
           headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.7' },
-          body: JSON.stringify({ publishSchedules: [] }),
+          body: '{}',
         })
       ).status,
     ).toBe(200)
-    expect((await h.put(`${V1}/document/${home}/move-to-recycle-bin`, {})).status).toBe(200)
     expect((await h.del(`${V1}/recycle-bin/document/${home}`)).status).toBe(200)
 
     const life = await entries({ entityKey: home })
-    expect(actions(life)).toEqual(['Create', 'Publish', 'Trash', 'Delete'])
+    // Once in the workspace it was done in, and once as that was published.
+    expect(actions(life)).toEqual(['Create', 'Create', 'Publish', 'Trash', 'Trash', 'Delete'])
     for (const entry of life)
       expect(entry).toMatchObject({
         category: 'content',
@@ -184,17 +182,19 @@ describe('what is recorded', () => {
         entityType: 'Document',
         entityName: 'Home',
       })
-    expect(life[1]?.forwardedFor).toBe('203.0.113.7')
+    expect(life[3]).toMatchObject({
+      forwardedFor: '203.0.113.7',
+      detail: expect.stringContaining('In the workspace'),
+    })
     // A failed change writes nothing.
     expect((await h.put(`${V1}/document/${crypto.randomUUID()}/publish`, {})).status).toBe(404)
-    expect(await entries({ action: 'Publish' })).toHaveLength(1)
+    expect(await entries({ action: 'Publish', entityKey: home })).toHaveLength(1)
     // Reads write nothing either.
     await h.json(`${V1}/tree/document/root?skip=0&take=10`)
     expect((await entries({})).every((entry) => entry.action !== 'Get')).toBe(true)
   })
 
   test('schema, users and the permissions they hold are recorded with what they were given', async () => {
-    aboutMain('1119')
     const { h, entries } = await site()
     const made = await h.post(`${V1}/data-type`, {
       name: 'Big Text',
@@ -272,17 +272,21 @@ describe('what is recorded', () => {
 
 describe('reading it', () => {
   test("a page's Info tab answers from the log, and from its versions for the time before it", async () => {
-    aboutMain('1119')
     const { h, me, create } = await site()
     const home = await create('Home')
-    await h.put(`${V1}/document/${home}/publish`, { publishSchedules: [] })
     await h.put(`${V1}/document/${home}/move-to-recycle-bin`, {})
     type Log = {
       total: number
       items: Array<{ user: { id: string }; logType: string; comment: string | null }>
     }
     const info = await h.json<Log>(`${V1}/document/${home}/audit-log?skip=0&take=10`)
-    expect(info.items.map((item) => item.logType)).toEqual(['Move', 'Publish', 'New'])
+    expect(info.items.map((item) => item.logType)).toEqual([
+      'Move',
+      'Move',
+      'Publish',
+      'New',
+      'New',
+    ])
     expect(info.items[0]?.comment).toBe('Moved to the recycle bin')
     expect(info.items.every((item) => item.user.id === me)).toBe(true)
 
@@ -302,7 +306,9 @@ describe('reading it', () => {
         STATE_AUDIT_LOG,
       ])
       const merged = await later.h.json<Log>(`${V1}/document/${page}/audit-log?skip=0&take=10`)
-      expect(merged.items.map((item) => item.logType).sort()).toEqual(['New', 'Save'])
+      expect(merged.items.map((item) => item.logType).sort()).toEqual([
+        ...['New', 'New', 'Publish', 'Publish', 'Save'],
+      ])
     } finally {
       for (const row of applied)
         await ledger.exec('UPDATE migration_history SET applied_at = ? WHERE id = ?', [
@@ -313,21 +319,23 @@ describe('reading it', () => {
   })
 
   test('the Settings dashboard filters the log; nothing can change an entry; only Settings reads it', async () => {
-    aboutMain('1119')
     const { h, me, create } = await site()
     await create('Home')
     await create('About us')
     type Page = { total: number; retentionDays: number; items: Array<Record<string, unknown>> }
     const all = await h.json<Page>(`${AUDIT}?skip=0&take=50`)
     expect(all.retentionDays).toBe(365)
-    expect(all.items[0]).toMatchObject({
-      action: 'Create',
+    expect(all.items.find((entry) => entry.action === 'Create')).toMatchObject({
       category: 'content',
       user: { key: me },
       item: { type: 'Document', name: 'About us' },
     })
     const about = await h.json<Page>(`${AUDIT}?text=about&skip=0&take=50`)
-    expect(about.items.map((item) => (item.item as { name: string }).name)).toEqual(['About us'])
+    expect(about.items.map((item) => (item.item as { name: string }).name)).toEqual([
+      'About us',
+      'About us',
+      'About us',
+    ])
     const signIns = await h.json<Page>(`${AUDIT}?category=sign-in&user=${me}`)
     expect(signIns.items.map((item) => item.action)).toEqual(['SignIn'])
     expect(

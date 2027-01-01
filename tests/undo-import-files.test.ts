@@ -166,7 +166,13 @@ async function site() {
     const done = await installBundleContent(
       db,
       config,
-      { bundle: dir, installCode: true, replaceFiles: true, backupTaken: true },
+      {
+        bundle: dir,
+        installCode: true,
+        replaceFiles: true,
+        backupTaken: true,
+        firstContent: true,
+      },
       { vouchedBy: 'site' },
     )
     expect(done.problems).toEqual([])

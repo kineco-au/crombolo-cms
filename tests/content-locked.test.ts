@@ -17,6 +17,7 @@ import {
   DocumentRepository,
   NodeRepository,
   SYSTEM_MEMBER_TYPE,
+  WORKSPACE_MERGED_KIND,
   WorkspaceRepository,
 } from '@crombolo/data'
 import {
@@ -31,7 +32,6 @@ import {
   linkable,
   lockedNotice,
 } from '../packages/backoffice-host/plugin/content-locked.js'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -42,6 +42,7 @@ import {
   V1,
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { undone } from './support/undone.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -219,7 +220,8 @@ async function site(extra: Record<string, unknown> = {}, files: Record<string, s
   }
   /** A change sent here: applied, or staged with `?stage=true`. */
   const put = async (change: Bytes, query = '') =>
-    remote(`changes${query}`, {
+    // Published as it is taken, unless it is only staged.
+    remote(`changes${query.includes('stage=') ? query : `${query || '?'}&publish=true`}`, {
       method: 'PUT',
       body: change.bytes as Uint8Array<ArrayBuffer>,
       headers: { 'crombolo-sha256': change.sha, 'content-type': 'application/gzip' },
@@ -381,14 +383,13 @@ describe(`a site that takes its content by change (${dialectUnderTest})`, () => 
   })
 
   test('a publish where content is made closes the change and raises an event naming it', async () => {
-    aboutMain('1119')
     const s = await site()
     const announced = async () =>
       (
         await s.h.server.db.q
           .selectFrom('content_event')
           .select('facts')
-          .where('kind', '=', 'change-published')
+          .where('kind', '=', WORKSPACE_MERGED_KIND)
           .execute()
       ).map(
         (e) =>
@@ -403,8 +404,7 @@ describe(`a site that takes its content by change (${dialectUnderTest})`, () => 
     expect(fresh).toHaveLength(1)
     const key = fresh[0] as string
     const change = await new ChangeRepository(s.h.server.db).byId(key)
-    expect(change).toMatchObject({ kind: 'edit', pages: 1 })
-    expect(change?.closedAt).not.toBeNull()
+    expect(change).toMatchObject({ kind: 'merge', pages: 1 })
 
     // It carries the page as it was and as it is, and the next edit is another change.
     const bundle = await s.take(`changes/${change?.id}/bundle`)
@@ -416,10 +416,9 @@ describe(`a site that takes its content by change (${dialectUnderTest})`, () => 
   })
 
   test('the change a publish closed carries the page to the serving copy', async () => {
-    aboutMain('1119')
     const source = await site()
     await source.edit(HOME, { title: 'Spring sale' })
-    const edits = (await source.changes()).filter((c) => c.kind === 'edit')
+    const edits = (await source.changes()).filter((c) => c.kind === 'published-workspace')
     const bundle = await source.take(`changes/${edits[0]?.id}/bundle`)
     await source.close()
     const served = await site(LOCKED)
@@ -578,9 +577,10 @@ const GAMMA = '6b2f1f0e-3c1d-4a8e-9f00-0000000411c3'
 
 type Announced = {
   key: string
+  /** Of one made at once in Main. */
   kind?: string
-  from?: string
-  page?: { key: string; name: string | null }
+  /** What a publish did to each page. */
+  pages?: Array<{ key: string; name: string; did: string }>
 }
 
 /** Alpha, Beta and Gamma under Home, made as the site's seed is, whatever it takes. */
@@ -601,12 +601,17 @@ function announcements(s: Awaited<ReturnType<typeof site>>) {
       await s.h.server.db.q
         .selectFrom('content_event')
         .select(['id', 'facts'])
-        .where('kind', '=', 'change-published')
+        .where('kind', 'in', ['change-published', WORKSPACE_MERGED_KIND])
         .execute()
-    ).map((e) => ({
-      id: String(e.id),
-      change: (JSON.parse(String(e.facts)) as { webhook: { change: Announced } }).webhook.change,
-    }))
+    ).map((e) => {
+      const { webhook } = JSON.parse(String(e.facts)) as {
+        webhook: { change: Announced; pages?: Announced['pages'] }
+      }
+      return {
+        id: String(e.id),
+        change: { ...webhook.change, ...(webhook.pages ? { pages: webhook.pages } : {}) },
+      }
+    })
   return {
     async fresh(): Promise<Announced[]> {
       const out = (await all()).filter((e) => !seen.has(e.id))
@@ -628,9 +633,12 @@ const parentOf = async (s: Awaited<ReturnType<typeof site>>, key: string) => {
 const stateOf = async (s: Awaited<ReturnType<typeof site>>, key: string, workspace?: string) =>
   ((await s.read(key, workspace)).variants as Array<{ state: string }>)[0]?.state
 
+/** The announcement of a publish that did this to the page, and nothing to another. */
+const doing = (key: string, did: string) =>
+  expect.objectContaining({ pages: [expect.objectContaining({ key, did })] })
+
 describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectUnderTest}, story 411)`, () => {
-  test('straight in Main, each closes the change and is announced once, saying what it did', async () => {
-    aboutMain('1119')
+  test('each, published by itself, is announced once, saying what it did', async () => {
     const s = await site()
     await threePages(s)
     const told = announcements(s)
@@ -639,11 +647,11 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
     expect(
       (await s.send('PUT', `${V1}/document/${ALPHA}/unpublish`, { cultures: null })).status,
     ).toBe(200)
-    expect(await told.fresh()).toEqual([expect.objectContaining({ kind: 'unpublish' })])
+    expect(await told.fresh()).toEqual([doing(ALPHA, 'unpublished')])
     expect(
       (await s.send('PUT', `${V1}/document/${BETA}/move`, { target: { id: ALPHA } })).status,
     ).toBe(200)
-    expect(await told.fresh()).toEqual([expect.objectContaining({ kind: 'move' })])
+    expect(await told.fresh()).toEqual([doing(BETA, 'moved')])
     expect(
       (
         await s.send('PUT', `${V1}/document/sort`, {
@@ -655,25 +663,24 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
         })
       ).status,
     ).toBe(200)
-    expect(await told.fresh()).toEqual([expect.objectContaining({ kind: 'reorder' })])
+    expect(await told.fresh()).toEqual([
+      expect.objectContaining({
+        pages: expect.arrayContaining([expect.objectContaining({ key: GAMMA, did: 'sorted' })]),
+      }),
+    ])
     expect((await s.send('PUT', `${V1}/document/${GAMMA}/move-to-recycle-bin`, {})).status).toBe(
       200,
     )
     const deleted = await told.fresh()
-    expect(deleted).toEqual([
-      expect.objectContaining({ kind: 'delete', page: { key: GAMMA, name: 'Gamma' } }),
-    ])
-    // Emptying the bin says nothing more; a publish says no kind, as before.
+    expect(deleted).toEqual([doing(GAMMA, 'deleted')])
+    // Emptying the bin says nothing more.
     expect((await s.send('DELETE', `${V1}/recycle-bin/document`)).status).toBe(200)
     expect(await told.fresh()).toEqual([])
     await s.edit(ALPHA, { title: 'A2' })
-    const published = await told.fresh()
-    expect(published).toHaveLength(1)
-    expect(published[0]?.kind).toBeUndefined()
+    expect((await told.fresh()).at(-1)).toEqual(doing(ALPHA, 'published'))
   }, 30_000)
 
   test('each change, taken to the serving copy, does the same there', async () => {
-    aboutMain('1119')
     const source = await site()
     await threePages(source)
     const told = announcements(source)
@@ -712,7 +719,6 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
   }, 60_000)
 
   test('a reorder the serving copy made since is a conflict', async () => {
-    aboutMain('1119')
     const source = await site()
     await threePages(source)
     const told = announcements(source)
@@ -744,7 +750,7 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
     expect(await childrenOf(served, HOME)).toEqual([BETA, ALPHA, GAMMA])
   }, 60_000)
 
-  test('a named workspace’s merge announces none of them', async () => {
+  test('a workspace that does several is announced once, naming each page', async () => {
     const s = await site()
     await threePages(s)
     const told = announcements(s)
@@ -755,13 +761,19 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
       (await s.send('PUT', `${V1}/document/${BETA}/move`, { target: { id: ALPHA } }, within))
         .status,
     ).toBe(200)
+    expect(
+      (await s.send('PUT', `${V1}/document/${GAMMA}/unpublish`, { cultures: null }, within)).status,
+    ).toBe(200)
     await s.merge(named.key)
     expect(await parentOf(s, BETA)).toBe(ALPHA)
-    expect(await told.fresh()).toEqual([])
+    const [announced, ...more] = await told.fresh()
+    expect(more).toEqual([])
+    expect(new Set(announced?.pages?.map((page) => `${page.key} ${page.did}`))).toEqual(
+      new Set([`${BETA} moved`, `${GAMMA} unpublished`]),
+    )
   }, 30_000)
 
   test('a restore is announced as a move, and a delete for good from outside the bin as a delete', async () => {
-    aboutMain('1119')
     const s = await site()
     await threePages(s)
     const told = announcements(s)
@@ -772,19 +784,17 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
       target: { id: HOME },
     })
     expect(restored.status, await restored.clone().text()).toBe(200)
-    expect(await told.fresh()).toEqual([expect.objectContaining({ kind: 'move' })])
+    // Made at once in Main as a change of its own, it is told as any other publish, once.
+    expect(await told.fresh()).toEqual([doing(GAMMA, 'moved')])
 
     const gone = await s.send('DELETE', `${V1}/document/${BETA}`)
     expect(gone.status, await gone.clone().text()).toBe(200)
-    expect(await told.fresh()).toEqual([
-      expect.objectContaining({ kind: 'delete', page: { key: BETA, name: 'Beta' } }),
-    ])
+    expect(await told.fresh()).toEqual([doing(BETA, 'deleted')])
   }, 30_000)
 })
 
 describe(`a change a workflow covers here (${dialectUnderTest}, story 669)`, () => {
   test('a page a workflow covers is not merged as it came: its workflow is named (story 669)', async () => {
-    aboutMain('1119')
     const NOTICE = pageTypeFile('notice', 'Notice')
     const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { notice } from '../../components/content-types/notice.type.ts'
@@ -858,7 +868,6 @@ describe(`a page that arrives by a change takes its place in the order (${dialec
   }
 
   test('pages that arrive in another order end in the order they were made in, and a reorder follows', async () => {
-    aboutMain('1119')
     const source = await site()
     const told = announcements(source)
     await told.fresh()
@@ -890,7 +899,6 @@ describe(`a page that arrives by a change takes its place in the order (${dialec
   }, 90_000)
 
   test('where content is locked a reorder is applied over another order; a merge keeps the place of a page it made', async () => {
-    aboutMain('1119')
     const source = await site()
     await threePages(source)
     const told = announcements(source)
@@ -1000,12 +1008,7 @@ export const card = blockType({
       const source = await site({}, CARD)
       const { one, two } = await twoChanges(source)
       expect(two.id).not.toBe(one.id)
-      const undone = await source.send(
-        'POST',
-        `${BACKOFFICE}/crombolo/api/changes/${two.id}/revert`,
-        {},
-      )
-      expect(undone.status, await undone.clone().text()).toBe(200)
+      await undone(source.h, two.id)
       expect(await names(source)).toBe('CAB')
       await source.close()
 
@@ -1030,7 +1033,6 @@ export const card = blockType({
       await source.close()
 
       const other = await site({ sqliteFile: join(dir, 'other.sqlite') }, CARD)
-      other.h.server.config.mainWorkspaceOnly = true
       await giveAdminsInstallCode(other.h)
       const stager = importStager(other.h.server.config, { publishes: true })
       try {
@@ -1086,7 +1088,6 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
   }
 
   test('one moved to the bin is binned with its history and branch, and the restore takes it out', async () => {
-    aboutMain('1119')
     const [deleted, restored] = await made(async (s, take) => {
       await bin(s)
       await take()
@@ -1123,7 +1124,6 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
   }, 60_000)
 
   test('one deleted for good is binned; one already in the bin needs nothing; its address is free', async () => {
-    aboutMain('1119')
     const [deleted] = await made(async (s) => {
       expect((await s.send('DELETE', `${V1}/document/${GAMMA}`)).status).toBe(200)
     })
@@ -1153,21 +1153,14 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
   }, 60_000)
 
   test('reverting the delete takes it out of the bin, published as it was', async () => {
-    aboutMain('1119')
     let reverted: Bytes | undefined
     let asReverted: string | undefined
     const [deleted] = await made(async (s, take) => {
       await bin(s)
       await take()
       const change = (await s.changes())[0]
-      const sent = await s.send(
-        'POST',
-        `${BACKOFFICE}/crombolo/api/changes/${change?.id}/revert`,
-        {},
-      )
-      expect(sent.status, await sent.clone().text()).toBe(200)
-      const revert = (await s.changes()).find((c) => c.kind === 'revert')
-      reverted = await s.take(`changes/${revert?.id}/bundle`)
+      const { revertId } = await undone(s.h, change?.id as string)
+      reverted = await s.take(`changes/${revertId}/bundle`)
       expect((await nodeOf(s, GAMMA))?.trashed).toBe(false)
       asReverted = await stateOf(s, GAMMA)
     })
@@ -1190,7 +1183,6 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
   }, 60_000)
 
   test('an old version naming the page does not hold it; a value in use does', async () => {
-    aboutMain('1119')
     const [deleted] = await made((s) => bin(s))
     const s = await target()
     await s.edit(BETA, { title: GAMMA })
@@ -1207,7 +1199,6 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
   }, 60_000)
 
   test('a later change to a page binned here takes it out, edited and published', async () => {
-    aboutMain('1119')
     const [edited] = await made((s) => s.edit(GAMMA, { title: 'Later' }))
     const s = await target()
     await bin(s)
@@ -1306,7 +1297,6 @@ export const card = blockType({
 
 describe(`a staged change is thrown away on a locked site (${dialectUnderTest}, story 557)`, () => {
   test('a workspace only staged is discarded; one opened to work in is refused in the lock’s words', async () => {
-    aboutMain('1119')
     const source = await site()
     await threePages(source)
     const told = announcements(source)

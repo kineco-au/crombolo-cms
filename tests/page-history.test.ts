@@ -14,11 +14,13 @@ import {
   currentSchemaState,
   DocumentRepository,
   restoreBlockLanguage,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import { blocksAsSeen, siteDocumentOperations } from '@crombolo/server'
 import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { publishedAsMade } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -354,13 +356,19 @@ describe(`who may restore what (${dialectUnderTest}, story 592)`, () => {
     )
     expect(english.ok).toBe(false)
     if (!english.ok) expect(english.reason).toBe('You may not edit en-US.')
-    const own = await operations.rollback(
+    const opened = await new WorkspaceRepository(h.server.db).open({
+      name: 'French',
+      ownerKey: '00000000-0000-0000-0000-0000000005a2',
+    })
+    const there = await siteDocumentOperations(h.server.db, h.server.config, { workspace: opened })
+    const own = await there.operations.rollback(
       french,
       first,
       { overwrite: true },
       { cultures: ['fr-FR'] },
     )
     expect(own.ok).toBe(true)
+    await publishedAsMade(h, opened.key)
     expect(await values(key)).toMatchObject({ en: 'Hi', fr: 'Bonjour' })
   })
 

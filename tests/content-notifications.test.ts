@@ -24,7 +24,6 @@ import {
 } from '@crombolo/server'
 import { UNAVAILABLE } from '../packages/backoffice-host/plugin/notifications-dialog.js'
 import { ROOT } from '../scripts/packages.ts'
-import { aboutMain } from './support/about-main.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -173,12 +172,12 @@ describe('which changes notify', () => {
 
 describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
   test('a publish e-mails who asked, once, with who did it and a link — and not the person who did it', async () => {
-    aboutMain('1119')
     const { h, create, subscribe, rows, email } = await site()
     const home = await create('Home')
     const editor = await signInAsGroup(h, 'editor', 'ed@example.test')
     open.push(editor)
     expect((await subscribe(editor, home, ['Umb.Document.Publish'])).status).toBe(200)
+    await h.put(`${V1}/document/${home}/unpublish`, { cultures: null })
     // The person publishing asked too, and is not told about their own change.
     await subscribe(h, home, ['Umb.Document.Publish'])
     await h.put(`${V1}/document/${home}/publish`, { publishSchedules: [{ culture: null }] })
@@ -243,7 +242,6 @@ describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
   })
 
   test('moving to the recycle bin tells the people where the page was; restoring and copying notify too', async () => {
-    aboutMain('1119')
     const { h, create, subscribe, rows } = await site()
     const home = await create('Home')
     const page = await create('Page', home)
@@ -252,7 +250,7 @@ describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
     await subscribe(editor, home, [
       'Umb.Document.Delete',
       'Umb.DocumentRecycleBin.Restore',
-      'Umb.Document.Duplicate',
+      'Umb.Document.Create',
       'Umb.Document.Move',
     ])
     await h.post(`${V1}/document/${page}/copy`, {
@@ -264,7 +262,8 @@ describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
     await h.put(`${V1}/recycle-bin/document/${page}/restore`, { target: { id: home } })
     const queued = await rows(3)
     expect(queued.map((r) => r.actionId)).toEqual([
-      'Umb.Document.Duplicate',
+      // A copy comes from its workspace as any new page does.
+      'Umb.Document.Create',
       'Umb.Document.Delete',
       'Umb.DocumentRecycleBin.Restore',
     ])

@@ -62,6 +62,7 @@ Each is read, decide, write: the decision is a function of what was read, in a f
   - The locks are kept for two minutes at most, as today: a staging whose files take longer than that is refused and leaves nothing.
   - Files held for workspaces that are gone are cleared once the staging has committed.
 - **An undo's second look** is taken under the undo's locks, before its transaction opens.
+  - Since 1119 most undos are a change to publish. That publish put the files of what goes back in the recycle bin back inside its transaction, and asked the store for each file it might need. Both are done under its locks before its transaction now (`askOfBinned`, `packages/server/src/undo-bin.ts`).
 - **A publish** lists the store under its locks, before its transaction opens. **A save of definitions** asks its store before its own.
 
 An extension's own transaction is held open from the extension's process, so it waits on whatever the extension does. That is by design, and the docs say so where an extension's transactions are described.
@@ -88,7 +89,7 @@ An extension's own transaction is held open from the extension's process, so it 
 **Shown by,** on SQLite and Postgres:
 
 - **Others are answered meanwhile:** `tests/store-outside-transactions.test.ts` for a media item, a page and a Library item, which is also how `crombolo media import` saves each file on a hosted site (`tests/media-import-hosted.test.ts`); `tests/site-staging-again.test.ts` for a staging; `tests/media-deleted-for-good.test.ts` for an undo, whose files are put back with no transaction open.
-- **Over 60 seconds on Postgres,** tried once by hand with a store that waits: a save on a media item, a page and a Library item (65 seconds each, a list read and a folder made meanwhile), the undo of deleted media (65 seconds), and the stagings above. Only the staging was shown to be undone before the change; the saves and the undo were not tried that long without it.
+- **Over 60 seconds on Postgres,** tried once by hand with a store that waits: a save on a media item, a page and a Library item (65 seconds each, a list read and a folder made meanwhile), the undo of deleted media (65 seconds, before 1119 made it a change to publish), and the stagings above. Only the staging was shown to be undone before the change; the saves and the undo were not tried that long without it.
 - **Nothing left behind, and what changed meanwhile:** `tests/store-outside-transactions.test.ts`, `tests/type-refused-whole.test.ts`, `tests/server-stopped-halfway.test.ts`.
 - **A staging that fails:** `tests/staging-files.test.ts`, `tests/site-staging-again.test.ts`.
 - **A store asked inside a transaction** fails any test (`tests/store-in-transaction.test.ts`, `docs/testing.md`). It names the call and who opened the transaction. The two left to story 1315 are listed there.

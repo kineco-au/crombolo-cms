@@ -2,7 +2,7 @@
  * Site search's switches in a content type (story 588): a property's and the type's, each
  * saved and read back, and reloading it from Settings → Search.
  */
-import { expect, settle, signIn, test, workInWorkspace } from './fixtures.ts'
+import { expect, inMain, settle, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 const STATE = '/crombolo/crombolo/api/site-search'
@@ -77,21 +77,20 @@ test('Search reloads site search and shows its progress, and Caching has none of
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=100`)
   ).json()) as { items: Array<{ id: string; name: string }> }
   const id = crypto.randomUUID()
-  const made = await page.request.post(`${API}/document`, {
-    data: {
-      id,
-      documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
-      parent: null,
-      template: null,
-      values: [{ alias: 'title', value: 'Found by search', culture: null, segment: null }],
-      variants: [{ culture: null, segment: null, name: 'Found by search' }],
-    },
-  })
+  const made = await inMain(page, (headers) =>
+    page.request.post(`${API}/document`, {
+      headers,
+      data: {
+        id,
+        documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
+        parent: null,
+        template: null,
+        values: [{ alias: 'title', value: 'Found by search', culture: null, segment: null }],
+        variants: [{ culture: null, segment: null, name: 'Found by search' }],
+      },
+    }),
+  )
   expect(made.status(), await made.text()).toBe(201)
-  const live = await page.request.put(`${API}/document/${id}/publish`, {
-    data: { publishSchedules: [] },
-  })
-  expect(live.status(), await live.text()).toBe(200)
   await expect
     .poll(async () => (await (await page.request.get(STATE)).json()).pages, { timeout: 30_000 })
     .toBeGreaterThan(0)

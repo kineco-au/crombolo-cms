@@ -10,9 +10,9 @@ import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { siteMediaTypeFiles } from '@crombolo/schema'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { inWorkspace } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const APPROVALS = `${BACKOFFICE}/crombolo/api/approvals`
@@ -74,8 +74,6 @@ async function site() {
   })
   const admin = await signedInServer({
     eachPublished: true,
-    // Story 669: its pages are made in Main, as a site an upgrade finds has them.
-    server: { asBefore669: true },
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -144,7 +142,6 @@ async function site() {
 
 describe(`a read-only group (${dialectUnderTest})`, () => {
   test('reads what its sections show and is refused every change', async () => {
-    aboutMain('1119')
     const { admin, page, folder, binned, element, elementFolder, group } = await site()
     const reader = await group('readers', {
       sections: [
@@ -203,7 +200,7 @@ describe(`a read-only group (${dialectUnderTest})`, () => {
       ['DELETE', `${V1}/recycle-bin/media`],
       ['POST', `${V1}/element`, { values: [], variants: variants('New') }],
       ['PUT', `${V1}/element/${element}`, { values: [], variants: variants('Changed') }],
-      ['PUT', `${V1}/element/${element}/publish`, { publishSchedules: [] }],
+      ['PUT', `${V1}/element/${element}/unpublish`, { cultures: null }],
       ['PUT', `${V1}/element/${element}/move-to-recycle-bin`, {}],
       ['DELETE', `${V1}/element/${element}`],
       ['POST', `${V1}/element/${element}/copy`, { target: null }],
@@ -244,7 +241,6 @@ describe(`a read-only group (${dialectUnderTest})`, () => {
 
 describe(`a property a group may only read (${dialectUnderTest})`, () => {
   test('cannot be changed, named in the refusal; sending it back unchanged is not a change', async () => {
-    aboutMain('1119')
     const { admin, policy, page, group } = await site()
     const type = await admin.json<{ properties: Array<{ id: string; alias: string }> }>(
       `${V1}/document-type/${policy}`,
@@ -268,8 +264,11 @@ describe(`a property a group may only read (${dialectUnderTest})`, () => {
       ],
     })
     open.push(editor)
+    const opened = await editor.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Summary' })
+    const { key } = (await opened.json()) as { key: string }
+    const theirs = inWorkspace(editor, key)
     const save = (values: Record<string, unknown>) =>
-      editor.put(`${V1}/document/${page}`, {
+      theirs.put(`${V1}/document/${page}`, {
         template: null,
         values: Object.entries(values).map(([alias, value]) => ({
           alias,
@@ -285,7 +284,7 @@ describe(`a property a group may only read (${dialectUnderTest})`, () => {
     expect((await refused.json()).detail).toContain('"Body"')
     // Leaving it out would clear it, which is a change too
     expect((await save({ summary: 'New summary' })).status).toBe(403)
-    const patched = await editor.call(`${V1}/document/${page}/patch`, {
+    const patched = await theirs.call(`${V1}/document/${page}/patch`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -302,7 +301,7 @@ describe(`a property a group may only read (${dialectUnderTest})`, () => {
 
     expect((await save({ body: 'Body text', summary: 'New summary' })).status).toBe(200)
     const values = (
-      await admin.json<{ values: Array<{ alias: string; value: unknown }> }>(
+      await theirs.json<{ values: Array<{ alias: string; value: unknown }> }>(
         `${V1}/document/${page}`,
       )
     ).values

@@ -8,6 +8,7 @@ import { inOne, staged } from './support/change-only.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
+import { undo } from './support/undone.ts'
 import { API, closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
 import { closeSites as closeOthers, workspaceSite } from './support/workspace-site.ts'
 
@@ -28,6 +29,8 @@ interface Row {
   changeOnly?: true
   goLive?: { at: string }
   asked?: { at: string }
+  undoes?: { id: string; name: string }
+  undoneBy?: { id: string; name: string }
 }
 interface Page {
   total: number
@@ -116,13 +119,21 @@ describe(`what each change does (${dialectUnderTest}, story 1149)`, () => {
     await put(s, gone, 'move-to-recycle-bin', tidy.key)
     await tidy.published()
     const { id } = (await list(editor, '?take=1')).items[0] as { id: string }
-    const undone = await s.ok(await s.call(s.admin, 'POST', `${API}/changes/${id}/revert`, {}))
-    const { revertId } = (await undone.json()) as { revertId: string }
+    const { change } = await undo(s.admin, id)
+    expect((await list(s.admin, '?state=open')).items[0]).toMatchObject({
+      name: 'Undo Tidy',
+      does: '1 page brought back',
+      stands: 'open',
+      undoes: { id, name: 'Tidy' },
+    })
+    await s.ok(await s.merge(s.admin, change?.key as string))
     const { items } = await list(editor, '?take=2')
-    expect(items.map((c) => [c.id, c.does, c.stands])).toEqual([
-      [revertId, '1 page restored', 'published'],
-      [id, '1 page deleted', 'undone'],
+    const [undoing] = items
+    expect(items.map((c) => [c.name, c.does, c.stands, c.undoneBy])).toEqual([
+      ['Undo Tidy', '1 page restored', 'published', undefined],
+      ['Tidy', '1 page deleted', 'published', { id: undoing?.id as string, name: 'Undo Tidy' }],
     ])
+    expect(undoing?.undoes).toEqual({ id, name: 'Tidy' })
   })
 
   test('is said with how it stands: waiting for approval, scheduled, and from another site', async () => {

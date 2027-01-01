@@ -13,6 +13,7 @@ import { exportSchemaSet, loadSchemaDirectory, validateSchemaSet } from '@crombo
 import type { CromboloConfig } from '@crombolo/server'
 import { aboutMain } from './support/about-main.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { inMain, inWorkspace } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -372,10 +373,12 @@ describe("a type's values (story 317)", () => {
     })
     expect(before.mapping.properties.find((p) => p.alias === 'seoImage')?.mediaPicker).toBe(true)
 
-    const saved = await h.put(seoApi('/type'), {
-      contentType: 'contentPage',
-      seo: { title: '{heading} | Acme', description: '' },
-    })
+    const saved = await inMain(h, (main) =>
+      main.put(seoApi('/type'), {
+        contentType: 'contentPage',
+        seo: { title: '{heading} | Acme', description: '' },
+      }),
+    )
     expect(saved.status).toBe(200)
     expect(await saved.json()).toEqual({ seo: { title: '{heading} | Acme' }, pages: 1 })
     expect(
@@ -389,21 +392,41 @@ describe("a type's values (story 317)", () => {
     )
     expect(after.meta.title).toEqual({ value: 'Welcome home | Acme', source: 'type' })
 
-    const wrong = await h.put(seoApi('/type'), {
+    const opened = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Wrong' })
+    const { key } = (await opened.json()) as { key: string }
+    const wrong = await inWorkspace(h, key).put(seoApi('/type'), {
       contentType: 'contentPage',
       seo: { title: '{nope}' },
     })
     expect(wrong.status).toBe(400)
     expect(((await wrong.json()) as { message: string }).message).toContain('no property "nope"')
+
+    const spring = inWorkspace(h, key)
+    const waiting = await spring.put(seoApi('/type'), {
+      contentType: 'contentPage',
+      seo: { title: '{heading} in spring' },
+    })
+    expect(waiting.status, await waiting.clone().text()).toBe(200)
+    type Shown = { meta: { title: { value: string } }; mapping: { type: { seo: object } } }
+    const there = await spring.json<Shown>(seoApi(`/preview?document=${home}`))
+    expect(there.meta.title.value).toBe('Welcome home in spring')
+    expect(there.mapping.type.seo).toEqual({ title: '{heading} in spring' })
+    const here = await h.json<Shown>(seoApi(`/preview?document=${home}`))
+    expect(here.meta.title.value).toBe('Welcome home | Acme')
+    expect(here.mapping.type.seo).toEqual({ title: '{heading} | Acme' })
   })
 
   test('an editor sees them, and cannot change them', async () => {
     const { h, page, seoApi } = await site()
     const home = await page('Home')
     const writer = await signInAsGroup(h)
-    expect(
-      (await writer.put(seoApi('/type'), { contentType: 'contentPage', seo: {} })).status,
-    ).toBe(403)
+    const opened = await writer.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Theirs' })
+    const { key } = (await opened.json()) as { key: string }
+    const refused = await inWorkspace(writer, key).put(seoApi('/type'), {
+      contentType: 'contentPage',
+      seo: {},
+    })
+    expect(refused.status).toBe(403)
     const preview = await writer.json<{ mapping: { canEdit: boolean; properties: unknown[] } }>(
       seoApi(`/preview?document=${home}`),
     )
@@ -417,7 +440,9 @@ describe("a type's values (story 317)", () => {
       seoApi(`/preview?document=${home}`),
     )
     expect(preview.mapping.type.editable).toBe(false)
-    const refused = await h.put(seoApi('/type'), {
+    const opened = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Titles' })
+    const { key } = (await opened.json()) as { key: string }
+    const refused = await inWorkspace(h, key).put(seoApi('/type'), {
       contentType: 'contentPage',
       seo: { title: 'x' },
     })

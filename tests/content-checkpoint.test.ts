@@ -20,10 +20,9 @@ import {
 } from '@crombolo/data'
 import { PublishedCache, type PublishedContentSource, type PublishedNode } from '@crombolo/render'
 import { freshnessResults } from '@crombolo/server'
-import { aboutMain } from './support/about-main.ts'
 import { createPage, type TreeSite, treeOps, treeSite } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { V1 } from './support/harness.ts'
+import { ASKS_MAIN, V1 } from './support/harness.ts'
 
 const sites: TreeSite[] = []
 const extra: Db[] = []
@@ -40,7 +39,6 @@ async function site() {
 
 describe('every change to published content moves the checkpoint', () => {
   test('publishing, deleting, the dictionary and redirects each move it', async () => {
-    aboutMain('1119')
     const { s, db } = await site()
     const moved = async (change: () => Promise<unknown>) => {
       const before = await latestCheckpoint(db)
@@ -48,13 +46,17 @@ describe('every change to published content moves the checkpoint', () => {
       return (await latestCheckpoint(db)) > before
     }
     const page = await createPage(s, 'Home')
-    expect(await moved(() => treeOps(s).publish(page))).toBe(true)
+    expect(await moved(() => createPage(s, 'About'))).toBe(true)
     expect(
       await moved(() =>
-        s.h.post(`${V1}/dictionary`, {
-          name: 'Greeting',
-          parent: null,
-          translations: [{ isoCode: 'en-US', translation: 'Hello' }],
+        s.h.call(`${V1}/dictionary`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', [ASKS_MAIN]: '1' },
+          body: JSON.stringify({
+            name: 'Greeting',
+            parent: null,
+            translations: [{ isoCode: 'en-US', translation: 'Hello' }],
+          }),
         }),
       ),
     ).toBe(true)
@@ -157,8 +159,8 @@ describe('a snapshot is one consistent state', () => {
 
   test('the cache labels its snapshot with the checkpoint it read', async () => {
     const { s, db } = await site()
-    const page = await createPage(s, 'Home')
-    await treeOps(s).publish(page)
+    await createPage(s, 'Home')
+    await createPage(s, 'About')
     s.h.server.cache.invalidate()
     const snapshot = await s.h.server.cache.snapshot()
     expect(snapshot.checkpoint).toBe(await latestCheckpoint(db))
@@ -375,8 +377,8 @@ describe('SQLite reads a snapshot on a connection of its own', () => {
 describe('a node knows when it is behind', () => {
   test('a change whose instruction never arrived is still caught, and the node says what it serves', async () => {
     const { s, db } = await site()
-    const page = await createPage(s, 'Home')
-    await treeOps(s).publish(page)
+    await createPage(s, 'Home')
+    await createPage(s, 'About')
     await s.h.server.cache.snapshot()
     await s.h.server.poll()
     const served = s.h.server.cache.served()?.checkpoint as number

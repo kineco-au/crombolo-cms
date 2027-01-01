@@ -361,10 +361,13 @@ describe(`settings saved while the site runs (${dialectUnderTest})`, () => {
     const { h } = await boot()
     await grant(h)
     const pid = (await stateOf(h.server))?.pid as number
-    const saved = await save(h, { region: 'nowhere' })
-    expect(saved.ok).toBe(true)
-    expect(saved.couldNotStart).toContain('there is no such region')
-    expect(saved.message).toContain('It could not start: ')
+    const { key } = (await (await h.post(WORKSPACES, { name: 'Region' })).json()) as { key: string }
+    expect(await save(h, { region: 'nowhere' }, key)).toMatchObject({ ok: true })
+    const published = await h.post(`${WORKSPACES}/${key}/publish`, {})
+    expect(await published.json()).toMatchObject({
+      ok: true,
+      warnings: ["Live's settings are saved. It could not start: there is no such region"],
+    })
     expect((await new ExtensionSettingRepository(h.server.db).of('live')).region).toBe('nowhere')
     const listed = await h.json<{ items: { id: string; couldNotStart?: string }[] }>(
       `${BACKOFFICE}/crombolo/api/bundles/installed`,
@@ -447,9 +450,7 @@ describe(`settings saved while the site runs (${dialectUnderTest})`, () => {
     const published = await h.post(`${WORKSPACES}/${key}/publish`, {})
     expect(published.status, await published.clone().text()).toBeLessThan(300)
     expect(restartPending(root)?.reasons).toEqual(['Settings of live changed'])
-    expect((await save(h, { region: 'us' })).message).toBe(
-      "Live's settings are saved. They take effect when the site restarts.",
-    )
+    expect((await save(h, { region: 'us' })).ok).toBe(true)
     expect(restartPending(root)?.reasons).toHaveLength(2)
   }, 90_000)
 
@@ -460,10 +461,7 @@ describe(`settings saved while the site runs (${dialectUnderTest})`, () => {
     const file = join(root, 'extensions', 'live', 'node_modules', '@acme', 'live', 'package.json')
     const json = JSON.parse(readFileSync(file, 'utf8')) as { version: string }
     writeFileSync(file, JSON.stringify({ ...json, version: '1.1.0' }))
-    const saved = await save(h, { region: 'eu' })
-    expect(saved.message).toBe(
-      "Live's settings are saved. They take effect when the site restarts.",
-    )
-    expect((await stateOf(h.server))?.pid).toBe(pid as number)
+    expect((await save(h, { region: 'eu' })).ok).toBe(true)
+    expect(await stateOf(h.server)).toMatchObject({ pid, settings: { region: 'uk' } })
   }, 90_000)
 })

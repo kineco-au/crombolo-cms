@@ -12,6 +12,7 @@ import { someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
 import { expectUndamaged } from './support/undamaged.ts'
+import { undone } from './support/undone.ts'
 import { makeType, PAGE, property, type TypeKind } from './support/workspace-definition-tries.ts'
 import {
   ACCEPT,
@@ -306,8 +307,7 @@ describe(`a workspace’s publish that deletes a type blocks use (${dialectUnder
     expect(await publishing(s, here)).toMatch(/^200 /)
     expect(await isThere(at)).toBe(false)
     await closeChanges(s)
-    const undone = await reverted(s, (await changesOf(s))[0] as string)
-    expect(undone.status, await undone.clone().text()).toBe(200)
+    await undone(s.h, (await changesOf(s))[0] as string)
     expect(await isThere(at)).toBe(true)
     expect(JSON.stringify(await s.read(`/document/${key}`))).toContain('Kept')
     await expectUndamaged(s.h)
@@ -326,8 +326,7 @@ describe(`a workspace’s publish that deletes a type blocks use (${dialectUnder
     expect(await publishing(s, here)).toMatch(/^200 /)
     expect(await isThere(at)).toBe(true)
     await closeChanges(s)
-    const undone = await reverted(s, (await changesOf(s))[0] as string)
-    expect(undone.status, await undone.clone().text()).toBe(200)
+    await undone(s.h, (await changesOf(s))[0] as string)
     expect(await isThere(at)).toBe(false)
   })
 })

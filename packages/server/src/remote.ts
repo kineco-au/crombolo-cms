@@ -82,7 +82,6 @@ import { codeChanges, codeHere, installedCode, planCode } from './bundle-code-in
 import {
   carriesUnheld,
   checkBundleContent,
-  heldByChange,
   installBundleContent,
   type ResolvedBundle,
   readBundle,
@@ -1585,25 +1584,18 @@ export function createRemote(options: RemoteOptions): Remote {
       // Code that would change this site's files (story 241): installed here, and
       // only by someone a group has given InstallCode, administrators included.
       const changing = code.length + deleteFiles.length
-      const staged =
-        options.stager !== undefined &&
-        (asked.aside ||
-          asked.deploys ||
-          config.mainWorkspaceOnly ||
-          asked.keepEdits ||
-          deleteFiles.length > 0)
-      const goes = !staged
+      const goes = !options.stager
         ? 'to the site'
-        : asked.deploys && !asked.workspace
-          ? 'as a deploy'
+        : (asked.deploys || asked.publish) && !asked.workspace
+          ? 'to be published'
           : 'into a workspace'
-      const uninstallable = config.runtimeInstalls
-        ? []
-        : installsRefused(
-            [...code, ...deleteFiles].map((file) => file.path),
-            goes,
-            (path) => heldByChange(path),
-          )
+      const uninstallable =
+        config.runtimeInstalls || options.config.codeFromHost
+          ? []
+          : installsRefused(
+              [...code, ...deleteFiles].map((file) => file.path),
+              goes,
+            )
       if (uninstallable.length > 0)
         return problem(409, {
           code: 'installs-elsewhere',
@@ -1678,7 +1670,10 @@ export function createRemote(options: RemoteOptions): Remote {
       if (asked.dryRun) {
         let checked: Awaited<ReturnType<typeof checkBundleContent>>
         try {
-          checked = await checkBundleContent(db, config, input)
+          checked = await checkBundleContent(db, config, {
+            ...input,
+            deploys: asked.deploys && !asked.workspace,
+          })
         } catch (error) {
           return notStaged(error)
         }

@@ -15,9 +15,10 @@ import type { ServerHandle } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { mediaLanguageSite } from './support/media-languages.ts'
-import { CHANGES, changesOf, reverted } from './support/operation-site.ts'
+import { CHANGES, changesOf } from './support/operation-site.ts'
 import { secondServer } from './support/second-server.ts'
 import { meanwhile, stoppedAt } from './support/stopped-at.ts'
+import { undone } from './support/undone.ts'
 import { apart, wholeSite } from './support/whole-site.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
@@ -118,8 +119,7 @@ const audited = (s: OperationsSite) =>
     .orderBy('id')
     .execute()
 const undo = async (s: OperationsSite, change: string) => {
-  const done = await reverted(s, change)
-  expect(done.status, await done.text()).toBe(200)
+  await undone(s.h, change)
 }
 
 describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, () => {
@@ -390,7 +390,7 @@ describe(`what is in the bin goes by itself (${dialectUnderTest}, story 1152)`, 
     expect(s.stored(src)).toBe(false)
     expect(existsSync(join(s.root, 'media', '.deleted'))).toBe(true)
     const [change] = (await s.h.json<{ items: Array<{ id: string }> }>(CHANGES)).items
-    await s.done(await s.h.post(`${CHANGES}/${change?.id}/revert`, {}))
+    await undone(s.h, change?.id as string)
     expect(s.stored(src)).toBe(true)
     expect((await new NodeRepository(s.db).byKey(key))?.trashed).toBe(true)
   })

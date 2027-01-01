@@ -18,7 +18,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { contentImport, revertSections, siteReplaceCheck } from '@crombolo/cli'
+import { contentImport, importStager, revertSections, siteReplaceCheck } from '@crombolo/cli'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   asMainWriter,
@@ -60,7 +60,13 @@ import {
 import { askOfRevert } from '../packages/server/src/bundle-install.ts'
 import { unpackChange } from '../packages/server/src/remote-changes.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  giveAdminsInstallCode,
+  type Harness,
+  signedInServer,
+  V1,
+} from './support/harness.ts'
 import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 import { typesSavedAt } from './support/types-meanwhile.ts'
 
@@ -108,6 +114,10 @@ export const ${alias} = pageType({
   properties: { title: { type: textstring, name: 'Title' } },
 })
 `
+
+/** What an import that replaces nothing is given: the workspace it goes into. */
+const staging = ({ h, config }: { h: Harness; config: CromboloConfig }) =>
+  importStager(config, { server: h.server }).stage
 
 /** A site with one type, its component, a stylesheet, and the given pages. */
 async function site(options: {
@@ -637,10 +647,16 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     )
     expect(published.map((row) => Boolean(row.published))).toEqual([true])
 
-    // Any other import still refuses to bring a page back from the bin unasked.
-    const again = await contentImport(b.config, { bundle: file, backupTaken: true })
+    // Any other import waits in a workspace, and brings no page back from the bin unasked.
+    await giveAdminsInstallCode(b.h)
+    const again = await contentImport(b.config, {
+      bundle: file,
+      backupTaken: true,
+      stage: staging(b),
+    })
     expect(again.runId).toBeUndefined()
-    expect(again.check.outstanding.map((finding) => finding.code)).toContain('local-trashed')
+    expect(again.check.findings.map((finding) => finding.code)).toContain('local-trashed')
+    expect(await live(b.config, db)).toEqual(['Old news'])
 
     // Reverting the replace puts "Old news" back in the recycle bin, and brings back what it recycled.
     const reverted = await revertWhole(db, b.config, back.runId as string, {
@@ -889,7 +905,7 @@ const hostnamesOf = async (h: Harness, key: string) => {
  */
 // Story 424: a replace takes the file's schema whatever its version.
 describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, () => {
-  test('a file whose schema is older is taken by a replace, said beforehand, and refused by any other import', async () => {
+  test('a file whose schema is older is taken by a replace, said beforehand, and changes nothing in Main by any other import', async () => {
     const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
     const file = await exportAndClose(a.h)
     const b = await site({
@@ -910,9 +926,11 @@ describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, 
       resolveAll: 'take-bundle',
       replaceFiles: true,
       backupTaken: true,
+      stage: staging(b),
     })
     expect(plain.runId).toBeUndefined()
-    expect(plain.problems.join(' ')).toContain('was not applied')
+    expect((await currentSchemaState(db)).version).toBe('2.0.0')
+    expect(await live(b.config, db)).toEqual(['Old news'])
 
     const replaced = await contentImport(b.config, {
       bundle: file,

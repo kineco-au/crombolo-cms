@@ -1,12 +1,11 @@
 /** Story 1069: what runs beside a type being saved goes through, and neither waits for ever. */
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Db, Locks, NodeRepository, seedContent, TransferRunRepository } from '@crombolo/data'
 import { loadSchemaDirectory, runUpgrade, syncSchema } from '@crombolo/schema'
 import { type ContentSet, exportBundle, importBundle, rehearsePublish } from '@crombolo/transfer'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 import { typesSavedAt } from './support/types-meanwhile.ts'
@@ -15,10 +14,10 @@ import { type OperationsSite, operationsSite } from './support/workspace-operati
 
 describe(`a type saved in the middle of an import (${dialectUnderTest})`, () => {
   let s: OperationsSite
-  beforeAll(async () => {
+  beforeEach(async () => {
     s = await operationsSite()
   }, 120_000)
-  afterAll(() => s.close())
+  afterEach(() => s.close())
 
   /** A page of the site's, as a file has it, and gone from here. */
   const carried = async (): Promise<{ key: string; set: ContentSet }> => {
@@ -59,7 +58,6 @@ describe(`a type saved in the middle of an import (${dialectUnderTest})`, () => 
   })
 
   test('waits for one that is only tried out', async () => {
-    aboutMain('1119')
     const { db, schema } = s.h.server
     const { key, set } = await carried()
     const { answer, meanwhile } = await typesSavedAt(db, schema.nodeState, started, () =>

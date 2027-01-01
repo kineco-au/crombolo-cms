@@ -7,6 +7,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { picture } from './support/media-languages.ts'
+import { undoneByCommand } from './support/undone.ts'
 
 let site: LocalSite
 const FILES = { 'notes.txt': ['first', 'second', 'third'].map((text) => Buffer.from(text)) }
@@ -54,7 +55,7 @@ beforeAll(() => {
 afterAll(() => rmSync(site.dir, { recursive: true, force: true }))
 
 describe('a media file with other bytes in an import', () => {
-  test('is live once the change is published, each time, and undone with it', () => {
+  test('is live once the change is published, each time, and undone with it', async () => {
     put(0)
     publish(ok('site', 'apply'))
     expect(live()).toEqual(each(0))
@@ -70,9 +71,9 @@ describe('a media file with other bytes in an import', () => {
     const third = publish(ok('site', 'apply'))
     expect(live()).toEqual(each(2))
 
-    ok('revert', third, '--yes')
+    await undoneByCommand((args) => cli(site, [...args]), third)
     expect(live()).toEqual(each(1))
-    ok('revert', second, '--yes')
+    await undoneByCommand((args) => cli(site, [...args]), second)
     expect(live()).toEqual(each(0))
   }, 120_000)
 })

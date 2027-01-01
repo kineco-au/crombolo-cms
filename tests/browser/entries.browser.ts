@@ -6,6 +6,8 @@
 import type { Page } from '@playwright/test'
 import { expect, FAILED_BOOKINGS, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 /** It waits for approval, and has a sensitive field (serve.ts). */
 const FORM = { key: 'tableReservations', name: 'Table reservations' }

@@ -9,11 +9,11 @@ import { join } from 'node:path'
 import { currentSchemaState } from '@crombolo/data'
 import { type CromboloConfig, type ServerHandle, syncSchemaDirectory } from '@crombolo/server'
 import { writeZip } from '../packages/server/src/zip.ts'
-import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, resumed, V1 } from './support/harness.ts'
 import { writeFiles } from './support/schema-files.ts'
 import { secondServer } from './support/second-server.ts'
+import { undone } from './support/undone.ts'
 import {
   ACCEPT,
   type OperationsSite,
@@ -182,7 +182,6 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
   })
 
   test('a file changed by hand there is neither taken in nor written over', async () => {
-    aboutMain('1119')
     const disk = copied()
     const other = await joined({ ...placed(disk), development: false, schemaWritable: true })
     const own = `${readFileSync(join(disk, TYPE_FILE), 'utf8')}// half finished\n`
@@ -198,7 +197,7 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
     const refused = await publish(other.h, workspace)
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain('contentPage.type.ts')
-    // Nor saved in Main from there, but in a workspace it is.
+    // Nor is a type or a data type published from there, though a workspace takes each.
     const path = `${V1}/document-type/${s.pageType}`
     const now = (await (await send(other.h, 'GET', path)).json()) as TypeModel
     const languages = await s.read<{ total: number }>('/language')
@@ -215,22 +214,23 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
           values: [],
         },
       ],
-      [
-        'POST',
-        `${V1}/language`,
-        {
-          isoCode: 'fr-FR',
-          name: 'French',
-          isDefault: false,
-          isMandatory: false,
-          fallbackIsoCode: null,
-        },
-      ],
     ] as const) {
-      const answer = await send(other.h, method, at, body)
-      expect([at, answer.status]).toEqual([at, 409])
-      expect(await answer.text()).toContain('contentPage.type.ts')
+      const within = await s.opened()
+      await taken(await send(other.h, method, at, body, within))
+      const stopped = await publish(other.h, within)
+      expect([at, stopped.status]).toEqual([at, 409])
+      expect(await stopped.text()).toContain('contentPage.type.ts')
     }
+    // A language is Main's own, and isn't saved from there either.
+    const spoken = await send(other.h, 'POST', `${V1}/language`, {
+      isoCode: 'fr-FR',
+      name: 'French',
+      isDefault: false,
+      isMandatory: false,
+      fallbackIsoCode: null,
+    })
+    expect(spoken.status).toBe(409)
+    expect(await spoken.text()).toContain('contentPage.type.ts')
     expect((await s.read<{ total: number }>('/language')).total).toBe(languages.total)
     await withField(other.h, 'fromThere', await s.opened())
     const type = await s.read<TypeModel>(`/document-type/${s.pageType}`)
@@ -274,7 +274,7 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
       items: Array<{ id: string }>
     }
     const last = changes.items[0]?.id
-    await taken(await send(s.h, 'POST', `${API}/changes/${last}/revert`, {}))
+    await undone(s.h, last as string)
     await other.server.poll()
     expect(await read()).toEqual(['title', 'summary'])
     await caughtUp(other.server)
@@ -326,7 +326,6 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
   })
 
   test('a deployment with newer files: the field stays pending there, and the server behind', async () => {
-    aboutMain('1119')
     const disk = copied()
     const other = await joined()
     writeFiles(disk, {
@@ -350,7 +349,13 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
     expect(other.server.health()).toMatchObject({ ok: false, readOnly: true })
     const type = await s.read<TypeModel>(`/document-type/${s.pageType}`)
     expect(type.properties.map((p) => p.name)).toEqual(['Title', expect.stringContaining('9.0.0')])
-    const save = await send(other.h, 'POST', `${V1}/document`, s.body('document', 'Late'))
+    const save = await send(
+      other.h,
+      'POST',
+      `${V1}/document`,
+      s.body('document', 'Late'),
+      await s.opened(),
+    )
     expect(save.status).toBe(409)
     const RESTART =
       'This server has to be restarted to take the types that were published, so nothing was changed.'

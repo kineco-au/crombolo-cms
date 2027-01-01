@@ -433,7 +433,8 @@ describe('moving, copying and the recycle bin', () => {
     const key = await create('Inside', 'live', box)
     await h.put(`${V1}/element/${key}/publish`, { cultures: [] })
 
-    expect((await h.put(`${V1}/element/folder/${box}/move-to-recycle-bin`, {})).status).toBe(200)
+    const binned = await h.put(`${V1}/element/folder/${box}/move-to-recycle-bin`, {})
+    expect(binned.status, await binned.clone().text()).toBe(200)
     expect((await tree()).total).toBe(0)
     // Trashed content never stays published, as a document does not.
     const read = await h.json<{ isTrashed: boolean; variants: Array<{ state: string }> }>(

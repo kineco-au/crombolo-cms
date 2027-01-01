@@ -379,7 +379,7 @@ parent and sort order, and no values (story 283). `ELEMENT_FOLDER_TYPE`, from
 - **Import:** folders are made first, keeping their keys, so an element lands in
   its folder and a picker's `startNodeId` resolves. A folder already here is left
   as it is: a rename or a move at the source does not follow. A folder of the same
-  name under another key sits beside it.
+  name under another key sits beside it. One with nothing in it is made too (story 1293).
 - **Revert:** the folders an import made go to the recycle bin, unless something
   else now sits in them, and then they stay with their parents. An import brings
   back a folder from the recycle bin.
@@ -1034,7 +1034,8 @@ It is about the site's own code: `crombolo.config.ts`, `package.json`, the lockf
 **Servers that share no folder** (story `1220`). Where the servers seen in the last minute run in more than one folder,
 an import, an apply and a deploy leave the code out in the same way and publish the rest, whatever `codeFromHost` says:
 each file that differs from the one on the server taking it is named, with why. The deploy still ends with success, as
-it does with `codeFromHost`; `-o json` has the files in `notStaged` and the reason in `notes`. Beside a server of an
+it does with `codeFromHost`; `-o json` has the files in `notStaged` and the reason in `notes`. With `runtimeInstalls` off
+too, a deploy that would change a template is refused at its check, as on one server. Beside a server of an
 earlier release nothing is left out, and the publish is refused until that server has stopped.
 
 `installsElsewhere` is only a message and a link, and `installsThrough` is about extensions: neither says this.

@@ -276,7 +276,6 @@ async function site() {
   } as unknown as ServerBundle
   const admin = await signedInServer({
     eachPublished: true,
-    server: { asBefore669: true },
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

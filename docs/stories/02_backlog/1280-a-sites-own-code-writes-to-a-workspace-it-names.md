@@ -49,3 +49,6 @@ What is so without it, after 1119:
 - [ ] `docs/rendering.md`, "Writing content", and `docs/forms.md` show both ways, and the guides are generated again.
 - [ ] A `crombolo` command for it: none of its own, as it is an API for a site's code. The workspace it makes is listed, published and discarded by the workspace commands, and a test shows each.
 - [ ] The pairs and sequences of 938: the site's code writing to a named workspace is an operation beside a person's, or the doc says why not.
+- [ ] Two requests at once that name the same workspace, which isn't there, make one.
+- [ ] `site().content` and `bundle.api` name a workspace in the same way, by one decision, and a page can be changed through `bundle.api`, which needs the revision it read.
+- [ ] `docs/rendering.md` says that an action tried in Main's preview changes a live page again once the code names a workspace, and `crombolo extension check` no longer names such a call.

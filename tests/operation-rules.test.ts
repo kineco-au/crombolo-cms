@@ -164,7 +164,7 @@ const FAULTS: Record<Rule, { fault: string; says: string; does(harm: boolean): P
       const did = await change()
       if (harm)
         harmed(
-          (_, path) => path.endsWith('/revert'),
+          (method, path) => method === 'POST' && path.endsWith('/publish'),
           async () => void (await s.change('document', s.keys.item, 'Not put back')),
         )
       await step(run, {

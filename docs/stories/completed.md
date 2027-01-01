@@ -121,6 +121,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `911` | Clearing a schedule publishes nothing (0.116.0) | must | S | done | 874 |
 | `915` | Children are sorted by their name in the language asked for (0.116.0) | should | S | done | 911 |
 | `1217` | The Inbox asks only for what its reader may see (0.118.0) | should | S | done | — |
+| `1332` | The links on Home and on a workspace's approval can be read in Dark (0.118.0) | should | S | done | — |
 
 ### Epic D — Members and identity
 
@@ -1027,6 +1028,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1259` | A change holds the files of a site’s code that aren’t text (0.118.0) | must | M | done | 1220, 1221 |
 | `1247` | A page can be deleted in a workspace after the page it was moved into is deleted in Main (0.118.0) | should | S | done | — |
 | `1082` | An import, and the undo of one, can be taken to the other site (0.118.0) | should | S | done | 1049 |
+| `1275` | A branch undone in a workspace goes to the recycle bin whole (0.118.0) | must | S | done | — |
+| `1286` | Words published in a workspace are shown by every server (0.118.0) | must | S | done | — |
 | `1298` | What is restored takes a place of its own where the same workspace also brings an order (0.118.0) | must | S to M | done | — |
 | `1301` | An order made in a workspace counts what the workspace restores (0.118.0) | must | M | done | 1298 |
 | `1297` | A server doesn't take its own change for another server's (0.118.0) | should | S | done | — |

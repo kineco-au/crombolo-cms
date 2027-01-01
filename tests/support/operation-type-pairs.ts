@@ -12,7 +12,14 @@ import { dialectUnderTest } from './db.ts'
 import { BACKOFFICE } from './harness.ts'
 import { settled, type Where } from './operation-pairs.ts'
 import { breaks, type Fault, type Rule, readOnce, reasonOf } from './operation-rules.ts'
-import { changesOf, closeChanges, reverted, savedStart } from './operation-site.ts'
+import {
+  changesOf,
+  closeChanges,
+  reverted,
+  savedStart,
+  waitingPublished,
+  waitingUndo,
+} from './operation-site.ts'
 import { expectUndamaged } from './undamaged.ts'
 import { makeType, PAGE, property, type TypeKind } from './workspace-definition-tries.ts'
 import { ACCEPT, type OperationsSite, operationsSite, WORKSPACES } from './workspace-operations.ts'
@@ -616,6 +623,22 @@ async function refusedOr(t: TypeSite, answer: Response, before: Lines, workspace
   return reason
 }
 
+/** Asks to undo a change, and publishes what that makes, with Main as it was until then (story 1119). */
+async function undonePublished(t: TypeSite, change: string, main: Lines, says: string) {
+  const answer = await reverted(t.s, change)
+  const waits = await waitingUndo(answer)
+  if (!waits) return answer
+  t.steps.push(`${says}: done, and waits`)
+  flag(
+    t,
+    'quiet',
+    differ(main, await linesOf(t)).map((l) => `Main, before the undo is published: ${l}`),
+  )
+  const published = await waitingPublished(t.s, waits)
+  if (!published.ok) await (await t.s.send('DELETE', `${WORKSPACES}/${waits}`)).text()
+  return published
+}
+
 /** What an undo puts back, over what was done since. */
 function undone(before: Lines, after: Lines, now: Lines): Lines {
   const next = new Map(now)
@@ -688,7 +711,7 @@ async function step(
     if (undoes && differ(undoes.before, undoes.after).length > 0)
       flag(t, 'undone', ['no change was recorded, so there is nothing to undo'])
     return { before: now, after: now }
-  } else answer = await reverted(s, undoes.change)
+  } else answer = await undonePublished(t, undoes.change, now, `${where}, undo`)
   // What it made is an item of it now, so it is seen in each place.
   const meant = name === 'make again' ? operation.meant(t, new Map(), kept) : expected
   const reason = await refusedOr(t, answer, now, workspace)
@@ -812,9 +835,13 @@ async function publishUndone(t: TypeSite, before: Lines, had: readonly string[])
   const change = (await changesOf(t.s)).find((each) => !had.includes(each))
   if (!change) return
   const now = await linesOf(t)
-  const reason = await refusedOr(t, await reverted(t.s, change), now)
+  const answer = await undonePublished(t, change, now, 'undo the publish')
+  const reason = await refusedOr(t, answer, now)
   await closeChanges(t.s)
-  t.steps.push(`undo the publish: ${reason === undefined ? 'done' : `refused: ${reason}`}`)
+  t.steps.push(`publish the undo: ${reason === undefined ? 'done' : `refused: ${reason}`}`)
+  const none =
+    /^Nothing it changed is left to undo/.test(reason ?? '') && differ(before, now).length === 0
+  if (none) return
   if (reason !== undefined) flag(t, 'refused', [`undoing the publish was refused: ${reason}`])
   else flag(t, 'undone', differ(before, await linesOf(t)))
 }

@@ -1,0 +1,69 @@
+# 1273 — A Library folder is deleted in one step where nothing in it is in use
+
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Depends on:** 1119
+
+## Story
+
+As an editor, I want to delete a Library folder with what is in it in one step where nothing uses any of it, and to be told what is in use where something is, so that clearing up the Library doesn't take a workspace for the items and then another go for the folder.
+
+## Context
+
+Decided by the maintainer, 2026-12-31. Asked whether a Library folder with items in it stays refused (A), they said: "A if the items are in use otherwise allow the delete".
+
+**What `1119` does.** A folder with items in it is refused in Main, whether they are used or not: *This folder has items in it. Delete them first, in a workspace.* Its items are deleted in a workspace, which is published, and the empty folder is then deleted in Main.
+
+**What stands in the way of one step,** read in the code of `story-1119` and not run:
+
+1. **A folder is Main's.** No workspace makes, renames, moves or deletes one, and `workspace_pending` has no row for deleting one. An item in it is changed only in a workspace, so the two can't be one write.
+2. **One route does hold it already.** A change taken from another site keeps the folders it binned with the workspace (`foldersBinned` in `stagedChanges`, story `1078`). Its publish bins the items, then the folders, puts each item back in the one it was in, records the folders in the same change, and asks for the right to delete them (`binFolders`, `folders-binned.ts`; `mergeRefusals`). With something else in it by then, the folder stays and is named.
+3. **Restoring a folder** goes through a change with no workspace too (`1151`), so what an undo would need to put one back in a change exists for a folder still in the bin.
+
+**What "in use" can be read from today**
+
+- **Used by** for a Library item (`ReferenceRepository.referencedBy`) reads the values that name its key: pages, media and Library items, with the blocks inside them. In Main it reads each item's current values. In a workspace it reads what that workspace holds over Main. What another workspace holds is not read from either.
+- **For a whole branch** `referencedDescendants` answers the items below one that something outside the branch uses, at any depth. One used only by another item in the same folder doesn't count.
+
+**The rule for a folder:** in use is what *Used by* shows, at any depth below it: Main's values in Main, a workspace's over Main's in a workspace, and never what another workspace holds. What is used only by others in the same folder is not in use.
+
+**What the maintainer was told:** the folder is stricter than its items. Deleting a single item that is in use is allowed: the dialog lists what uses it and goes ahead, and `crombolo content delete` does the same. So someone who means to can delete the items first and then the folder.
+
+**Media folders** are not touched. A workspace holds a media folder and what is in it as it holds any media item, so one is deleted in one step already, in use or not.
+
+## Plan
+
+- **Deleting a folder with items in it makes a change with no workspace** (`1148`), named *Delete <folder>*, which is published at once for whoever may publish it, as other one-step acts are, and otherwise waits. It holds a delete to the bin for each item, and the folders in the shape `foldersBinned` has. An empty folder is deleted in Main as it is now.
+- **What is in use is asked twice,** of Main as the change is made and again in its publish's transaction: `folderInUse(items, uses)`, a pure function, answers which are and where. Items that use one another in the same folder don't count.
+- **It is refused where any is,** at any depth, naming the first three items and what uses each. What the person may not open is counted and not named.
+- **An item made or moved into the folder since** the change was made keeps the folder, which is named, as `binFolders` does.
+- **An item in the folder that an open workspace has changed** is a conflict there as for any item Main deletes.
+- **Its undo is a change to publish while the folder is still in the bin,** as a restore is: the folder comes out first and then its items. Once it has been deleted for good it has to be made again, which no change does, so it is undone in Main at once by an administrator, as `1119` leaves it. Decided, 2026-12-31.
+
+## Acceptance criteria
+
+- [ ] A Library folder whose items, at any depth, are not used outside it is deleted in one step, from the back office, the Management API and `crombolo content delete library:/<folder>`: the folder and all in it are in the recycle bin as they were in the Library, and one change says so
+- [ ] It is refused where any item in it is used by something in Main outside the folder, in one sentence that names the items and what uses them, and nothing is deleted
+- [ ] What the person may not open is counted in that sentence and not named
+- [ ] An item that starts to be used between the change being made and its publish refuses the publish in the same words
+- [ ] The folder is kept, and named, where something has been put in it since
+- [ ] Undoing the change puts back the folder, those in it and every item, live where it was live: as a change to publish while the folder is in the recycle bin, and at once by an administrator after that
+- [ ] Someone who may not delete the folder, or one of its items, is refused, and a workflow that covers the Library covers the change
+- [ ] Deleting a single item in use, an empty folder and a media folder do as they did
+- [ ] The operation is in the pairs and the sequences of `938` (`tests/support/operation-*.ts`), with a folder in use and one that isn't
+- [ ] The refusal's sentence, the guides and the release note are approved by the maintainer
+
+**Words, for approval:** *This folder can't be deleted, as "Opening hours" in it is used by "Contact us".* With more: *… as items in it are in use: "Opening hours" by "Contact us" and 2 more, "Address" by "Footer".*
+
+## Implementation
+
+- **How the change holds the folder.** The plan gave it the shape `foldersBinned` has, in `stagedChanges`. A change with those asks its publisher for the right to apply another site's changes, which an editor has not. So it holds a `trash` row in `workspace_pending` for each item and each folder, as `1151` holds a `move` row for a
+  folder it restores, and the publish hands the folders to the same `takeFolders` and `binFolders`.
+- **`folderInUse`** (`packages/content/src/folder-in-use.ts`) makes the sentence from what is in use and what its reader may open, tried with a table of cases. `ReferenceRepository.referencedFromOutside` reads the uses many items at a time.
+- **Asked again** as a finding of the publish's plan that can't be accepted, `folder-in-use`, which is made in its transaction.
+- **Every folder with items in it that Main deletes goes this way,** a site under no workflow included. In a workspace it is refused.
+- **The undo of any folder's deletion** is a change to publish while the folder is in the bin, an empty one's too: `cannotHold` (`change-undo.ts`) asks where the folder is.
+- **A waiting deletion sent to another site** names its folders in `foldersBinned` of its bundle.
+- **The pairs:** `bin` in `tests/support/operations.ts` said already that a folder goes with all in it, and its pairs and sequences now go through the change. The folder in use is in a file of its own, `tests/library-folder-in-use.test.ts`, held to the same rules: another item in the tree every pair starts from
+  would change what each kept seed does. A deletion that waits for a workflow is neither refused nor done, which the pairs have no word for, and is in `tests/library-folder-deleted.test.ts`.
+
+**The first test,** before the change: both cases were refused with *This folder has items in it. Delete them first, in a workspace.*

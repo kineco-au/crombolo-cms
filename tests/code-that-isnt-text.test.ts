@@ -23,7 +23,8 @@ import { lockedAs, tarballsNamed } from '../packages/server/src/package-trial.ts
 import { mergeTextTaking } from '../packages/server/src/workspace-schema.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type DeployingSite, deployingSite, deployment, sha256 } from './support/deploying-site.ts'
-import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
+import { signInAsGroup, V1 } from './support/harness.ts'
+import { undone } from './support/undone.ts'
 
 const bytesOf = (n: number, size = 5) =>
   new Uint8Array([0x1f, 0x8b, 0xff, 0xfe, ...Array(size - 4).fill(n)])
@@ -112,8 +113,7 @@ describe(`code that isn’t text in a change (${dialectUnderTest})`, () => {
     expect(status, says).toBe(200)
     return (JSON.parse(says) as { changeId: string }).changeId
   }
-  const undo = async (id: string) =>
-    site.ok(await site.send('POST', `${BACKOFFICE}/crombolo/api/changes/${id}/revert`, {}))
+  const undo = (id: string) => undone(site.h, id)
   const imported = async (workspace: string, code: Record<string, Uint8Array>) => {
     const packed = await deployment(site.h, (files, _set, bytes) => {
       files.set('code/package.json', JSON_HERE)

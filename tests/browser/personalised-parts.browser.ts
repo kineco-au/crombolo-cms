@@ -4,7 +4,7 @@
  * Story 443: the preview's visitor switch shows the page to a member of a group.
  * Story 466: the preview's controls are a bar at the top, their menus opening below it.
  */
-import { expect, openSharedCode, signIn, test, workInWorkspace } from './fixtures.ts'
+import { expect, inMain, openSharedCode, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 
@@ -18,22 +18,20 @@ test("a page's Info tab says whether its copies are shared", async ({ page }) =>
     defaultTemplate: { id: string } | null
   }
   const name = `Main ${crypto.randomUUID().slice(0, 8)}`
-  const created = await page.request.post(`${API}/document`, {
-    data: {
-      documentType: { id: homeType.id },
-      template: detail.defaultTemplate,
-      parent: null,
-      values: [{ alias: 'title', culture: null, segment: null, value: name }],
-      variants: [{ culture: null, segment: null, name }],
-    },
-  })
+  const created = await inMain(page, (headers) =>
+    page.request.post(`${API}/document`, {
+      headers,
+      data: {
+        documentType: { id: homeType.id },
+        template: detail.defaultTemplate,
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: name }],
+        variants: [{ culture: null, segment: null, name }],
+      },
+    }),
+  )
   expect(created.status()).toBe(201)
   const key = created.headers()['umb-generated-resource'] as string
-  expect(
-    (
-      await page.request.put(`${API}/document/${key}/publish`, { data: { publishSchedules: [] } })
-    ).status(),
-  ).toBe(200)
 
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
   await page.getByRole('tab', { name: 'Info' }).click()
@@ -58,15 +56,18 @@ test("the preview's visitor switch shows the page to a member of chosen groups",
     defaultTemplate: { id: string } | null
   }
   const name = `Visited ${crypto.randomUUID().slice(0, 8)}`
-  const created = await page.request.post(`${API}/document`, {
-    data: {
-      documentType: { id: homeType.id },
-      template: detail.defaultTemplate,
-      parent: null,
-      values: [{ alias: 'title', culture: null, segment: null, value: name }],
-      variants: [{ culture: null, segment: null, name }],
-    },
-  })
+  const created = await inMain(page, (headers) =>
+    page.request.post(`${API}/document`, {
+      headers,
+      data: {
+        documentType: { id: homeType.id },
+        template: detail.defaultTemplate,
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: name }],
+        variants: [{ culture: null, segment: null, name }],
+      },
+    }),
+  )
   expect(created.status()).toBe(201)
   const key = created.headers()['umb-generated-resource'] as string
 

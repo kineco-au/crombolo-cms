@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SAMPLE_CHECKOUT, sampleCommerce } from '@crombolo/commerce-sample'
 import { ACTION_PLACE_FIELD } from '@crombolo/common'
+import { LIVE_NOT_CHANGED } from '@crombolo/content'
 import { ContentTypeRepository } from '@crombolo/data'
 import {
   PREVIEW_LINK_COOKIE,
@@ -99,6 +100,13 @@ export async function send() {
 export const reprice = interceptable(async (form, { site }) => {
   const changed = await site().content.update(String(form.get('key')), { values: { price: String(form.get('price')) } })
   const live = changed.isOk() ? await site().content.publish(String(form.get('key'))) : changed
+  return ok({ ok: live.isOk(), why: live.isOk() ? null : live.message })
+})
+
+export const makeShed = interceptable(async (_form, { site }) => {
+  const content = site().content
+  const made = await content.create({ parent: null, contentType: 'listing', name: 'Shed', values: { price: '80' } })
+  const live = made.isOk() ? await content.publish(made.value.key) : made
   return ok({ ok: live.isOk(), why: live.isOk() ? null : live.message })
 })
 
@@ -283,17 +291,16 @@ describe(`a used preview link into Main (${dialectUnderTest})`, () => {
   test("keeps a wrapped action's writes in the visit's store, for that visit alone", async () => {
     const s = await site()
     const holder = await linked(s, s.cottage)
-    for (const [key, path] of [
-      [s.cottage, '/cottage'],
-      [s.barn, '/barn'],
-    ] as const) {
-      const posted = await holder.act('reprice', path, { key, price: '80' })
-      expect(posted.value).toEqual({ ok: true, why: null })
-      expect(posted.intercepted?.length).toBeGreaterThan(0)
-      expect(await holder.text(path)).toContain('Price: 80.')
-      expect(await browser(s).text(path)).toContain('Price: 100.')
-      expect(await (await linked(s, s.cottage)).text(path)).toContain('Price: 100.')
-    }
+    const posted = await holder.act('makeShed', '/cottage', {})
+    expect(posted.value).toEqual({ ok: true, why: null })
+    expect(posted.intercepted?.length).toBeGreaterThan(0)
+    expect(await holder.text('/shed')).toContain('Price: 80.')
+    for (const other of [browser(s), await linked(s, s.cottage)])
+      expect((await other.fetch('/shed')).status).toBe(404)
+    // One that is live is refused as the live site refuses it (story 1119).
+    const refused = await holder.act('reprice', '/barn', { key: s.barn, price: '80' })
+    expect(refused.value).toEqual({ ok: false, why: LIVE_NOT_CHANGED })
+    expect(await holder.text('/barn')).toContain('Price: 100.')
   }, 60_000)
 
   test("gives a cart Crombolo's own checkout, which makes a temporary order", async () => {

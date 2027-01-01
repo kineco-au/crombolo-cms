@@ -96,6 +96,14 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     return { ...init, headers }
   }
   const api = (path: string, init?: RequestInit) => http(`${state.api}/${path}`, authorised(init))
+  /** Whether a change was refused before it was read: by a site that takes none, or only in a workspace. */
+  const takesNoneThere = async (answer: Response): Promise<boolean> => {
+    if (![403, 409, 422].includes(answer.status)) return false
+    const { code, operationStatus } = (await answer.clone().json()) as Json
+    return answer.status === 403
+      ? code === 'access-level'
+      : code === 'covered' || code === 'refused' || operationStatus === 'Covered'
+  }
   const isProblem = (response: Response) =>
     (response.headers.get('content-type') ?? '').includes('application/problem+json')
   const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
@@ -903,8 +911,7 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
           body: JSON.stringify({ name }),
         })
       const renamed = await rename(`${first.name} (conformance)`)
-      // A site that takes no changes refuses the change first.
-      if (renamed.status === 403 && ((await renamed.json()) as Json).code === 'access-level') return
+      if (await takesNoneThere(renamed)) return
       assert(renamed.status === 200, `renaming answered ${renamed.status}`)
       const undone = await rename(first.name)
       assert(undone.status === 200, `renaming it back answered ${undone.status}`)
@@ -982,7 +989,7 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ level: 'everything' }),
     })
-    if (wrong.status === 403 && ((await wrong.json()) as Json).code === 'access-level') return
+    if (await takesNoneThere(wrong)) return
     assert(wrong.status === 400, `a change it cannot read answered ${wrong.status}`)
     assert(isProblem(wrong), 'not application/problem+json')
   })

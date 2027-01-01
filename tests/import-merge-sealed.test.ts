@@ -27,6 +27,7 @@ import {
 } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { importPublished } from './support/import-published.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PASSPHRASE = 'tangerine-lighthouse-quietly-917'
@@ -64,7 +65,7 @@ const temp = (name: string) => {
 }
 
 /** A server on a site of its own with the page type, its logs kept in the site at debug. */
-async function site(name: string, config: { mainWorkspaceOnly?: boolean } = {}) {
+async function site(name: string) {
   const root = temp(name)
   mkdirSync(join(root, 'media'), { recursive: true })
   writeFiles(root, {
@@ -74,7 +75,6 @@ async function site(name: string, config: { mainWorkspaceOnly?: boolean } = {}) 
   })
   const h = await signedInServer({
     eachPublished: true,
-    server: { asBefore669: true },
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -85,7 +85,6 @@ async function site(name: string, config: { mainWorkspaceOnly?: boolean } = {}) 
       logsDir: join(root, 'logs'),
       logLevel: 'debug',
       workspaces: true,
-      ...(config.mainWorkspaceOnly ? { mainWorkspaceOnly: true } : {}),
     },
     keepDatabase: false,
   })
@@ -250,7 +249,7 @@ const logFiles = (root: string) => {
 describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTest})`, () => {
   test('staged and merged with its passphrase, its pages and media as the open file’s', async () => {
     const made = await files()
-    const plain = await site('import-sealed-plain', { mainWorkspaceOnly: true })
+    const plain = await site('import-sealed-plain')
     const fromOpen = await imported(plain.h, made.open, { publishes: true })
     expect(fromOpen.staged?.publishedToMain?.changeId).toBeTruthy()
     const want = await heldIn(plain.h, plain.root, made.home, made.mediaKey)
@@ -263,7 +262,7 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
     open.splice(open.indexOf(plain.h), 1)
     await plain.h.db.close()
 
-    const sealed = await site('import-sealed-into', { mainWorkspaceOnly: true })
+    const sealed = await site('import-sealed-into')
     const fromSealed = await imported(sealed.h, made.sealed, { publishes: true }, PASSPHRASE)
     expect(fromSealed.problems).toEqual([])
     const staged = fromSealed.staged as NonNullable<typeof fromSealed.staged>
@@ -274,7 +273,7 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
 
   test('left in its workspace, the media it holds there are decrypted', async () => {
     const made = await files()
-    const { h, root } = await site('import-sealed-left', { mainWorkspaceOnly: true })
+    const { h, root } = await site('import-sealed-left')
     const result = await imported(h, made.sealed, {}, PASSPHRASE)
     const staged = result.staged as NonNullable<typeof result.staged>
     expect(staged.publishedToMain).toBeUndefined()
@@ -292,7 +291,7 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
 
   test('a wrong or missing passphrase is refused as without the stager, nothing staged', async () => {
     const made = await files()
-    const { h } = await site('import-sealed-refused', { mainWorkspaceOnly: true })
+    const { h } = await site('import-sealed-refused')
     const refusal = async (asked: object | undefined, passphrase?: string) => {
       try {
         await imported(h, made.sealed, asked, passphrase)
@@ -317,7 +316,7 @@ describe(`a sealed site file into a merge-only Main (story 710, ${dialectUnderTe
 
   test('the passphrase is kept nowhere: not in a row, its workspace, change, audit or log', async () => {
     const made = await files()
-    const { h, root } = await site('import-sealed-secret', { mainWorkspaceOnly: true })
+    const { h, root } = await site('import-sealed-secret')
     const before = await h.server.db.q.selectFrom('audit_entry').select('id').execute()
     const lines = captureConsole()
     let result: Awaited<ReturnType<typeof imported>>
@@ -380,7 +379,7 @@ describe('an import read once (story 819)', () => {
     expect(existsSync(join(root, 'media', ...made.mediaKey.split('/')))).toBe(false)
 
     writeFileSync(read.blobs.get(made.mediaKey) as string, whole)
-    const done = await installBundleContent(db, config, { ...input, read }, { vouchedBy: 'site' })
+    const done = await importPublished(h, { ...input, read }, { vouchedBy: 'site' })
     expect(done.problems).toEqual([])
     expect(await heldIn(h, root, made.home, made.mediaKey)).toEqual({
       roots: ['Home'],
@@ -391,7 +390,7 @@ describe('an import read once (story 819)', () => {
 
   test('a file changed while it is staged is refused, and no workspace is left', async () => {
     const made = await files()
-    const { h, root } = await site('import-once-staged', { mainWorkspaceOnly: true })
+    const { h, root } = await site('import-once-staged')
     const stager = importStager(h.server.config, { server: h.server, publishes: true })
     const staging = (alter: (input: ImportToStage) => ImportToStage) =>
       contentImport(h.server.config, {

@@ -23,15 +23,12 @@ const EDIT = '/crombolo/section/content/workspace/document/edit'
 describe('what it says', () => {
   test('why, and where the tab is now', () => {
     expect(goneLine({ name: 'Sale', state: 'published' })).toBe(
-      'Sale was published. You are now in Main.',
-    )
-    expect(goneLine({ name: 'Sale', state: 'gone' })).toBe(
-      'Sale was deleted, or is no longer open to you. You are now in Main.',
-    )
-    expect(goneLine({ name: 'Sale', state: 'published', workspaceOnly: true })).toBe(
       'Sale was published. You are now in Main. Open a new workspace to make changes.',
     )
-    expect(goneLine({ name: 'Sale', state: 'published', held: true, workspaceOnly: true })).toBe(
+    expect(goneLine({ name: 'Sale', state: 'gone' })).toBe(
+      'Sale was deleted, or is no longer open to you. You are now in Main. Open a new workspace to make changes.',
+    )
+    expect(goneLine({ name: 'Sale', state: 'published', held: true })).toBe(
       'Sale was published. Nothing more can be saved in it.',
     )
     expect(goneLine({ name: '', state: 'gone' })).toStartWith('The workspace was deleted')

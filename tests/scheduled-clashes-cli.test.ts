@@ -140,7 +140,9 @@ describe('a change in the way of a scheduled workspace, at the command line (sto
     heldThenMade('site', 'import', file, '--replace')
     expect(title()).toBe('Kept')
     const id = json<{ items: Array<{ id: string }> }>('changes').items[0]?.id as string
-    ok('revert', id, '--yes', '--accept', 'scheduled')
+    const undo = /changes publish (\S+)`/.exec(ok('revert', id, '--yes'))?.[1] as string
+    expect(title()).toBe('Kept')
+    heldThenMade('changes', 'publish', undo, '--yes')
     expect(title()).toBe('Now')
   }, 180_000)
 })

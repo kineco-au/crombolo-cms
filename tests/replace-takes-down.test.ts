@@ -194,6 +194,7 @@ describe(`a replace takes down what its file has unpublished (story 836, ${diale
       publish: true,
       resolveAll: 'take-bundle',
       backupTaken: true,
+      firstContent: true,
     })
     expect(over.runId).toBeDefined()
     expect(await s.live(news)).toEqual(['whole'])

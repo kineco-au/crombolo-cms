@@ -4,6 +4,7 @@ import { type ContentKind, ContentTypeRepository, DocumentRepository } from '@cr
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 import { inMain } from './support/in-main.ts'
+import { undo as undoing } from './support/undone.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -80,10 +81,9 @@ async function changed(work: (workspace: string) => Promise<unknown>) {
 }
 const takesDown = (key: string, cultures: string[] | null, kind: Kind = 'document') =>
   changed((w) => s.ok('PUT', `/${kind}/${key}/unpublish`, { cultures }, w))
-async function undo(id: string, inWorkspace: boolean) {
-  const done = await s.ok('POST', `${CHANGES}/${id}/revert`, inWorkspace ? { inWorkspace } : {})
-  const { undoWorkspace } = (await done.json()) as { undoWorkspace?: { key: string } }
-  if (undoWorkspace) await s.publishing(undoWorkspace.key, ['publishes-shared-draft'])
+async function undo(id: string) {
+  const { change } = await undoing(s.h, id)
+  await s.publishing(change?.key as string, ['publishes-shared-draft'])
   return newest()
 }
 const repo = (kind: ContentKind = 'document') =>
@@ -100,82 +100,79 @@ const said = async (id: string) =>
     .items
 
 describe(`undoing what took a language down (${dialectUnderTest}, story 1162)`, () => {
-  for (const inWorkspace of [false, true])
-    describe(inWorkspace ? 'in a workspace' : 'in Main', () => {
-      for (const kind of ['document', 'element'] as const)
-        test(`${kind}: one language of two is live again, and each undo can be undone`, async () => {
-          const key = await begun(kind)
-          const change = await takesDown(key, [DA], kind)
-          expect(await served(key, kind)).toEqual([EN])
-          const undone = await undo(change, inWorkspace)
-          expect(await served(key, kind)).toEqual([DA, EN])
-          const again = await undo(undone, inWorkspace)
-          expect(await served(key, kind)).toEqual([EN])
-          await undo(again, inWorkspace)
-          expect(await served(key, kind)).toEqual([DA, EN])
-        })
-
-      test('the last language it was live in', async () => {
-        const key = await begun()
-        await takesDown(key, [DA])
-        await undo(await takesDown(key, [EN]), inWorkspace)
-        expect(await served(key)).toEqual([EN])
-      })
-
-      test('both at once', async () => {
-        const key = await begun()
-        await undo(await takesDown(key, null), inWorkspace)
-        expect(await served(key)).toEqual([DA, EN])
-      })
-
-      test('one it moved too', async () => {
-        const key = await begun()
-        const other = await live('document', 'Other')
-        const change = await changed(async (w) => {
-          await s.ok('PUT', `/document/${key}/unpublish`, { cultures: [DA] }, w)
-          await s.ok('PUT', `/document/${key}/move`, { target: { id: other } }, w)
-        })
-        await undo(change, inWorkspace)
-        expect(await served(key)).toEqual([DA, EN])
-      })
-
-      test('a language whose time has passed since stays down', async () => {
-        const key = await begun()
-        const change = await takesDown(key, [DA])
-        await timePasses(key, EN)
-        await undo(change, inWorkspace)
-        expect(await served(key)).toEqual([DA])
-      })
-
-      test('a page it only moved, whose time has passed in one language since', async () => {
-        const key = await begun()
-        const other = await live('document', 'Other')
-        const change = await changed((w) =>
-          s.ok('PUT', `/document/${key}/move`, { target: { id: other } }, w),
-        )
-        await timePasses(key, DA)
-        await undo(change, inWorkspace)
-        expect(await served(key)).toEqual([EN])
-      })
-
-      test('a page it edited and moved, whose time has passed in one language since', async () => {
-        const key = await begun()
-        const other = await live('document', 'Other')
-        const change = await changed(async (w) => {
-          await s.ok('PUT', `/document/${key}`, { template: null, ...inBoth('Newer') }, w)
-          await s.ok('PUT', `/document/${key}/move`, { target: { id: other } }, w)
-        })
-        await timePasses(key, DA)
-        await undo(change, inWorkspace)
-        expect(await served(key)).toEqual([EN])
-      })
+  for (const kind of ['document', 'element'] as const)
+    test(`${kind}: one language of two is live again, and each undo can be undone`, async () => {
+      const key = await begun(kind)
+      const change = await takesDown(key, [DA], kind)
+      expect(await served(key, kind)).toEqual([EN])
+      const undone = await undo(change)
+      expect(await served(key, kind)).toEqual([DA, EN])
+      const again = await undo(undone)
+      expect(await served(key, kind)).toEqual([EN])
+      await undo(again)
+      expect(await served(key, kind)).toEqual([DA, EN])
     })
+
+  test('the last language it was live in', async () => {
+    const key = await begun()
+    await takesDown(key, [DA])
+    await undo(await takesDown(key, [EN]))
+    expect(await served(key)).toEqual([EN])
+  })
+
+  test('both at once', async () => {
+    const key = await begun()
+    await undo(await takesDown(key, null))
+    expect(await served(key)).toEqual([DA, EN])
+  })
+
+  test('one it moved too', async () => {
+    const key = await begun()
+    const other = await live('document', 'Other')
+    const change = await changed(async (w) => {
+      await s.ok('PUT', `/document/${key}/unpublish`, { cultures: [DA] }, w)
+      await s.ok('PUT', `/document/${key}/move`, { target: { id: other } }, w)
+    })
+    await undo(change)
+    expect(await served(key)).toEqual([DA, EN])
+  })
+
+  test('a language whose time has passed since stays down', async () => {
+    const key = await begun()
+    const change = await takesDown(key, [DA])
+    await timePasses(key, EN)
+    await undo(change)
+    expect(await served(key)).toEqual([DA])
+  })
+
+  test('a page it only moved, whose time has passed in one language since', async () => {
+    const key = await begun()
+    const other = await live('document', 'Other')
+    const change = await changed((w) =>
+      s.ok('PUT', `/document/${key}/move`, { target: { id: other } }, w),
+    )
+    await timePasses(key, DA)
+    await undo(change)
+    expect(await served(key)).toEqual([EN])
+  })
+
+  test('a page it edited and moved, whose time has passed in one language since', async () => {
+    const key = await begun()
+    const other = await live('document', 'Other')
+    const change = await changed(async (w) => {
+      await s.ok('PUT', `/document/${key}`, { template: null, ...inBoth('Newer') }, w)
+      await s.ok('PUT', `/document/${key}/move`, { target: { id: other } }, w)
+    })
+    await timePasses(key, DA)
+    await undo(change)
+    expect(await served(key)).toEqual([EN])
+  })
 
   test('it is said before, by the name of the language, and only where it is so', async () => {
     const key = await begun()
     const down = await takesDown(key, [DA])
     expect(await said(down)).toMatchObject([{ name: 'Guide', becomes: 'back', live: ['Danish'] }])
-    const undone = await undo(down, false)
+    const undone = await undo(down)
     expect((await said(undone))[0]?.live).toBeUndefined()
   })
 

@@ -8,7 +8,7 @@ import { WorkspaceRepository } from '@crombolo/data'
 import { CommandRefusal } from '@crombolo/server'
 import * as commands from '@crombolo/server/content-commands'
 import { seedKey } from '../packages/server/src/seed/keys.ts'
-import { accountOf, askedOf, contentSite, someone } from './support/content-site.ts'
+import { accountOf, askedOf, contentSite, madeBy, someone } from './support/content-site.ts'
 
 setDefaultTimeout(120_000)
 
@@ -22,7 +22,7 @@ beforeEach(async () => {
 })
 afterEach(() => site.close())
 
-const as = (person?: Principal, workspace?: string) => askedOf(site, person, workspace)
+const as = (person?: Principal, workspace = 'Work') => askedOf(site, person, workspace)
 const newKey = () => crypto.randomUUID()
 const nodes = async () =>
   Number(
@@ -55,17 +55,18 @@ async function refused(work: Promise<unknown>): Promise<[string, string, unknown
 const page = (person: Principal | undefined, path: string, more: object = {}, workspace?: string) =>
   commands.newContent(as(person, workspace), { path, type: 'contentPage', sets: [], ...more })
 
-test('a page is made once, with the name it took and published in the same step', async () => {
+test('a page is made once, with the name it took', async () => {
   await page(ada, '/Home')
   const key = newKey()
-  const made = await once(() => page(ada, '/Home', { key, publish: true, sets: [['title', 'x']] }))
-  expect(made).toMatchObject({ key, name: 'Home (1)', path: '/Home (1)', published: true })
+  const made = await once(() => page(ada, '/Home', { key, sets: [['title', 'x']] }))
+  expect(made).toMatchObject({ key, name: 'Home (1)', path: '/Home (1)' })
   expect(made.named).toHaveLength(1)
   // Asked for without a key, there is another, as in a folder.
   expect((await page(ada, '/Home')).name).toBe('Home (2)')
 })
 
 test('two requests at once make one page', async () => {
+  await page(ada, '/Other')
   const key = newKey()
   const both = await Promise.all([page(ada, '/Home', { key }), page(ada, '/Home', { key })])
   expect(both[0]).toEqual(both[1] as never)
@@ -82,9 +83,15 @@ test('a page in a workspace is made once, and is not one in Main', async () => {
   const made = await once(() => page(ada, '/Home', { key }, 'Spring'))
   expect(made.workspace).toBe('Spring')
   expect(await refused(page(ada, '/Home', { key }))).toEqual(['refused', TAKEN, undefined])
-  const inMain = (await page(ada, '/Main')).key
+  const inMain = await madeBy(
+    site,
+    async (asked) =>
+      (await commands.newContent(asked, { path: '/Main', type: 'contentPage', sets: [] })).key,
+  )
   await refused(page(ada, '/Main', { key: inMain }, 'Summer'))
-  const names = (await new WorkspaceRepository(site.h.server.db).all()).map((w) => w.name)
+  const names = (await new WorkspaceRepository(site.h.server.db).all())
+    .filter((w) => w.state === 'open')
+    .map((w) => w.name)
   expect(names).toEqual(['Spring'])
 })
 
@@ -93,7 +100,7 @@ test('a Library element, a copy, a copied branch and a blueprint are made once',
   await page(ada, '/Home/About')
   const quote = { path: 'library:/Quote', type: 'highlight', sets: [] }
   const element = newKey()
-  await once(() => commands.newContent(as(ada), { ...quote, key: element, publish: true }))
+  await once(() => commands.newContent(as(ada), { ...quote, key: element }))
   expect((await refused(commands.newContent(as(ada), quote)))[1]).toContain('there is already')
 
   const copies: Array<[string, string, boolean]> = [
@@ -135,31 +142,32 @@ test('a block and a menu item are added once', async () => {
   await commands.addMenuItem(as(ada), { menu: 'main', label: 'About', place: {} })
   const item = newKey()
   const place = { under: 'About' }
-  const add = () =>
-    commands.addMenuItem(as(ada), { key: item, menu: 'main', label: 'Team', place, publish: true })
-  expect(await once(add)).toMatchObject({ item, label: 'Team', under: 'About', published: true })
+  const add = () => commands.addMenuItem(as(ada), { key: item, menu: 'main', label: 'Team', place })
+  expect(await once(add)).toMatchObject({ item, label: 'Team', under: 'About' })
   const [about] = (await commands.showMenu(as(ada), { menu: 'main' })).items
   expect(about?.items.map((i) => i.key)).toEqual([item])
 })
 
 test('the key of anything else is refused in the same words, seen or not', async () => {
-  const home = (await page(ada, '/Home')).key
-  const hidden = (await page(undefined, '/Secret')).key
+  const theirs = newKey()
+  const gone = newKey()
+  const element = newKey()
+  const { home, hidden } = await madeBy(site, async (asked) => {
+    const make = (path: string, more = {}) =>
+      commands.newContent(asked, { path, type: 'contentPage', sets: [], ...more })
+    const made = { home: (await make('/Home')).key, hidden: (await make('/Secret')).key }
+    await make('/Home/Theirs', { key: theirs })
+    await make('/Home/Gone', { key: gone })
+    await make('library:/Quote', { key: element, type: 'highlight' })
+    return made
+  })
+  await madeBy(site, (asked) => commands.deleteContent(asked, { refs: [gone], dryRun: false }))
   const bo = someone({
     id: await accountOf(site, 'admin', 'bo@example.com'),
     start: { document: { root: false, keys: [home] } },
   })
-  const theirs = newKey()
-  await page(ada, '/Home/Theirs', { key: theirs })
-  const gone = newKey()
-  await page(ada, '/Home/Gone', { key: gone })
-  await commands.deleteContent(as(ada), { refs: [gone], dryRun: false })
   const waiting = newKey()
   await page(ada, '/Home/Waiting', { key: waiting }, 'Spring')
-  const element = newKey()
-  await commands.newContent(as(ada), {
-    ...{ key: element, path: 'library:/Quote', type: 'highlight', sets: [] },
-  })
   const typeKey = await site.h.server.db.q
     .selectFrom('node')
     .select('unique_id')

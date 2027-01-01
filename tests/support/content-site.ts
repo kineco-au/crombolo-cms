@@ -23,7 +23,8 @@ import {
   siteUnopenedOperations,
 } from '@crombolo/server'
 import type { ContentAsked } from '@crombolo/server/content-commands'
-import { type Harness, signedInServer, signInAsGroup } from './harness.ts'
+import { BACKOFFICE, type Harness, signedInServer, signInAsGroup } from './harness.ts'
+import { publishedAsMade } from './in-main.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
 const S = "from '@crombolo/crombolo/schema'"
@@ -172,4 +173,20 @@ export function askedOf(
         library: (workspace) => siteElementOperations(db, config, { workspace }),
       }),
   }
+}
+
+/** What the site has before a test, made by the content operations in a workspace that is then published. */
+export async function madeBy<T>(
+  site: { h: Harness },
+  make: (asked: ContentAsked, workspace: string) => Promise<T>,
+): Promise<T> {
+  const name = `Set up ${crypto.randomUUID()}`
+  const made = await make(askedOf(site, undefined, name), name)
+  const { items } = await site.h.json<{ items: Array<{ key: string; name: string }> }>(
+    `${BACKOFFICE}/crombolo/api/workspaces`,
+  )
+  const key = items.find((one) => one.name === name)?.key
+  if (!key) throw new Error('The set-up changed nothing.')
+  await publishedAsMade(site.h, key)
+  return made
 }

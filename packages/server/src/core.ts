@@ -141,7 +141,9 @@ import {
   rememberedStores,
   rememberStores,
 } from './extension-fields.ts'
+import { quiet } from './extension-offers.ts'
 import type { ExtensionProcess } from './extension-process.ts'
+import { createSettingsTrials, type NotStarted } from './extension-settings-tried.ts'
 import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
 import { FILLING, fillingHands } from './filling-workspaces.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
@@ -198,6 +200,7 @@ import { scratchPorts } from './scratch-own.ts'
 import { temporaryIn, temporaryRefusal } from './scratch-refusals.ts'
 import { usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
+import { settingsWith } from './settings-files.ts'
 import { formSigningSecret } from './signing.ts'
 import { siteBackOfficeProblems } from './site-backoffice.ts'
 import {
@@ -243,10 +246,10 @@ export interface CoreHooks {
   /** Opens the database in place of connecting to the configured one. */
   openDatabase?: () => Promise<Db>
   /**
-   * Test only: Main is written though a workflow covers it, as before story 669, so a test can
-   * seed covered pages there. Never set by a site.
+   * Test only, until story 1123: whether Main is written directly now, as before story 1119.
+   * Nothing a site sets gives it.
    */
-  asBefore669?: boolean
+  mainWritten?: () => boolean
   /** Whether a site may be running in this folder, whose views are left where they are. */
   besideSite?: boolean
   /** Story 544: where a settings request works, for an extension's redirects. */
@@ -1039,7 +1042,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     cache,
     nodeState: schema.nodeState,
     nodeId: schema.nodeId,
-    asBefore669: hooks.asBefore669,
+    mainWritten: hooks.mainWritten,
     mediaFiles,
     email,
     notifier,
@@ -1052,6 +1055,14 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     takeViews: () => snapshots.refresh(),
     publicChanged: () => hooks.onSiteFiles?.('public'),
     settingsPublished: () => hooks.onSearchSettingsChanged?.(),
+    extensionSettings: {
+      tried: (id, text) => settingsTried(id, text),
+      settled: async (id) => {
+        const { running, reason } = await settle(id)
+        if (running || !reason) return undefined
+        return { name: installed(id)?.name ?? id, reason }
+      },
+    },
     stopping: stopping.signal,
     // Story 600: each try at the service is a core job, on the node that runs them.
     ...(config.translation
@@ -1474,6 +1485,26 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
       })
     settling.set(id, next)
     return next
+  }
+  const installed = (id: string) =>
+    extensions.bundles().bundles.find((candidate) => candidate.id === id)
+  const settingsTrial = createSettingsTrials()
+  const settingsTried = async (
+    id: string,
+    text: string | null,
+  ): Promise<NotStarted | undefined> => {
+    const pkg = installed(id)
+    if (wiredByImport.has(id) || !pkg?.carries.server) return undefined
+    const stored = settingsWith(await new ExtensionSettingRepository(db).of(id), text)
+    const settings = settingsNow(pkg, stored)
+    const current = extensionProcesses.find((process) => process.id === id)
+    if (current && Bun.deepEquals(current.settings, settings)) return undefined
+    return settingsTrial(pkg, settings, async (home) => {
+      const { grant } = bundleGrants.state(pkg)
+      const started = await startExtension(config, pkg, { grant, settings: stored, home }, quiet)
+      if (started.status === 'started') await started.process.stop()
+      return started.status === 'failed' ? started.reason : undefined
+    })
   }
   /** Settings saved where no instruction told this node: as it started, or while it was away. */
   const settingsMissed = async () => {

@@ -1,7 +1,7 @@
 # 1119 — Main takes changes only from a workspace that is published
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1114, 1120, 1121, 1122, 1126, 1149, 1151, 1222
+**Depends on:** 1114, 1120, 1121, 1122, 1126, 1149, 1151, and the part of 1222 that is built: what a replace leaves of the whole site. The rest of 1222 comes after it
 
 ## Story
 
@@ -29,7 +29,8 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 | Folders of the Library, blueprints, types and files; a type moved in its tree | Stays: no workspace holds them |
 | Member types, by any act; *Settings → Schema*, *Import* | Stays, with a workflow's reason as now |
 | Hostnames, notifications, webhooks, workflows, page addresses, users and groups | Stays |
-| Languages | Stays (`946`) |
+| Languages | Stays (`946`, 0.120.0) |
+| The dictionary | Stays (`918`, 0.120.0) |
 | Restoring from the recycle bin | Goes, since `1151`: a change with no workspace, published |
 | *Delete permanently* and *Empty* | Stay, at once (`1152`) |
 | What goes from the recycle bin by itself (`1152`) | Stays, as `systemActor` |
@@ -38,6 +39,9 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 | A change applied on a site whose content is locked | Stays: applying it is the publish |
 | An extension installed, upgraded or removed | Stays |
 | The site acting by itself: jobs, a shop's pages, translations | Stays, as `systemActor` |
+| The site's own code, by `site().content` with no workspace | Stays, but for `update` of a live page, which is refused. `1280` lets it name a workspace |
+| An extension acting by itself, by `bundle.api` with no workspace: pages and media | Stays: it makes, publishes, takes down and deletes pages, and adds and deletes media. Moving a live page, and changing media that is there, are refused. One acting for a person is refused as they are |
+| A site replaced whole | Stays until `1222`'s remainder, for `crombolo push` |
 | `crombolo site revert` of an import | Stays |
 | An administrator's undo | Goes: a change with no workspace (`1148`) |
 | An administrator's undo of a change with something no workspace holds | Stays, at once |
@@ -65,7 +69,7 @@ A site with `CROMBOLO_WORKSPACES=false` doesn't start, since `1114`.
 
 - **`publish: true` makes and publishes in one act:** a deploy published at once (`importStager` with `toMain`), first content (`firstContent`), and a whole site put in place of another (`replace: 'replace'`, `replaceFiles`, `resolveAll: 'take-bundle'`, `installTemplates`). Prune, schema and pages go together, and a failure leaves the site as it was. Nobody can publish between the two halves.
 - **It waits for nobody:** a replace or first content isn't held for approval or refused as a conflict; the host has asked the person already. It has no sign-in to exchange, being in-process.
-- **Public files arrive with first content and with a whole-site replace,** written by the publish or at once in that call: a host has no other way to bring them. Any other import names them in `notStaged`, as 0.117.0 does (tried by them on 0.117.0 with Main taking changes only from a workspace). **Templates** come with a replace where `runtimeInstalls` is false too. `crombolo.config.ts`, `package.json` and server code may be left out and named: a host builds and installs those itself.
+- **Public files arrive with first content and with a whole-site replace,** written by the publish or at once in that call: a host has no other way to bring them. Any other import has them in its change since `1221`, published with it (0.117.0 named them in `notStaged`). **Templates** come with a replace where `runtimeInstalls` is false too. `crombolo.config.ts`, `package.json` and server code may be left out and named: a host builds and installs those itself.
 - **It restarts nothing,** and says whether a restart is needed: a host restarts its servers itself, in order, after a backup.
 - **The answer says what was left out,** so a host can refuse to call it done, with `runId`, `published`, `publishFailures`, `check.counts` and `staged` as now.
 - **As now:** an import into a named workspace with `keepEdits`, answering `notStaged`; an extension's content (`expects: 'extension'`), imported before the servers run the extension; `changes expect` and `changes stage --into`; `vouchedBy: 'host'`, `allowDowngrade` and sealed bundles with a passphrase.
@@ -84,16 +88,32 @@ Each of these is a test in `tests/host-import.test.ts` (or where the host API's 
 
 ## Acceptance criteria
 
-- [ ] The list of `1096` in `docs/architecture.md` loses each writer this takes away.
-- [ ] What a host's own import relies on, as listed in the plan, holds: `contentImport` with `publish: true` makes and publishes in one act, with public files for first content and a replace and templates for a replace, waits for nobody, restarts nothing, and its answer says what was left out. A test for each.
-- [ ] A table in `docs/workspaces.md` says what may write to Main: a workspace published, and each thing listed above, with why.
-- [ ] Anyone's undo makes the change *Undo <name>*, with no workspace, and changes nothing in Main until it is published, from the back office and from `crombolo revert`. The undo at once is gone, with `inWorkspace`, but for a change with something no workspace holds: an administrator's is done at once, after listing all that it changes, and anyone else's is refused with why.
-- [ ] Every other write to Main of what a workspace can hold is refused by the server, from the back office's API, the management API and an extension, with a sentence that says to make the change in a workspace. It is not a 500.
-- [ ] `tests/writers-to-main.test.ts` holds the code to that table, and fails for a writer that isn't in it.
-- [ ] `mainWorkspaceOnly` and `CROMBOLO_MAIN_WORKSPACE_ONLY` are gone from the code and the settings reference. A site that still sets it starts, and says once in its log that the setting does nothing now.
-- [ ] The `save-draft` of the publishing request in Main is refused the same way (`packages/server/src/publishing.ts`).
-- [ ] What no workspace holds is written to Main as before.
-- [ ] A server of 0.117.0 beside one of 0.118.0 during an upgrade: what the older one writes to Main is said in the story, with what an operator must do, and the `beside` jobs pass.
-- [ ] Tested on SQLite and Postgres.
-- [ ] No new `crombolo` command: it refuses, and the commands are `1120`'s. No operation added: those that were done in Main are moved in `1124`.
-- [ ] Release notes, and `bun run generate`.
+- [x] The list of `1096` in `docs/architecture.md` loses each writer this takes away. *`docs/architecture.md`, beside the list: what a workspace can hold is written by its publish alone.*
+- [x] What a host's own import relies on, as listed in the plan, holds: `contentImport` with `publish: true` makes and publishes in one act, with public files for first content and a replace and templates for a replace, waits for nobody, restarts nothing, and its answer says what was left out. A test for each. *`tests/host-import.test.ts`: the three calls, and a test for each of the rest.*
+- [x] A table in `docs/workspaces.md` says what may write to Main: a workspace published, and each thing listed above, with why. *“What may write to Main”.*
+- [x] Anyone's undo makes the change *Undo <name>*, with no workspace, and changes nothing in Main until it is published, from the back office and from `crombolo revert`. The undo at once is gone, with `inWorkspace`, but for a change with something no workspace holds: an administrator's is done at once, after listing all that it changes, and anyone else's is refused with why. *`tests/change-undo.test.ts`, `tests/change-undo-cli.test.ts`, `tests/undo-of-an-undo.test.ts` and `tests/change-jobs.test.ts`.*
+- [x] Every other write to Main of what a workspace can hold is refused by the server, from the back office's API, the management API and an extension, with a sentence that says to make the change in a workspace. It is not a 500. *`tests/main-merge-only.test.ts` asks each write of the Management API, the back office and the remote protocol, and `tests/extension-permissions.test.ts` an extension’s.*
+- [x] `tests/writers-to-main.test.ts` holds the code to that table, and fails for a writer that isn't in it. *It asks each route, and is tied to the row that waits for `1222`.*
+- [x] `mainWorkspaceOnly` and `CROMBOLO_MAIN_WORKSPACE_ONLY` are gone from the code and the settings reference. A site that still sets it starts, and says once in its log that the setting does nothing now. *`tests/main-merge-only.test.ts`, “the setting it was”, and `tests/settings-list.test.ts`. The name is left where a site that still has it is told so, and in the answer older command lines read.*
+- [x] The `save-draft` of the publishing request in Main is refused the same way (`packages/server/src/publishing.ts`). *`tests/publishing.test.ts`, “Main takes none of a page’s, tried out or done”.*
+- [x] What no workspace holds is written to Main as before. *`tests/writers-to-main.test.ts`, `NOT_HELD` and `MAIN_TAKES`, and `tests/main-merge-only.test.ts`.*
+- [ ] A server of 0.117.0 beside one of 0.118.0 during an upgrade: what the older one writes to Main is said in the story, with what an operator must do, and the `beside` jobs pass. The `beside` jobs run in CI on the release commit only, so the story stays in progress with this one open until they have passed there; it doesn't hold the landing.
+- [x] Tested on SQLite and Postgres. *What still fails is another story’s: `1279`, `1285`, `1302` and `1340`.*
+- [x] No new `crombolo` command: it refuses, and the commands are `1120`'s. No operation added: those that were done in Main are moved in `1124`. *None was added. The pairs and sequences are `1124`’s.*
+- [x] Release notes, and `bun run generate`.
+
+**What follows from it:** each change recorded keeps the version it put in place, and none of those versions is cleaned up (`1158`). As every change is recorded now, a media file that is replaced stays on disk from 0.118.0 on.
+
+## Settled while it was built
+
+- **`crombolo workspace pull --from` and `workspace open --from`** (the maintainer, 2026-12-31: refuse when aimed at Main, otherwise the changes wait). What is taken waits here, and the command says which. `--publish` publishes each as it is taken. One that can't be taken cleanly while earlier ones wait isn't taken, and the command stops there. `PUT changes` with no `publish` is as it was.
+- **A declared import** (`690`) ends in one more way: another import declared, or run, ends the wait of the one before, whose files become a finished change of that import's. A failed import leaves the declaration, so a retry fills it.
+- **An extension's settings it can't start with** are named by the check before the publish and by the publish, which goes through.
+- **An import that would publish itself and isn't all there** isn't published: its change waits, with what was found (`import-held.ts`). `crombolo site deploy` still stops at its check for these, with 21, as nothing waits then. A language the site lacks refuses the import, with the way round. (`import-held-back`, `site-deploy-cli`)
+- **A site put in place of another,** staged, was in conflict with itself twice: an address held by an item that it deletes, and a deleted item whose type it makes vary by language. Neither is one now. (`media-language-bundles`)
+- **A deploy with code to a site that installs nothing while it runs** is refused at its check, as on 0.117.1. (`remote-apply`)
+- **A restore** raises `WorkspacePublished` alone. It raised `ChangePublished` as well, for one change.
+- **A server of 0.117.0 beside this one** takes a direct change until it is replaced, and the change goes live as it says. A draft or a time that it saves is moved once it has gone (`1121`, `1122`). An undo of an administrator's there is done at once. So an operator replaces every server soon, and the release notes say so.
+- **A site replaced whole** keeps its row in the table for `crombolo push`, and goes with `1222`'s remainder: `tests/writers-to-main.test.ts` fails if the row and the code (`pruneSite`) don't go together.
+- **The conformance suite** (`@crombolo/remote-conformance`) takes a refusal of a write to Main as an answer, in the media library and in who may see an item, as it took one from a site that takes no changes.
+- **Not here:** an import's Library folders with nothing in them (`1293`), a type broken in Main (`1285`), a publish stopped by a broken file it doesn't bring (`1283`), and words published on more than one server (`1286`), each a story of its own.

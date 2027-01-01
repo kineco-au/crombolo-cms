@@ -4,6 +4,8 @@
  */
 import { expect, settle, signIn, test } from './fixtures.ts'
 
+test.use({ setUpPublished: true })
+
 const API = '/crombolo/management/api/v1'
 const APPROVALS = '/crombolo/crombolo/api/approvals'
 
@@ -21,7 +23,7 @@ test("a covered page's Info tab shows its workflow; a page it does not cover sho
         documentType: { id: homeType.id },
         template: null,
         parent: null,
-        values: [],
+        values: [{ alias: 'title', culture: null, segment: null, value: name }],
         variants: [{ culture: null, segment: null, name }],
       },
     })
