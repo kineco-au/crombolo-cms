@@ -63,6 +63,7 @@ test('all=mine answers the conflicts with a scheduled workspace, and none with M
   const both = await publishing(refused([WITH_MAIN, WITH_SCHEDULED]), ['all=mine'])
   expect(both.sent[1]).toMatchObject({ answers: { c1: 'mine' } })
   expect(both.sent[1]).not.toHaveProperty('answers.undefined')
+  expect(both.said).toContain(SAYS)
 })
 
 test('a conflict with a scheduled workspace is said with both its values', async () => {

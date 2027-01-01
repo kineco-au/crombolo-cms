@@ -15,6 +15,9 @@ import type { WorkSite } from './work-site.ts'
 /** `--settle all=mine`: every conflict there is. */
 const EVERY = 'all'
 
+const RESOLVE_HINT =
+  'Resolve each first: `crombolo workspace conflicts` lists them, and `crombolo workspace resolve` answers one.'
+
 /** A minute as a person reads it, in UTC. Pure. */
 export const minute = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`
 
@@ -389,6 +392,10 @@ export interface ScheduledConflictShown {
   hidden?: true
 }
 
+/** Those of a refusal's conflicts that are with a scheduled workspace: one with Main is among its blockers. */
+const withScheduled = (conflicts: unknown): ScheduledConflictShown[] =>
+  Array.isArray(conflicts) ? conflicts.filter((c) => c?.with) : []
+
 /** What a scheduled workspace changes that this is in the way of (story 789). */
 export interface InTheWayShown {
   at: string
@@ -530,10 +537,11 @@ export async function publishWorkspaces(
     const asked = (await response
       .clone()
       .json()
-      .catch(() => ({}))) as { conflicts?: ScheduledConflictShown[] }
-    if (asked.conflicts?.length)
+      .catch(() => ({}))) as { conflicts?: unknown }
+    const scheduled = withScheduled(asked.conflicts)
+    if (scheduled.length > 0)
       response = await send(
-        Object.fromEntries([...asked.conflicts.map((c) => [c.id, every]), ...settles]),
+        Object.fromEntries([...scheduled.map((c) => [c.id, every]), ...settles]),
       )
   }
   const answer = (await response.json().catch(() => ({}))) as {
@@ -548,7 +556,8 @@ export async function publishWorkspaces(
     nothingToDo?: boolean
     published?: PublishedAnswer[]
     scheduled?: InTheWayShown[]
-    conflicts?: ScheduledConflictShown[]
+    conflicts?: unknown[]
+    linked?: unknown[]
     reopened?: boolean | string[]
   }
   if (response.status === 400)
@@ -557,14 +566,18 @@ export async function publishWorkspaces(
     throw new CliError('refused', saidOnce(answer.title, answer.detail))
   if (!response.ok) {
     const inTheWay = Array.isArray(answer.scheduled) ? answer.scheduled : []
-    const scheduledConflicts = Array.isArray(answer.conflicts) ? answer.conflicts : []
+    const scheduledConflicts = withScheduled(answer.conflicts)
+    const toResolve =
+      !release &&
+      (answer.conflicts?.length ?? 0) - scheduledConflicts.length + (answer.linked?.length ?? 0) > 0
     const blockers = answer.items ??
       answer.blockers ?? [answer.message ?? answer.title ?? `refused (${response.status})`]
     const said = answer.message ?? answer.title
     if (scheduledConflicts.length > 0 || (release && said && !blockers.includes(said)))
       io.say(`  ${answer.message ?? answer.title}`)
-    if (inTheWay.length + scheduledConflicts.length === 0)
+    if (toResolve || inTheWay.length + scheduledConflicts.length === 0)
       for (const b of blockers) io.say(`  ${b}`)
+    if (toResolve) io.say(`  ${RESOLVE_HINT}`)
     sayScheduled(io, inTheWay, scheduledConflicts)
     return {
       published: false,
