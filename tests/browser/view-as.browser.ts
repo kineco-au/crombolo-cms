@@ -4,6 +4,7 @@
  * in the browser suite on a push carrying `--browser-tests`.
  */
 import { expect, settle, signIn, test } from './fixtures.ts'
+import { endsWithTheWindow } from './room.ts'
 
 test('an administrator views the back office as a group without Settings, and switches back', async ({
   page,
@@ -22,6 +23,7 @@ test('an administrator views the back office as a group without Settings, and sw
   const banner = page.locator('crombolo-view-as-banner')
   await expect(banner).toContainText('Viewing as Writers until', { timeout: 30_000 })
   await settle(page)
+  await endsWithTheWindow(page, 40)
   await expect(settings).toHaveCount(0)
 
   await banner.getByRole('button', { name: 'Switch back' }).click()

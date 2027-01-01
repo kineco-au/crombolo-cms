@@ -332,7 +332,7 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
     const clash = await send(h, 'POST', `${WORKSPACES}/publish`, { workspaces: [one.key, two.key] })
     expect(clash.status).toBe(409)
     expect(((await clash.json()) as { blockers: string[] }).blockers).toEqual([
-      '"Home": title is changed differently in "One" and "Two"; settle it in one of them.',
+      '"Home": title is changed differently in "One" and "Two"; resolve it in one of them.',
     ])
     expect(await titleOf(h, home)).toBe('Sale on')
   })

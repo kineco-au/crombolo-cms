@@ -829,7 +829,7 @@ describe("a workspace's colour and Main's grid", () => {
       ['Imported', 'icon-download-alt', 'Staged from another site', true],
       ['Theirs', 'icon-eye', 'Yours to look at', true],
     ])
-    expect(rows[1]?.merge.why).toBe('Settle its conflicts in the workspace first.')
+    expect(rows[1]?.merge.why).toBe('Resolve its conflicts in the workspace first.')
     expect(rows[0]?.colour).toBe(colourOf('a') as string)
     expect(mergeRows([{ ...at, key: 'a', name: 'Ready', mayPublish: false }])[0].merge).toEqual({
       enabled: false,

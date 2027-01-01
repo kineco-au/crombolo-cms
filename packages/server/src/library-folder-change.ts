@@ -15,8 +15,13 @@ import {
 /** The kind a run records a folder of the Library as. */
 export const LIBRARY_FOLDER = 'element-folder'
 
+/** The kind a run records a folder of blueprints as: it has no recycle bin to go to. */
+const BLUEPRINT_FOLDER = 'blueprint-folder'
+
 export interface UndoFolder {
   key: string
+  /** A folder of blueprints the change made, which its undo deletes. */
+  blueprints?: true
   name: string
   node: NodeRow | undefined
   parentKey: string | null
@@ -31,17 +36,24 @@ export interface UndoFolder {
 
 /** Whether a change's row is a folder it deleted, or made or brought back. */
 const isFolderTaken = (row: Pick<TransferChange, 'kind' | 'action'>): boolean =>
-  row.kind === LIBRARY_FOLDER && ['recycle', 'unrecycle', 'create'].includes(row.action)
+  (row.kind === LIBRARY_FOLDER && ['recycle', 'unrecycle', 'create'].includes(row.action)) ||
+  (row.kind === BLUEPRINT_FOLDER && row.action === 'create')
 
 /** Whether a change's row is a folder, of the Library or of blueprints. */
 export const isFolderRow = ({ kind }: Pick<TransferChange, 'kind'>): boolean =>
-  kind === LIBRARY_FOLDER || kind === 'blueprint-folder'
+  kind === LIBRARY_FOLDER || kind === BLUEPRINT_FOLDER
 
-const foldersOf = (db: Db) =>
-  new FolderRepository(db, ObjectTypes.ElementContainer, ObjectTypes.Element)
+const KINDS = {
+  library: [ObjectTypes.ElementContainer, ObjectTypes.Element],
+  blueprints: [ObjectTypes.DocumentBlueprintContainer, ObjectTypes.DocumentBlueprint],
+} as const
+
+const foldersOf = (db: Db, kind: keyof typeof KINDS = 'library') =>
+  new FolderRepository(db, KINDS[kind][0], KINDS[kind][1])
 
 /**
- * The Library folders a change took, outermost first, and those it made (story 1017). `kept`
+ * The Library folders a change took, outermost first, and those it made (story 1017), with the
+ * folders of blueprints it made (story 1302). `kept`
  * answers what it kept of one.
  */
 export async function foldersTaken(
@@ -61,18 +73,17 @@ export async function foldersTaken(
     const was = kept(key)
     if (!node && !was) continue
     const made = row.action === 'create'
+    const of = row.kind === BLUEPRINT_FOLDER ? 'blueprints' : 'library'
     let stays = false
     if (made) {
       if (!node || node.trashed) continue
-      const inside = await nodes.descendants(node, [
-        ObjectTypes.ElementContainer,
-        ObjectTypes.Element,
-      ])
+      const inside = await nodes.descendants(node, [...KINDS[of]])
       stays = inside.some((each) => !own.has(normaliseUuid(each.key)))
     }
-    const parent = node && !node.trashed ? await foldersOf(db).byKey(key) : was
+    const parent = node && !node.trashed ? await foldersOf(db, of).byKey(key) : was
     out.push({
       key,
+      ...(of === 'blueprints' ? { blueprints: true as const } : {}),
       name: node?.text ?? was?.name ?? key,
       node,
       parentKey: parent?.parentKey ?? null,

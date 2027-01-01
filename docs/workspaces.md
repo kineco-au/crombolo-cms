@@ -1662,6 +1662,9 @@ tree's lock:
   (`page-deleted:<id>@p12.m0.u0.l0`) and is asked again once more goes. The back office sends that, an approval and a publish set for a time
   keep it, and an id or a kind alone accepts it whatever goes. `…/losing?item=page-deleted:<id>` lists the pages, those the reader
   may not open counted without a name. Of several workspaces published together, each is asked again with the ones before it in Main.
+- **A deletion asks where the item was moved since** (story `1302`, `deleted-after-a-move.ts`): a page, media item or Library item that the workspace deletes, and another has moved in Main. *Offers was moved to Shop. Delete it anyway?* Accepted, it goes from where it is now.
+  To keep it there, undo its deletion in the workspace. The place is named for whoever may open it, and is *elsewhere* for anyone else. A request's approvers and a publish at a set time are told *elsewhere* too. What was accepted before the move, or for another place, is asked again (`….s<mark>`); `page-deleted` alone accepts it wherever it is.
+  An item moved out of a Library folder whose deletion waits is asked about as well. The folder isn't: it goes from where it is, and the publish says what it is called now and where it was moved to: in `notes` before it, which the back office has under *To know*, and in `warnings` after it.
 - **A deletion for good says when it takes changes in Main that were not published** (story `926`): the newer drafts of the item and of all
   below it (`draftsLost`). `loses` adds *and changes not published*, and `accept` names those drafts (`….s<mark>`), so one saved or
   published since is asked about again. The recycle bin keeps a draft, so a move there says nothing of it. Undoing the deletion in Main brings the
@@ -2926,7 +2929,7 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
   and sent again with the answer (`scheduled-prompt.js`, on `fetch` itself, so every screen and
   extension has it): *Publish anyway* or *Save anyway*, asked once for one save. Publishing or scheduling a workspace or a
   release is left to *Scheduling*, which asks *Publish anyway* or *Schedule anyway* there, and settles its conflicts with one
-  scheduled before it there, its own value chosen first; *Settle* on one that can't be published asks again.
+  scheduled before it there, its own value chosen first; *Resolve* on one that can't be published asks again.
 - **View all changes** (`view=changes`) has a box for each page, move, delete and file, opened to see each field before, in
   Main, and after, from the workspace, or said in words where a value is more than a line can show.
 - **Every tree marks what the workspace holds** (`item-marks.js`, one element in all of
