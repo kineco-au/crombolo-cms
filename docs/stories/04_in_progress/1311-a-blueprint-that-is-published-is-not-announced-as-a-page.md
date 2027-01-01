@@ -1,6 +1,6 @@
 # 1311 — A blueprint that is published is not announced as a page
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** 0.118.0
 **Depends on:** —
 
 ## Story

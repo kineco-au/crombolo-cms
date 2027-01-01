@@ -3,6 +3,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  AuditLog,
   ContentEventRepository,
   ContentNotificationRepository,
   ContentTypeRepository,
@@ -18,7 +19,16 @@ setDefaultTimeout(60_000)
 
 const open: Harness[] = []
 const dirs: string[] = []
+/** What the site's own handlers heard, and what open back offices were told. */
+const heard: string[] = []
+const shown: string[] = []
+const hears = (alias: string) => async (event: unknown) => {
+  heard.push(`${alias} ${(event as { key?: string }).key}`)
+}
+const ALIASES = ['Crombolo.ContentSaved', 'Crombolo.ContentPublish', 'Crombolo.ContentDelete']
 afterEach(async () => {
+  heard.length = 0
+  shown.length = 0
   while (open.length > 0)
     await open
       .pop()
@@ -31,6 +41,10 @@ const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({ name: 'Page', allowAtRoot: true, properties: {} })
 `
+
+/** What was said of one item, without its key. */
+const about = (said: readonly string[], key: string) =>
+  said.filter((one) => one.endsWith(key)).map((one) => one.slice(0, -key.length - 1))
 
 /** A site with a webhook for what happens to pages, and a person told of them. */
 async function site() {
@@ -49,6 +63,7 @@ async function site() {
       componentsDir: join(root, 'components'),
       mediaDir: join(root, 'media'),
       workspaces: true,
+      events: Object.fromEntries(ALIASES.map((alias) => [alias, hears(alias)])),
       secretKey: 'k'.repeat(40),
       applicationUrl: 'https://site.example',
       email: {
@@ -59,6 +74,12 @@ async function site() {
     },
   })
   open.push(h)
+  const broadcast = h.server.events.broadcast.bind(h.server.events)
+  h.server.events.broadcast = (target, args) => {
+    for (const one of args as Array<{ eventSource?: string; eventType?: string; key?: string }>)
+      if (one.key) shown.push(`${one.eventSource} ${one.eventType} ${one.key}`)
+    return broadcast(target, args)
+  }
   const db = h.server.db
   const type = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const send = (method: string, path: string, body: unknown, workspace?: string) =>
@@ -79,7 +100,7 @@ async function site() {
     enabled: true,
     contentTypeKeys: [],
     headers: {},
-    events: ['Crombolo.ContentSaved', 'Crombolo.ContentPublish', 'Crombolo.ContentDelete'],
+    events: ALIASES,
     url: 'http://127.0.0.1:9/hook',
   })
   const body = (name: string, values: Record<string, unknown> = {}) => ({
@@ -101,6 +122,8 @@ async function site() {
   /** What was sent of one item: the events kept for it, and what was queued from them. */
   const told = async (key: string) => {
     await h.server.jobs.runEvents()
+    while ((await h.server.jobs.runWebhooks()).claimed > 0);
+    while ((await h.server.backgroundJobs.runDue()) > 0);
     return {
       kept: (await new ContentEventRepository(db).all())
         .filter((event) => event.entityKey === key)
@@ -113,12 +136,13 @@ async function site() {
       people: (await new ContentNotificationRepository(db).all())
         .filter((row) => row.nodeKey === key)
         .map((row) => row.actionId),
+      code: about(heard, key),
     }
   }
   const keyOf = (answer: Response) => answer.headers.get('umb-generated-resource') as string
   return { h, send, ok, body, inWorkspace, told, keyOf }
 }
-const NOBODY = { kept: [], webhooks: [], people: [] }
+const NOBODY = { kept: [], webhooks: [], people: [], code: [] }
 
 describe(`a blueprint published (${dialectUnderTest})`, () => {
   test('nobody is told of it as of a page: made, renamed and deleted', async () => {
@@ -130,7 +154,9 @@ describe(`a blueprint published (${dialectUnderTest})`, () => {
       page = keyOf(await ok('POST', `${V1}/document`, body('Home'), where))
       blueprint = keyOf(await ok('POST', `${V1}/document-blueprint`, body('Landing'), where))
     })
-    expect((await told(page)).webhooks.join()).toContain('Crombolo.ContentPublish')
+    const first = await told(page)
+    expect(first.webhooks.join()).toContain('Crombolo.ContentPublish')
+    expect(first.code).toContain('Crombolo.ContentPublish')
     const made = await told(blueprint)
 
     const editor = await signInAsGroup(h, 'editor')
@@ -163,6 +189,44 @@ describe(`a blueprint published (${dialectUnderTest})`, () => {
       renamed: NOBODY,
       gone: NOBODY,
       straight: main.ok ? NOBODY : 409,
+    })
+    const entries = await new AuditLog(h.server.db).page({}, { limit: 100 })
+    const its = entries.items.filter((entry) => entry.entityKey === blueprint)
+    expect(new Set(its.map((entry) => entry.entityType))).toEqual(new Set(['DocumentBlueprint']))
+  })
+
+  test('an open back office is told of it as a blueprint, and of a page as a page', async () => {
+    aboutMain('1311')
+    const { ok, body, inWorkspace, keyOf } = await site()
+    let page = ''
+    let blueprint = ''
+    const since = async (...asked: Parameters<typeof inWorkspace>) => {
+      let from = 0
+      const [name, work, accept] = asked
+      await inWorkspace(name, async (where) => (await work(where), (from = shown.length)), accept)
+      return shown.slice(from)
+    }
+    const made = await since('Spring', async (where) => {
+      page = keyOf(await ok('POST', `${V1}/document`, body('Home'), where))
+      blueprint = keyOf(await ok('POST', `${V1}/document-blueprint`, body('Landing'), where))
+    })
+    const renamed = await since('Summer', (where) =>
+      ok('PUT', `${V1}/document-blueprint/${blueprint}`, body('Landing page'), where),
+    )
+    const gone = await since(
+      'Autumn',
+      (where) => ok('DELETE', `${V1}/document-blueprint/${blueprint}`, undefined, where),
+      ['page-deleted'],
+    )
+    expect(about(made, page)).toContain('Umbraco:CMS:Document Created')
+    expect({
+      made: about(made, blueprint),
+      renamed: about(renamed, blueprint),
+      gone: about(gone, blueprint),
+    }).toEqual({
+      made: ['Umbraco:CMS:DocumentBlueprint Created'],
+      renamed: ['Umbraco:CMS:DocumentBlueprint Updated'],
+      gone: ['Umbraco:CMS:DocumentBlueprint Deleted'],
     })
   })
 })
