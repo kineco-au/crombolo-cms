@@ -1,6 +1,6 @@
 # 1325 — Taking back a published change is called Revert
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0 (provisional)
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
 **Depends on:** 1119
 
 ## Story
@@ -24,11 +24,7 @@ Asked for by the maintainer, 2027-01-01: "maybe we need to rename the publish un
 3. **What programs read stays:** field names and states such as `undone`, `undoes` and `undoneBy`, and webhook names.
 4. Names already kept with a change ("Undo of …") stay as they were written.
 
-**Why 0.118.0 is proposed:** `1125`'s release notes, guides and walkthroughs speak of undoing a published change and wait for approval now. Renamed later, they are written and translated twice.
-
-## To decide
-
-1. The release: 0.118.0 with `1125` (recommended), or 0.119.0 with `1324`.
+**Decided by the maintainer, 2027-01-01:** it is in 0.118.0, so that `1125`'s release notes, guides and walkthroughs are written and translated once.
 
 ## Acceptance criteria
 
