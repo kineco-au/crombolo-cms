@@ -37338,7 +37338,7 @@
         {
           "name": "workspace",
           "type": "string",
-          "description": "the workspace, by its name or key, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
+          "description": "the workspace, or the change with no workspace, by its name, key or id, or main for what the site holds; CROMBOLO_WORKSPACE when left out"
         },
         {
           "name": "--profile",
@@ -39109,7 +39109,7 @@
           "name": "workspace",
           "type": "string",
           "required": true,
-          "description": "the workspace, by its name or key, or main for what the site holds"
+          "description": "the workspace, or the change with no workspace, by its name, key or id, or main for what the site holds"
         },
         {
           "name": "item",
@@ -39135,7 +39135,7 @@
         {
           "name": "--mine",
           "type": "boolean",
-          "description": "keep the workspace’s"
+          "description": "keep the workspace’s, or the change’s"
         },
         {
           "name": "--theirs",
