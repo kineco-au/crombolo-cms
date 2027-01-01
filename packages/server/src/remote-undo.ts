@@ -379,7 +379,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
   const ciRefused = () =>
     problem(403, {
       code: 'needs-person',
-      title: 'Undoing a change needs a person',
+      title: 'Reverting a change needs a person',
       detail: 'Sign in as yourself: CI cannot do this.',
     })
   const isKey = (value: string | undefined) => new RegExp(`^${KEY}$`).test(value ?? '')

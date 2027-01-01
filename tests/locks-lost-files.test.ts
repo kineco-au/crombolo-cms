@@ -141,7 +141,7 @@ describe(`files put in place by work whose lock was lost (${dialectUnderTest}, s
           () => revertImport(db, config, runId as string, { nodeId: 'test', force: true }),
         ),
       ).rejects.toThrow(
-        /^Undoing the import \S+ was cut short: its content is back, and not all of its files\. The site finishes it/,
+        /^Reverting the import \S+ was cut short: its content is back, and not all of its files\. The site finishes it/,
       )
       expect(text()).toBe(theirs)
       expect(await revertsToFinish(db)).toHaveLength(1)

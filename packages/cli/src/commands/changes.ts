@@ -46,7 +46,7 @@ export default class Changes extends BaseCommand {
         type: 'array',
         items: { type: 'object' },
         description:
-          'each change: `state` is open, scheduled, not-published, published or undone; `does`, what it does in a few words; `workspace`, its key and name, where it is one you may open; `goLive.at` when it has a time',
+          'each change: `state` is open, scheduled, not-published, published, or undone for one that was reverted; `does`, what it does in a few words; `workspace`, its key and name, where it is one you may open; `goLive.at` when it has a time',
       },
       { name: 'change', type: 'object', nullable: true },
     ],

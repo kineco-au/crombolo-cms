@@ -46,7 +46,7 @@ for (const [where, start] of WAYS)
       await s.ok('DELETE', `/document/${signIn}`)
       const deletion = await lastChange()
 
-      const says = `The sign-in or no-access page of "${now}" has been deleted. Undo that first.`
+      const says = `The sign-in or no-access page of "${now}" has been deleted. Revert that first.`
       const said = await way.run(['revert', change])
       expect(said.code, said.err).toBe(0)
       expect(said.out).toContain(says)

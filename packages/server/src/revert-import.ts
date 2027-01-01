@@ -76,7 +76,7 @@ export async function revertImport(
 }
 
 export const revertCutShort = (of: string, here = true): string =>
-  `Undoing the import ${of} was cut short: its content is back, and not all of its files. ${whoFinishes(here, of)}`
+  `Reverting the import ${of} was cut short: its content is back, and not all of its files. ${whoFinishes(here, of)}`
 
 /** Lets another take up a revert this process couldn't finish. */
 async function leaveRevert(db: Db, { by: _, ...note }: RevertToFinish): Promise<void> {

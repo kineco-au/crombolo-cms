@@ -200,7 +200,7 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
       return [page, below] as const
     })
     // It is there already, so there is nothing for an undo to publish.
-    await s.refused('left to undo', 'POST', `${CHANGES}/${await newest()}/revert`, {})
+    await s.refused('left to revert', 'POST', `${CHANGES}/${await newest()}/revert`, {})
     expect(await where(page)).toBe('bin')
     expect(await where(below)).toBe(page)
   })
@@ -246,7 +246,7 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     expect((await s.read<{ left: string[] }>(`${CHANGES}/${change}/revert`)).left).toEqual([
       'Not back, as this change made it too: "Notes".',
     ])
-    await s.refused('left to undo', 'POST', `${CHANGES}/${change}/revert`, {})
+    await s.refused('left to revert', 'POST', `${CHANGES}/${change}/revert`, {})
     expect(await where(page)).toBeUndefined()
   })
 

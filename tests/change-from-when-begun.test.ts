@@ -93,7 +93,7 @@ describe(`a change, from when it is begun (${dialectUnderTest})`, () => {
     })
     const { revertId } = await undone(s.admin, key)
     await stands('published')
-    expect((await shown(editor, key)).undoneBy).toEqual({ id: revertId, name: 'Undo Spring' })
+    expect((await shown(editor, key)).undoneBy).toEqual({ id: revertId, name: 'Revert of Spring' })
     expect((await s.call(editor, 'GET', `${CHANGES}?state=undone`)).status).toBe(400)
   })
 

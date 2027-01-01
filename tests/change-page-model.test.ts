@@ -61,8 +61,8 @@ describe('a change’s head', () => {
       undone: { at: '2026-12-29T10:15:00Z', by: { key: 'p', name: 'Priya Nair' } },
     }
     expect(changeHead(undone, at)).toMatchObject({
-      line: 'Undone by Priya Nair, 29 Dec, 10:15',
-      tag: { says: 'Undone' },
+      line: 'Reverted by Priya Nair, 29 Dec, 10:15',
+      tag: { says: 'Reverted' },
       was: { line: 'Published 28 Dec, 09:00', by: { name: 'Tom Reyes' } },
     })
   })
@@ -89,7 +89,7 @@ describe('what may be done', () => {
 
   test('is Undo once it is published, for whoever may', () => {
     const published = { state: 'published', stands: 'published' }
-    expect(labels({ ...published, mayUndo: true })).toEqual(['Undo'])
+    expect(labels({ ...published, mayUndo: true })).toEqual(['Revert'])
     expect(labels({ ...published, mayUndo: false })).toEqual([])
     expect(labels({ state: 'undone', stands: 'undone', mayUndo: true })).toEqual([])
   })

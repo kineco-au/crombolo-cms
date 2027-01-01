@@ -115,7 +115,7 @@ export function revertResolutionsFor(code: string): readonly string[] {
       ]
     case 'type-gone':
       return [
-        'bring the type back first: undo the change that deleted it, or make a type of that name again',
+        'bring the type back first: revert the change that deleted it, or make a type of that name again',
         '--resolve <key>=skip to leave it in the recycle bin',
       ]
     case 'dictionary-changed-since':
@@ -143,7 +143,7 @@ export function revertResolutionsFor(code: string): readonly string[] {
     case 'access-page-used':
       return ['give each page named another sign-in and no-access page first']
     case 'access-page-gone':
-      return ['undo the deletion of its sign-in and no-access pages first']
+      return ['revert the deletion of its sign-in and no-access pages first']
     case 'opened-since':
       return ['put back who may see it first', '--resolve <key>=skip to leave it as it is now']
     case 'run-not-applied':
@@ -1152,7 +1152,7 @@ async function accessLeft(
     if (hidden > 0) open.push(hidden === 1 ? 'another page' : `${hidden} other pages`)
     return {
       code: 'access-page-gone',
-      says: `The sign-in or no-access page of ${open.join(', ')} has been deleted. Undo that first.`,
+      says: `The sign-in or no-access page of ${open.join(', ')} has been deleted. Revert that first.`,
     }
   }
   // One it takes away, else one it brings a page back without.

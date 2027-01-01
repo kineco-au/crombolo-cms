@@ -59,7 +59,7 @@ export const unfiledAt = (path: string): string | undefined => PLACE.exec(path)?
 
 /** Why the deletion of one is never undone; `name` is what it was called. */
 export const unfiledNotBack = (name: string): string =>
-  `The type "${name}" had no file, so its deletion can’t be undone.`
+  `The type "${name}" had no file, so its deletion can’t be reverted.`
 
 /** What stands for its text there. */
 export const unfiledText = ({ type }: UnfiledType): string =>

@@ -223,10 +223,10 @@ const notAccepted = (languages: readonly LanguageGone[], accepted: readonly stri
     .map(({ id, says }) => `${says} Accept "${id}" or "${VALUES_DROPPED}" to go ahead.`)
 
 const NOT_ALLOWED = 'You may not make every change it holds.'
-const NOTHING_LEFT = 'Nothing it changed is left to undo.'
+const NOTHING_LEFT = 'Nothing it changed is left to revert.'
 const NO_REOPENING =
-  'Undoing no longer opens a workspace. Undo it and publish that. To have the work back, undo the undo.'
-const NOT_PUBLISHED = 'This is not published, so there is nothing to undo. Discard it instead.'
+  'Reverting no longer opens a workspace. Revert it and publish that. To have the work back, revert the revert.'
+const NOT_PUBLISHED = 'This is not published, so there is nothing to revert. Discard it instead.'
 
 /** Whether all it would put back is left, and not only what it made itself. Pure. */
 const nothingBack = ({ left, pages, files, orders, folders }: ChangeUndo): boolean =>

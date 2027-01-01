@@ -57,14 +57,14 @@ const LEFT = {
 
 export default class Revert extends BaseCommand {
   static override summary =
-    'undo a change with a change of its own, which is published as any other'
+    'revert a change with a change of its own, which is published as any other'
   static override description = [
-    'Whoever may publish everything in the change may undo it. A page it made goes to the recycle bin, or is unpublished and stays as a draft for someone who may not delete it.',
+    'Whoever may publish everything in the change may revert it. A page it made goes to the recycle bin, or is unpublished and stays as a draft for someone who may not delete it.',
     'What is not put back is named: a schedule the change replaced, and a draft a page had on top of its live version.',
     'What was deleted for good comes back with all that was below it. What is left, and why, is said.',
     'A language the change added is deleted again. Where something is in it, what goes is named, and --accept <item> goes ahead.',
-    'The undo is a change with no workspace: Main stays as it is until that is published, with `crombolo changes publish`. To adjust it first, `crombolo changes edit` makes it a workspace. To have the work back, undo the undo.',
-    'A change with something no workspace holds, such as a member type, is undone in Main at once, all of it, and only by an administrator.',
+    'The revert is a change with no workspace: Main stays as it is until that is published, with `crombolo changes publish`. To adjust it first, `crombolo changes edit` makes it a workspace. To have the work back, revert the revert.',
+    'A change with something no workspace holds, such as a member type, is reverted in Main at once, all of it, and only by an administrator.',
   ].join('\n\n')
   static override examples = ['<%= config.bin %> revert 6f1c… --yes']
   static override args = {
@@ -74,10 +74,10 @@ export default class Revert extends BaseCommand {
     accept: acceptItemsFlag,
     ...siteFlags,
     'in-workspace': Flags.boolean({
-      summary: 'as it always is: Main changes only once the undo is published',
+      summary: 'as it always is: Main changes only once the revert is published',
       hidden: true,
     }),
-    yes: Flags.boolean({ summary: 'make the undo, rather than only saying what would change' }),
+    yes: Flags.boolean({ summary: 'make the revert, rather than only saying what would change' }),
   }
   static override access = 'site' as const
   static override section = 'site' as const
@@ -92,7 +92,7 @@ export default class Revert extends BaseCommand {
         name: 'undoWorkspace',
         type: 'string',
         nullable: true,
-        description: 'the change the undo is, by its key: `crombolo changes publish` takes it',
+        description: 'the change the revert is, by its key: `crombolo changes publish` takes it',
       },
       { name: 'items', type: 'array', items: { type: 'object' } },
       {
@@ -198,8 +198,8 @@ export default class Revert extends BaseCommand {
     for (const row of preview.inTheWay)
       this.say(`  "${row.name}" was changed again since${row.by ? ` by "${row.by}"` : ''}.`)
     for (const says of preview.says) this.say(`  ${says}`)
-    if (preview.atOnce) this.say(`  ${preview.atOnce} It would all be undone in Main at once.`)
+    if (preview.atOnce) this.say(`  ${preview.atOnce} It would all be reverted in Main at once.`)
     else if (preview.inWorkspace || inWorkspace)
-      this.say('  The undo would be a change to publish: Main stays as it is until then.')
+      this.say('  The revert would be a change to publish: Main stays as it is until then.')
   }
 }

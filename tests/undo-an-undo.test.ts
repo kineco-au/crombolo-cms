@@ -206,7 +206,7 @@ describe(`undoing an undo (${dialectUnderTest}, story 957)`, () => {
     const first = await inTheBackOffice(id)
     expect(await said(id)).toMatchObject({
       stands: 'published',
-      undoneBy: { id: first, name: `Undo ${name}` },
+      undoneBy: { id: first, name: `Revert of ${name}` },
     })
     expect(await said(first)).toMatchObject({ undoes: { id, name } })
     const second = await inTheBackOffice(first)

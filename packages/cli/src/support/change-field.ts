@@ -3,5 +3,5 @@ export const changeField = {
   name: 'change',
   type: 'string',
   nullable: true,
-  description: 'the change it is in, which `revert` undoes; null where nothing changed',
+  description: 'the change it is in, which `revert` takes back; null where nothing changed',
 } as const

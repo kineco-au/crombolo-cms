@@ -347,7 +347,7 @@ describe(`its undo (${dialectUnderTest}, story 1273)`, () => {
     await s.ok(await s.revert(deleted?.id, s.people.editor))
     expect(await all()).toEqual(BINNED)
     const [undo] = await s.waiting(s.people.editor)
-    expect(undo?.name).toBe('Undo Delete Box')
+    expect(undo?.name).toBe('Revert of Delete Box')
     await s.ok(await s.merge(s.people.editor, undo?.key as string))
     expect(await all()).toEqual(OUT)
   })

@@ -11,7 +11,7 @@ export const LEVELS = {
   limited: {
     label: 'Limited',
     sentence:
-      'Works through the site with only the access below. You can see everything it does and undo it.',
+      'Works through the site with only the access below. You can see everything it does and take it back.',
     color: 'default',
   },
   'acts-as-you': {

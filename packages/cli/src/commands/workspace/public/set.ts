@@ -9,7 +9,7 @@ import { onSite, siteFlags, whereField, workspaceArg } from '../../../support/wo
 export default class WorkspacePublicSet extends BaseCommand {
   static override summary = 'add a public file to a workspace, or replace one'
   static override description =
-    'The file goes live when the workspace is published, at its path at the root of the site, and the undo puts back what was there. Without --as, a file in the site’s public folder keeps its path in it, and any other its own name.'
+    'The file goes live when the workspace is published, at its path at the root of the site, and reverting that puts back what was there. Without --as, a file in the site’s public folder keeps its path in it, and any other its own name.'
   static override examples = [
     '<%= config.bin %> workspace public set "Spring sale" logo.png --as images/logo.png',
     '<%= config.bin %> workspace public set "Spring sale" public/fonts/body.woff2 --profile riverside --env production',

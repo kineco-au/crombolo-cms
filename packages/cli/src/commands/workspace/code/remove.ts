@@ -6,7 +6,7 @@ export default class WorkspaceCodeRemove extends BaseCommand {
   static override summary =
     'remove a file of the site’s own code in a workspace, or take out one it added'
   static override description =
-    'The file is gone from the site when the workspace is published with its removal accepted, and the undo puts it back.'
+    'The file is gone from the site when the workspace is published with its removal accepted, and reverting that puts it back.'
   static override examples = [
     '<%= config.bin %> workspace public remove "Spring sale" bundles/crm-1.1.0.tgz',
     '<%= config.bin %> workspace public remove "Spring sale" jobs/old.ts --profile riverside --env production',

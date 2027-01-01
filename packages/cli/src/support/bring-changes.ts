@@ -129,11 +129,11 @@ export function sayLacked(
   else if (changes.length === 0) io.say('  Nothing to bring: this site holds every change there.')
   for (const says of undoneHere) io.say(`  ${says}`)
   for (const { key, name, here } of undoneThere) {
-    io.say(`  undone on ${from}, still here: "${name ?? key}"`)
+    io.say(`  reverted on ${from}, still here: "${name ?? key}"`)
     io.say(
       here
-        ? `    to undo it here: crombolo revert ${here}${where}`
-        : '    it came with a copy of the site, so it can’t be undone here by itself',
+        ? `    to revert it here: crombolo revert ${here}${where}`
+        : '    it came with a copy of the site, so it can’t be reverted here by itself',
     )
   }
 }

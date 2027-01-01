@@ -229,7 +229,7 @@ export interface ChangeItemInput {
 const lostIn = (path: string) =>
   new LostTextError(
     path,
-    `The text of ${path} kept with this change is lost, so the change can't be shown, undone or moved.`,
+    `The text of ${path} kept with this change is lost, so the change can't be shown, reverted or moved.`,
   )
 
 export class ChangeRepository {

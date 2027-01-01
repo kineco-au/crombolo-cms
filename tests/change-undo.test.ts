@@ -399,7 +399,7 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
     expect(becomes.get('Offers')).toBe('bin')
     expect(becomes.get('stylesheets/sale.css')).toBe('removed')
     const done = (await (await s.ok(await s.undo(who, change))).json()) as Undone
-    expect(done).toMatchObject({ revertId: null, change: { name: 'Undo Spring sale' } })
+    expect(done).toMatchObject({ revertId: null, change: { name: 'Revert of Spring sale' } })
     expect(await s.bodyOf(home)).toEqual({ body: 'Sale on', live: true })
     expect(await s.parentOf(about)).toBe(box)
     expect(s.sale()).toBe(true)
@@ -409,7 +409,7 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
     expect(await who.json<Shown>(`${CHANGES}/${change}`)).toMatchObject({
       status: 'applied',
       state: 'published',
-      undoneBy: { id: undoing, name: 'Undo Spring sale' },
+      undoneBy: { id: undoing, name: 'Revert of Spring sale' },
     })
     expect((await who.json<Shown>(`${CHANGES}/${undoing}`)).undoes).toEqual({
       id: change,
@@ -435,7 +435,7 @@ describe(`story 833: undoing a change (${dialectUnderTest})`, () => {
     const held = (await (
       await s.ok(await s.undo(s.admin, change, { inWorkspace: false }))
     ).json()) as Undone
-    expect(held.change.name).toBe('Undo Sale')
+    expect(held.change.name).toBe('Revert of Sale')
     expect(await s.bodyOf(home)).toEqual({ body: 'Sale on', live: true })
     await s.publish(s.admin, held.change.key)
     expect(await s.bodyOf(home)).toEqual({ body: 'Home first', live: true })
@@ -646,7 +646,7 @@ describe(`story 1119: publishing an undo (${dialectUnderTest})`, () => {
     const { s, who, made, asItWas, undoneBy } = await undoing()
     const id = await s.publish(s.admin, made)
     await asItWas()
-    expect(await undoneBy()).toEqual({ id, name: 'Undo Spring sale' })
+    expect(await undoneBy()).toEqual({ id, name: 'Revert of Spring sale' })
     const me = (await who.json<{ id: string }>(`${V1}/user/current`)).id
     const { items } = await s.admin.json<{
       items: Array<{ id: string; owner: { key: string } | null }>

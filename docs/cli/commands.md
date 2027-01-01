@@ -11790,7 +11790,7 @@ crombolo changes withdraw "Spring offer"
 
 ### `crombolo revert`
 
-Undo a change with a change of its own, which is published as any other. Each run acts again.
+Revert a change with a change of its own, which is published as any other. Each run acts again.
 
 ```
 crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--yes]
@@ -11803,7 +11803,7 @@ crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>]
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
-| `--yes` | boolean | Make the undo, rather than only saying what would change. |
+| `--yes` | boolean | Make the revert, rather than only saying what would change. |
 
 For example:
 

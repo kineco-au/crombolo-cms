@@ -500,7 +500,7 @@ export function lacksSaid({ lacks }: BinItem): string[] {
   return [
     ...(types.length > 0
       ? [
-          `its type was removed: ${named(types)}. Undo the change that removed it, then restore this`,
+          `its type was removed: ${named(types)}. Revert the change that removed it, then restore this`,
         ]
       : []),
     ...(uses.length > 0

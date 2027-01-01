@@ -92,8 +92,8 @@ export async function whyNotOutOfBin(
   const said = why.length > 0 ? `${why.join(', ')}, and ${last}` : last
   const back =
     missing.length > 1
-      ? 'Bring the types back first: undo what deleted them, or make types of those names again.'
-      : 'Bring the type back first: undo the change that deleted it, or make a type of that name again.'
+      ? 'Bring the types back first: revert what deleted them, or make types of those names again.'
+      : 'Bring the type back first: revert the change that deleted it, or make a type of that name again.'
   return `"${node.text ?? ''}" can’t be restored, because ${said}. ${back}`
 }
 
