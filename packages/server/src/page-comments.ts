@@ -24,6 +24,7 @@ import {
   handleTyped,
   type Mention,
   type MentionedPerson,
+  namesWorkspace,
   type PageComment,
   PageCommentRepository,
   type PageCommentThread,
@@ -240,7 +241,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
   /** The workspace a header names: none for Main. */
   async function workspaceNamed(key: string | undefined): Promise<Workspace | undefined> {
     if (!key || key.toLowerCase() === 'main') return undefined
-    const found = /^[0-9a-f-]{36}$/i.test(key) ? await workspaces.byKey(key) : undefined
+    const found = /^[0-9a-f-]{36}$/i.test(key) ? await workspaces.asked(key) : undefined
     if (found?.state !== 'open') throw new CommentRefused(404, 'There is no such workspace.')
     return found
   }
@@ -289,6 +290,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
     { reading = false } = {},
   ): Promise<{ thread: PageCommentThread } & Place> {
     if (!thread) throw noThread()
+    if (thread.workspaceId !== null && !reading) namesWorkspace(thread.workspaceId)
     if (thread.item) {
       const workspace =
         thread.workspaceId === null ? undefined : await workspaces.byId(thread.workspaceId)
@@ -539,7 +541,10 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
   async function rejectionsIn(principal: Principal, ref: string | undefined): Promise<Workspace> {
     const keyed = ref && /^[0-9a-f-]{36}$/i.test(ref) ? await workspaces.byKey(ref) : undefined
     for (const workspace of keyed ? [keyed] : ref ? await workspaces.allNamed(ref) : [])
-      if (await readsRejections(workspace, principal)) return workspace
+      if (await readsRejections(workspace, principal)) {
+        namesWorkspace(workspace.id)
+        return workspace
+      }
     throw new CommentRefused(404, 'There is no such workspace.')
   }
 

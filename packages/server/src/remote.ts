@@ -790,7 +790,7 @@ export function createRemote(options: RemoteOptions): Remote {
     const named = workspaceHeaderOf(request)
     if (!named) return undefined
     const found = /^[0-9a-f-]{36}$/i.test(named)
-      ? await new WorkspaceRepository(db).byKey(named.toLowerCase())
+      ? await new WorkspaceRepository(db).asked(named)
       : undefined
     if (!found || !mayUse(found, principal))
       return problem(404, { code: 'no-such-workspace', title: 'There is no such workspace' })
