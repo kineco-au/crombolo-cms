@@ -45,9 +45,12 @@ import { RevertProgress } from './revert-progress.ts'
 import type { FileWrite } from './scheduled-in-main.ts'
 import { checkSchemaDirectory, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
+import { sinceCopied } from './since-copied.ts'
 import { type LeftHere, leftHere, type NeededHere, neededHere, sitesOwnKind } from './sites-own.ts'
 import {
+  copyInto,
   type FileBack,
+  type FileHash,
   type FilePlace,
   type FilesPart,
   type FilesTold,
@@ -55,6 +58,7 @@ import {
   filesTold,
   noteWritten,
   putFilesBack,
+  takeAway,
   textHash,
   type WrittenFile,
   writtenBy,
@@ -981,6 +985,8 @@ export interface StagedSections {
    * its imports resolve when it is read (story 507). Read only: never swapped in.
    */
   besideSchema?: string
+  /** The site's folders as they were copied (story 1284). */
+  copied: CopiedFiles
 }
 
 /** Where reverting a run takes a section's files from, and what it keeps those here in. */
@@ -1030,7 +1036,7 @@ export function definitionsReverted(
       }
       next[section] = copy
     }
-    return { config: stagedConfig(config, { dir, next, written: [] }), close }
+    return { config: stagedConfig(config, { dir, next, written: [], copied: {} }), close }
   } catch (error) {
     close()
     throw error
@@ -1115,7 +1121,7 @@ export function stageSections(
   options: SectionOptions & { replace?: boolean },
   dir: string,
 ): StagedSections {
-  const staged: StagedSections = { dir, next: {}, written: [] }
+  const staged: StagedSections = { dir, next: {}, written: [], copied: {} }
   for (const section of ['schema', ...FILE_SECTIONS] as BundleSection[]) {
     if (section === 'schema' ? options.withoutSchema : options.withoutFiles) continue
     const destination = destinationOf(config, section)
@@ -1125,6 +1131,7 @@ export function stageSections(
     const next = join(dir, NEXT_DIR, section)
     mkdirSync(next, { recursive: true })
     if (!options.replace && existsSync(destination)) cpSync(destination, next, { recursive: true })
+    staged.copied[section] = hashesUnder(options.replace ? destination : next)
     for (const path of paths) {
       const inside = withinSection(path, section)
       if (section === 'schema' && isCarriedWebhook(inside)) continue
@@ -1143,6 +1150,22 @@ export function stageSections(
     cpSync(components, staged.besideSchema, { recursive: true })
   }
   return staged
+}
+
+/** Settles what a sync reads of them, before it does; the other folders are settled at the swap. */
+export function settleDefinitions(
+  config: CromboloConfig,
+  staged: StagedSections,
+  replace: boolean,
+): Pick<SettledFiles, 'copied' | 'stayed'> {
+  const sections = (['schema', 'components'] as const).filter((section) => staged.next[section])
+  const settled = settleStaged(config, staged.dir, sections, { copied: staged.copied, replace })
+  staged.copied = settled.copied
+  if (staged.besideSchema) {
+    rmSync(staged.besideSchema, { recursive: true, force: true })
+    cpSync(config.componentsDir, staged.besideSchema, { recursive: true })
+  }
+  return settled
 }
 
 /** A config whose section directories are the staged copies, for the sync inside the transaction. */
@@ -1169,11 +1192,6 @@ export async function swapStaged(
   progress: RevertProgress,
 ): Promise<void> {
   if (sections.length === 0) return
-  // One an earlier release began to move is left to what its change says of it.
-  if (!sections.some((section) => existsSync(join(dir, PREVIOUS_DIR, section))))
-    await progress.step('wrote files', () =>
-      noteWritten(dir, 'files', filesSwapped(config, dir, sections)),
-    )
   for (const section of sections) {
     const destination = destinationOf(config, section) as string
     await progress.step(`took ${section}`, () =>
@@ -1190,22 +1208,71 @@ export async function swapStaged(
   )
 }
 
-/** Each file a swap changes, as it is and as it will be. */
-function filesSwapped(
+/** Each folder's files by their hashes, as an import copied them. */
+export type CopiedFiles = Partial<Record<BundleSection, Record<string, FileHash>>>
+
+const hashesUnder = (dir: string): Record<string, FileHash> =>
+  Object.fromEntries(filesUnder(dir).map((inside) => [inside, fileHash(join(dir, inside))]))
+
+export interface SettledFiles {
+  /** The site's folders as they are now, for the next to compare with. */
+  copied: CopiedFiles
+  /** What was changed since and stays, where the import would have it otherwise, by path in the site. */
+  stayed: string[]
+  /** Whether anything was changed since. */
+  changed: boolean
+  /** Each file the swap changes, as it is and as it will be. */
+  files: Record<string, WrittenFile>
+}
+
+/** Story 1284: lays over the staged folders what was changed in the site's own since they were copied. */
+export function settleStaged(
   config: CromboloConfig,
   dir: string,
   sections: readonly BundleSection[],
-): Record<string, WrittenFile> {
-  const out: Record<string, WrittenFile> = {}
+  { copied, replace }: { copied?: CopiedFiles | undefined; replace: boolean },
+): SettledFiles {
+  const settled: SettledFiles = { copied: { ...copied }, stayed: [], changed: false, files: {} }
   for (const section of sections) {
     const [here, next] = [destinationOf(config, section) as string, join(dir, NEXT_DIR, section)]
-    for (const inside of new Set([...filesUnder(here), ...filesUnder(next)])) {
-      const [before, after] = [fileHash(join(here, inside)), fileHash(join(next, inside))]
-      if (before !== after) out[`${IN_SITE[section]}${inside}`] = { before, after }
+    const [now, staged] = [hashesUnder(here), hashesUnder(next)]
+    // An earlier release noted none: its import goes in as it was staged.
+    const were = copied?.[section] ?? now
+    settled.copied[section] = now
+    for (const inside of new Set([were, now, staged].flatMap(Object.keys))) {
+      const is = now[inside] ?? null
+      const file = { copied: were[inside] ?? null, now: is, next: staged[inside] ?? null }
+      const path = `${IN_SITE[section]}${inside}`
+      const fate = sinceCopied(file, replace)
+      if (fate === 'import') {
+        if (is !== file.next) settled.files[path] = { before: is, after: file.next }
+        continue
+      }
+      settled.changed = true
+      if (fate === 'named') settled.stayed.push(path)
+      if (is === file.next) continue
+      if (is === null) takeAway(join(next, inside), next)
+      else copyInto(join(here, inside), join(next, inside))
     }
   }
-  return out
+  return settled
 }
+
+/** The path a bundle has a file of the site by. */
+export function inBundle(path: string): string {
+  const at = inSection(path)
+  return at ? `${BUNDLE_SECTIONS[at.section]}/${at.inside}` : path
+}
+
+/** Whether any of the site's folders has begun to go, so that what is in them says nothing any more. */
+export const swapBegun = (
+  dir: string,
+  sections: readonly BundleSection[],
+  progress: RevertProgress,
+): boolean =>
+  sections.some(
+    (section) => progress.has(`took ${section}`) || existsSync(join(dir, PREVIOUS_DIR, section)),
+  )
 
 /** Story 789: the site's files as folders taking their place would leave them, those that differ. */
 function sectionWrites(

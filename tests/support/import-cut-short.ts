@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { atStopPoints, ObjectTypes, type StopPoint } from '@crombolo/core'
 import { type Db, NodeRepository } from '@crombolo/data'
 import { type CromboloConfig, installBundleContent, VERSION } from '@crombolo/server'
-import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
+import { type BundleNode, exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
 import { importsToFinish } from '../../packages/server/src/import-finish.ts'
 
 /** What the site has first, and what the import writes over it or adds. */
@@ -34,7 +34,11 @@ export const NONE_IN = Object.fromEntries(
 export const ALL_IN: Record<string, string> = { ...THEIRS }
 
 /** A bundle of the site's pages as they are now, with the files it brings. */
-export async function bundleOfNow(db: Db): Promise<{ bundle: string; gone: () => void }> {
+export async function bundleOfNow(
+  db: Db,
+  brings: Readonly<Record<string, string>> = THEIRS,
+  { whole = false, page }: { whole?: boolean; page?: BundleNode } = {},
+): Promise<{ bundle: string; gone: () => void }> {
   const { set } = await exportBundle(db, {
     roots: (await new NodeRepository(db).roots(ObjectTypes.Document, 0, 100)).items,
     asGiven: [],
@@ -45,12 +49,29 @@ export async function bundleOfNow(db: Db): Promise<{ bundle: string; gone: () =>
     siteName: 'source',
     nodeId: 'source',
   })
-  const files = PATHS.map((path) => ({
-    path: path.startsWith('lib/') ? `code/${path}` : path,
-    text: THEIRS[path],
-  }))
+  if (page) set.nodes.push(page)
+  if (whole) set.manifest.scope = 'site'
   const bundle = mkdtempSync(join(tmpdir(), 'crombolo-cut-short-'))
-  for (const file of writeBundlePackage(writeBundle(set, undefined, files), {
+  const put = (path: string, bytes: Uint8Array | string) => {
+    mkdirSync(dirname(join(bundle, path)), { recursive: true })
+    writeFileSync(join(bundle, path), bytes)
+    return join(bundle, path)
+  }
+  const isPublic = (path: string) => path.startsWith('public/')
+  const all = Object.entries(brings)
+  const files = all
+    .filter(([path]) => !isPublic(path))
+    .map(([path, text]) => ({
+      path: path.startsWith('lib/') ? `code/${path}` : path.replace(/^css\//, 'styles/'),
+      text,
+    }))
+  const open = all
+    .filter(([path]) => isPublic(path))
+    .map(([path, text]) => ({
+      ...{ path, source: put(path, text), size: Buffer.byteLength(text) },
+      sha256: new Bun.CryptoHasher('sha256').update(text).digest('hex'),
+    }))
+  for (const file of writeBundlePackage(writeBundle(set, undefined, files, { public: open }), {
     name: '@acme/cut',
     version: '1.0.0',
     id: 'acme-cut',
@@ -58,15 +79,17 @@ export async function bundleOfNow(db: Db): Promise<{ bundle: string; gone: () =>
     peerRange: `^${VERSION}`,
     bundleType: 'site',
     private: true,
-  })) {
-    const path = join(bundle, file.path)
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, file.bytes ?? (file.text as string))
-  }
+  }))
+    if (!isPublic(file.path)) put(file.path, file.bytes ?? (file.text as string))
   return { bundle, gone: () => rmSync(bundle, { recursive: true, force: true }) }
 }
 
-export async function brought(db: Db, config: CromboloConfig, bundle: string): Promise<string> {
+export async function brought(
+  db: Db,
+  config: CromboloConfig,
+  bundle: string,
+  how: { replace?: 'replace' } = {},
+): Promise<string> {
   const { runId, problems, check } = await installBundleContent(
     db,
     config,
@@ -74,6 +97,7 @@ export async function brought(db: Db, config: CromboloConfig, bundle: string): P
       ...{ bundle, installTemplates: true, installCode: true, replaceFiles: true },
       // Main takes no other straight into it, and keeps no draft of it (stories 1119 and 1121).
       ...{ resolveAll: 'take-bundle', backupTaken: true, firstContent: true, publish: true },
+      ...how,
     },
     { vouchedBy: 'site' },
   )

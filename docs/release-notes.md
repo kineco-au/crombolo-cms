@@ -703,6 +703,9 @@ Users, groups, members, member types, languages, the dictionary, hostnames, webh
 
   *Upgrading:* nothing to do. If an import of over a minute said that it failed, look in the list of changes: its content may be in, without its files and new media. Run it again to bring those.
 - **An import that was cut short is cleared by importing the same package again (1295).** If an import stopped halfway and its files were lost, `crombolo health` kept warning about it for good, even after you’d imported the same package again. Importing it again now clears the warning, and so does an import that replaces the whole site. If you run imports in a container of their own, keep `.crombolo/transfer` until the import has ended.
+- **What people save while an import runs is kept (1284).** A component saved, or a language added, while an import was running could disappear from the site's files without a word. It now stays, and the import's answer and `crombolo changes <id>` name the files that were left as they were. If an import stopped halfway, its types are no longer taken for removed by the next publish.
+
+  *Upgrading:* a file lost this way is still in `.crombolo/transfer/<run>/previous/` of the site's folder. Copy it back, then run `crombolo types sync`.
 - **An import that was cut short and then reverted stays reverted (1322).** If an import stopped halfway and you reverted it, a server could still put its files in place later, without saying so. Importing something else while the first was half done could also remove some of the site's own files. Neither happens now.
 
   **Affected:** 0.117.0 and later. No migration and no new command. `docs/content-transfer.md`, "Cut short".
@@ -901,7 +904,7 @@ Users, groups, members, member types, languages, the dictionary, hostnames, webh
 
 ### Known faults, not fixed in this release
 
-- **Some imports can still stop halfway (1350).** A site’s first content, an extension’s own content, an import that replaces the whole site, and some parts of a deploy are written straight to the live site. If the server stops during one, `crombolo health` says so and tells you what to do. From 0.119.0, every import will go in completely or not at all.
+- **Some imports can still stop halfway (1350).** A site’s first content, an extension’s own content, an import that replaces the whole site, and some parts of a deploy are written straight to the live site. If the server stops during one, `crombolo health` says so and tells you what to do. From 0.119.0, every import will go in completely or not at all. If this happens while a new site’s first content goes in and the import’s files are lost, start again with a new, empty database, or revert the import with `crombolo site revert <run>`. The revert is refused on a hosted site that takes its types only from its deployed files. An import that brings the site’s own code, such as `routes/`, and is finished later replaces what was published to those files meanwhile.
 - **A page saved while a file in one of its fields is still uploading is saved without it (1356).** The file shows in the field once it has arrived. Save again to keep it.
 
 ## v0.117.1 — 2026-12-31

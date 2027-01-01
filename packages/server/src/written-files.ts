@@ -165,13 +165,13 @@ export interface FilePlace {
   root: string
 }
 
-function copyInto(source: string, target: string): void {
+export function copyInto(source: string, target: string): void {
   mkdirSync(dirname(target), { recursive: true })
   copyFileSync(source, target)
 }
 
 /** Takes a file away, and the folders that leaves empty. */
-function takeAway(file: string, root: string): void {
+export function takeAway(file: string, root: string): void {
   rmSync(file, { force: true })
   for (let dir = dirname(file); dir.length > root.length; dir = dirname(dir)) {
     if (!existsSync(dir) || readdirSync(dir).length > 0) return

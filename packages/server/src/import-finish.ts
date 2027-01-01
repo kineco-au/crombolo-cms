@@ -18,9 +18,12 @@ import {
   LEFT_OUT_PREFIX,
   Locks,
   MediaAccessRepository,
+  SERVER_BEHIND,
   SiteFileRepository,
+  stayedIn,
   TransferRunRepository,
   writeKeyValue,
+  writingIn,
 } from '@crombolo/data'
 import type { BundleSection, SiteDataTable } from '@crombolo/transfer'
 import { writeFileAtomic } from './atomic-write.ts'
@@ -33,39 +36,53 @@ import {
 import { restoreMedia } from './bundle-media-files.ts'
 import {
   announceFiles,
+  type CopiedFiles,
+  inBundle,
   NEXT_DIR,
   placeInSite,
   promoteStaged,
   RUN_BACKUP_DIR,
+  type SettledFiles,
+  settleStaged,
+  swapBegun,
   swappedSections,
   swapStaged,
 } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { failedAfter, whoFinishes } from './cut-short-words.ts'
 import { syncDomainsFile } from './domains.ts'
+import { beforeFilesRead } from './import-first.ts'
 import {
+  beforeLeftOut,
   CLEARED,
   type ImportToFinish,
   importsToFinish,
   LEFT_OUT,
   NOTE,
   notedFor,
+  noteFilesIn,
   notesUnder,
 } from './import-notes.ts'
-import { overtakenBy, overtakes } from './import-overtaken.ts'
+import { type NotedImport, overtakenBy, overtakes } from './import-overtaken.ts'
 import { logger } from './logging.ts'
 import { mediaStoreFor } from './media-files.ts'
 import type { MediaStore } from './media-store.ts'
+import { filesAt } from './revert-files.ts'
 import { RevertProgress } from './revert-progress.ts'
 import { FilesHeldBackError, filesHeldBack } from './schema-follow.ts'
 import { publishSchema } from './schema-store.ts'
 import { openSecret, sealSecret } from './secrets.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
-import { endOtherExpected, markRunPending, reconcileSiteFiles } from './site-files.ts'
+import {
+  endOtherExpected,
+  markRunPending,
+  reconcileSiteFiles,
+  type SiteFileSource,
+} from './site-files.ts'
 import { beforeUndo, leftOut, wentIn } from './undo-unfinished.ts'
 import { isThisProcess, stillAtWork, type WorkMark, workMark } from './work-mark.ts'
-import { fileHash, writtenBy } from './written-files.ts'
+import { fileHash, noteWritten, writtenBy } from './written-files.ts'
 
 export {
   type ImportToFinish,
@@ -97,6 +114,11 @@ export interface ImportPlan {
   domains: boolean
   /** The media files it placed that the site hadn't got. */
   placed: string[]
+  /** A whole replace, and the site's folders as they were copied; missing before 0.118.0 (story 1284). */
+  replace?: boolean
+  copied?: CopiedFiles
+  /** The files changed since that stay, by path in the site. */
+  stayed?: string[]
   /** Where the definitions were, on a site that keeps them in a store. */
   schemaDir?: string
 }
@@ -131,6 +153,21 @@ export function planImport(
   writePlan(dir, { ...plan, by: workMark(), siteData: siteData !== undefined })
 }
 
+/** Keeps in the import's folder what changed in the site's since it copied them. */
+export function noteSettled(
+  dir: string,
+  settled: Pick<SettledFiles, 'copied' | 'stayed'>,
+): string[] {
+  const plan = readPlan(dir)
+  const stayed = [...new Set([...(plan?.stayed ?? []), ...settled.stayed])].sort()
+  if (plan) writePlan(dir, { ...plan, copied: settled.copied, stayed })
+  return stayed
+}
+
+/** What the log and the import's answer say of files that stayed. */
+export const importStayed = (run: string, files: readonly string[]): string =>
+  `Changed while the import ${run} wasn’t finished, and left as they are: ${files.join(', ')}.`
+
 export const importCutShort = (run: string, here = true): string =>
   `Import ${run} was cut short: its content is in, but some files are still missing. ${whoFinishes(here, run)}`
 
@@ -142,6 +179,12 @@ const importOvertaken = (run: string): string =>
 
 const importUndone = (run: string): string =>
   `The import ${run} was cut short, and has been reverted since.`
+
+const importBeingFinished = (run: string): string =>
+  `the files of the import ${run} are still being put in place. Try again in a moment.`
+
+const importFilesGone = (run: string): string =>
+  `the import ${run} was cut short, and its files aren’t on this server. Import the same package again, or revert the import.`
 
 export const importCleared = (run: string): string =>
   `The earlier import, ${run}, was cut short. This one has put in everything it was missing.`
@@ -162,6 +205,15 @@ export interface ImportFinished {
   siteData?: SiteDataApplied
   /** Story 1295: the imports cut short before it that have nothing left to finish. */
   cleared: string[]
+  /** Story 1284: the files changed since it copied them, which stay as they are. */
+  stayed: string[]
+}
+
+export interface SwappedImport {
+  kept: string
+  plan: ImportPlan
+  progress: RevertProgress
+  stayed: string[]
 }
 
 /** The part done under the schema lock: its folder, its files and the site's list of them. */
@@ -169,13 +221,15 @@ export async function swapImport(
   db: Db,
   config: CromboloConfig,
   toFinish: ImportToFinish,
-): Promise<{ kept: string; plan: ImportPlan; progress: RevertProgress } | undefined> {
+): Promise<SwappedImport | undefined> {
   const { run } = toFinish
   const found = folderOf(config, toFinish)
   const plan = found && readPlan(found)
   if (!found || !plan) return undefined
   const kept = found === join(runsDir(config), run) ? found : promoteStaged(config, found, run)
   const progress = new RevertProgress(kept, run, 'import:step')
+  const source = await siteFileSourceFor(db, config)
+  const stayed = await settledFiles(db, config, source, { kept, plan, progress })
   await swapStaged(config, kept, plan.sections, progress)
   if (plan.sections.length > 0) {
     if (plan.sections.includes('schema') && config.schemaStore)
@@ -183,11 +237,42 @@ export async function swapImport(
     await announceFiles(db, config, plan.changed)
   }
   // Story 493: the files it wrote are its change's, and it names the list it left.
-  await reconcileSiteFiles(db, await siteFileSourceFor(db, config), { run, by: config.nodeId })
+  await reconcileSiteFiles(db, source, { run, by: config.nodeId })
+  if (stayed.length > 0) {
+    await new ChangeRepository(db).stayed(run, stayed.map(inBundle))
+    log.warning('{said}', { said: importStayed(run, stayed) })
+  }
+  await noteFilesIn(db, run)
   // Story 685: so are those that land with the restart, the code it brings.
   await markRunPending(db, run)
   await endOtherExpected(db, toFinish.at)
-  return { kept, plan, progress }
+  return { kept, plan, progress, stayed }
+}
+
+/**
+ * Story 1284: what was changed in the site's folders since they were copied goes into the staged
+ * ones, until the first of them is moved; answers what stays of it.
+ */
+async function settledFiles(
+  db: Db,
+  config: CromboloConfig,
+  source: SiteFileSource,
+  { kept, plan, progress }: { kept: string; plan: ImportPlan; progress: RevertProgress },
+): Promise<string[]> {
+  let stayed = plan.stayed ?? []
+  const { sections, copied, replace = false } = plan
+  if (sections.length === 0 || swapBegun(kept, sections, progress)) return stayed
+  const settle = async () => {
+    const settled = settleStaged(config, kept, sections, { copied, replace })
+    // Whoever made them has a change of their own, not this import's.
+    if (settled.changed) await reconcileSiteFiles(db, source, { by: config.nodeId, whole: true })
+    noteWritten(kept, 'files', settled.files)
+    stayed = noteSettled(kept, settled)
+  }
+  // Settled again where it was stopped before any folder went: more may have changed.
+  if (progress.has('wrote files')) await settle()
+  else await progress.step('wrote files', settle)
+  return stayed
 }
 
 /** The rest, not under the lock: installing the site's packages can take minutes. */
@@ -195,7 +280,7 @@ export async function finishImport(
   db: Db,
   config: CromboloConfig,
   run: string,
-  { kept, plan, progress }: { kept: string; plan: ImportPlan; progress: RevertProgress },
+  { kept, plan, progress, stayed }: SwappedImport,
 ): Promise<ImportFinished> {
   const code =
     plan.code.length > 0
@@ -218,7 +303,7 @@ export async function finishImport(
   const cleared = await closeImport(db, config, run)
   rmSync(planFile(kept), { force: true })
   progress.over()
-  return { kept, cleared, ...(code ? { code } : {}), ...(siteData ? { siteData } : {}) }
+  return { kept, cleared, stayed, ...(code ? { code } : {}), ...(siteData ? { siteData } : {}) }
 }
 
 /** Ends an import that is whole, and each cut short before it that it overtakes, by run. */
@@ -295,7 +380,9 @@ export async function readyToUndo(db: Db, config: CromboloConfig, run: string): 
     noted: noted !== undefined,
     atWork: Boolean(plan?.by && stillAtWork(plan.by)),
     swaps: Boolean(plan?.sections.length),
-    begun: found === own && new RevertProgress(own, run).begun,
+    // With its types in the database it goes in whole too: what takes files out takes those out.
+    begun:
+      noted?.definitionsOut !== undefined || (found === own && new RevertProgress(own, run).begun),
     swapped: swappedSections(config, run).length > 0,
   })
   if (first === 'wait') throw new StillFinishingError()
@@ -326,10 +413,12 @@ async function endUnfinished(
     by ? (await changes.itemsOf(by, { pages: true })).map(({ path }) => path) : [],
   )
   const swapped = swappedSections(config, run).length > 0
-  const never = (await changes.itemsOf(run, { pages: true })).filter(({ path }) => {
-    const at = path.startsWith(LEFT_OUT_PREFIX)
-      ? placeInSite(path.slice(LEFT_OUT_PREFIX.length))
-      : undefined
+  const never = (await changes.itemsOf(run, { pages: true })).filter((item) => {
+    const { path } = item
+    const at =
+      path.startsWith(LEFT_OUT_PREFIX) && stayedIn(item) === undefined
+        ? placeInSite(path.slice(LEFT_OUT_PREFIX.length))
+        : undefined
     return (
       at !== undefined &&
       !wentIn({
@@ -423,31 +512,103 @@ const takeUp = (db: Db, config: CromboloConfig, toFinish: ImportToFinish, own = 
     const plan = at && readPlan(at)
     if (!at || !plan) return undefined
     if (plan.by && stillAtWork(plan.by) && !(own && isThisProcess(plan.by))) return undefined
-    const held = plan.sections.length > 0 ? filesHeldBack(config) : undefined
+    const held =
+      plan.sections.length > 0
+        ? await heldBeside(db, config, (one) => one.run === toFinish.run)
+        : undefined
     if (held) throw new FilesHeldBackError(held, await currentSchemaState(db))
     writePlan(at, { ...plan, by: workMark() })
     return swapImport(db, config, toFinish)
   })
 
+const WAIT_TRIES = 5
+
 /**
- * Story 1322: puts in the folders of each import stopped while it swapped them, before another looks
- * at what the site has: until then the site's own files are in that import's folder alone.
+ * Puts in the files of each import left unfinished whose folder is here, before anybody looks at
+ * what the site has: until then its types are in the database alone (story 1284), and the site's own
+ * files may be in that import's folder alone (story 1322). Answers why it can't, if so. The caller
+ * holds `Schema`, so no other import of this process is at it.
  */
-export async function wholeFolders(db: Db, config: CromboloConfig): Promise<void> {
-  for (const one of await importsToFinish(db)) {
-    const own = join(runsDir(config), one.run)
-    const plan = readPlan(own)
-    if (!plan || plan.sections.length === 0 || swappedSections(config, one.run).length > 0) continue
-    if (!new RevertProgress(own, one.run).begun) continue
-    if (plan.by && stillAtWork(plan.by)) continue
-    const there = plan.schemaDir ? { ...config, schemaDir: plan.schemaDir } : config
+export async function wholeFolders(
+  db: Db,
+  config: CromboloConfig,
+  /** An import about to begin: what it puts in itself needn't go in first. */
+  next?: Omit<NotedImport, 'run' | 'at'>,
+  tries = WAIT_TRIES,
+): Promise<string | undefined> {
+  const noted = await withBundles(db, await importsToFinish(db))
+  /** One stopped as it swapped the folders goes in all the same. */
+  const coveredBy = (one: ImportToFinish) =>
+    next !== undefined &&
+    covering(next)(one) &&
+    !new RevertProgress(join(runsDir(config), one.run), one.run).begun
+  for (const one of noted) {
+    const dir = folderOf(config, one)
+    const plan = dir ? readPlan(dir) : undefined
+    const swaps = plan?.sections ?? []
+    const first = beforeFilesRead({
+      overtaken: overtakenBy(noted, one.run) || coveredBy(one),
+      definitionsOut:
+        one.definitionsOut !== undefined ||
+        swaps.some((section) => section === 'schema' || section === 'components'),
+      here: plan !== undefined,
+      swapped: swaps.length === 0 || swappedSections(config, one.run).length > 0,
+      elsewhere: Boolean(plan?.by && !isThisProcess(plan.by) && stillAtWork(plan.by)),
+    })
+    if (first === 'go') continue
+    if (first === 'refuse') return importFilesGone(one.run)
+    if (first === 'wait' || writingIn(db)) {
+      if (tries <= 1 || writingIn(db)) return importBeingFinished(one.run)
+      await Bun.sleep(50)
+      return wholeFolders(db, config, next, tries - 1)
+    }
+    const there = plan?.schemaDir ? { ...config, schemaDir: plan.schemaDir } : config
     try {
-      await takeUp(db, there, one)
+      await takeUp(db, there, one, true)
+    } catch (error) {
+      if (error instanceof FilesHeldBackError) return error.message
+      throw error
     } finally {
       leaveImport(config, one)
     }
   }
+  return undefined
 }
+
+/** Why types that an import brought aren't in the site's files yet, for whoever found them missing. */
+export async function typesComing(db: Db, config: CromboloConfig): Promise<string | undefined> {
+  const noted = await importsToFinish(db)
+  const one = noted.find(({ run, definitionsOut }) => definitionsOut && !overtakenBy(noted, run))
+  if (!one) return undefined
+  const words = folderOf(config, one) ? importBeingFinished(one.run) : importFilesGone(one.run)
+  return filesHeldBack(config) ?? `Nothing was changed: ${words}`
+}
+
+/**
+ * Why this server's files are held back, other than that the types of these imports aren't in them:
+ * to put those in, or to take them out again, is what brings the files up to date.
+ */
+export async function heldBeside(
+  db: Db,
+  config: CromboloConfig,
+  these: (one: ImportToFinish) => boolean,
+): Promise<string | undefined> {
+  const held = filesHeldBack(config)
+  if (held !== SERVER_BEHIND) return held
+  const out = (await importsToFinish(db)).filter((one) => one.definitionsOut)
+  if (!out.every(these)) return held
+  // With none out the files may be up to date already, and the next look at them will say so.
+  const wanted = out[0]?.definitionsOut ?? (await currentSchemaState(db))
+  if (filesAt(config, wanted)) return undefined
+  const before = out.length === 0 ? await beforeLeftOut(db) : undefined
+  return before && filesAt(config, before) ? undefined : held
+}
+
+/** Whether `next`, an import about to begin, would put in all that an earlier one has left. */
+export const covering =
+  (next: Omit<NotedImport, 'run' | 'at'>) =>
+  (one: NotedImport): boolean =>
+    overtakes({ ...next, run: '', at: '9999' }, one)
 
 export interface FailedImport {
   /** The database hasn't got its content: what it placed can go. */

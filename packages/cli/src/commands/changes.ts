@@ -69,6 +69,7 @@ export default class Changes extends BaseCommand {
           goLive?: { at: string }
           until?: string
           passedOver?: string[]
+          stayed?: string[]
           undoes?: { id: string; name: string | null }
           undoneBy?: { id: string; name: string | null }
         }>('GET', `changes/${args.change}`)
@@ -81,6 +82,8 @@ export default class Changes extends BaseCommand {
           this.say(`  unpublished again ${change.until.slice(0, 16).replace('T', ' ')}`)
         for (const name of change.passedOver ?? [])
           this.say(`  ${name}  passed over: deleted, or not live`)
+        for (const path of change.stayed ?? [])
+          this.say(`  left     ${path}, changed here while it was imported`)
         return { items: [], change }
       }
       if (flags.state) needsChangeStates(site)

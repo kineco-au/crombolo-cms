@@ -194,10 +194,17 @@ export async function unfiledTypes(db: Db, config: Site): Promise<string[]> {
 
 /** Whether the site's files are the definitions the database has. */
 export async function filesInStep(db: Db, config: Site): Promise<boolean> {
+  return filesAt(config, await currentSchemaState(db))
+}
+
+/** Whether they are the definitions of this state, as they were read into the database. */
+export function filesAt(
+  config: Site,
+  { hash, version }: { hash: string | null; version: string },
+): boolean {
   if (!existsSync(config.schemaDir)) return false
   const { set, problems } = loadSchemaDirectory(config.schemaDir, {
     componentsDir: config.componentsDir,
   })
-  const { hash, version } = await currentSchemaState(db)
   return problems.length === 0 && set.version === version && hashSchemaSet(set) === hash
 }
