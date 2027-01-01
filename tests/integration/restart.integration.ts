@@ -191,6 +191,119 @@ describe('restarting a supervised site, end to end', () => {
     expect(() => read('.crombolo/supervisor.json')).toThrow()
   }, 60_000)
 
+  test('packages that can’t be installed: the site starts without them, unless a route needs them (story 1328)', async () => {
+    const words = join(site(), 'extensions', 'words')
+    const waits = join(site(), '.crombolo', 'packages-wait.json')
+    const route = join(site(), 'components', 'routes', 'needs.ts')
+    const page = join(site(), 'components', 'content-types', 'contentPage.tsx')
+    const kept = readFileSync(page, 'utf8')
+    const needs = '"name": "words", "dependencies": { "not-there": "file:not-there" }'
+    mkdirSync(words, { recursive: true })
+    mkdirSync(dirname(route), { recursive: true })
+    writeFileSync(join(words, 'package.json'), `{ ${needs} }`)
+    writeFileSync(
+      join(words, 'bun.lock'),
+      `{ "lockfileVersion": 1, "workspaces": { "": { ${needs} } }, "packages": { "not-there": ["not-there@file:not-there", {}] } }`,
+    )
+    writeFileSync(waits, JSON.stringify({ folders: ['extensions/words'] }))
+    const stop = async () => {
+      proc?.kill()
+      await proc?.exited
+      proc = undefined
+    }
+    /** Written a moment after the banner. */
+    const supervised = async () => {
+      for (let i = 0; i < 40; i++) {
+        try {
+          return read('.crombolo/supervisor.json')
+        } catch {
+          await Bun.sleep(250)
+        }
+      }
+      throw new Error('No supervisor.json')
+    }
+    /** The home page's status once it is `status`, or as it is after `ms`. */
+    const answers = async (status: number, ms: number) => {
+      const until = Date.now() + ms
+      let got = 0
+      while (got !== status && Date.now() < until) {
+        got = (await fetch(url)).status
+        if (got !== status) await Bun.sleep(500)
+      }
+      return got
+    }
+    try {
+      await start()
+      expect(await healthy()).toBe(200)
+      expect((await fetch(url)).status).toBe(200)
+      expect(JSON.parse(readFileSync(waits, 'utf8')).installed).toBeUndefined()
+      await stop()
+
+      // A page's own code is read as it is first drawn, by the server that was running too.
+      await start()
+      writeFileSync(page, `import 'not-there'\n${kept}`)
+      expect(await answers(500, 40_000)).toBe(500)
+      await stop()
+      await start()
+      expect(await healthy()).toBe(200)
+      expect((await fetch(url)).status).toBe(500)
+      await stop()
+      writeFileSync(page, kept)
+
+      // The server that was running keeps the code it had; one that starts has none to keep.
+      await start()
+      expect((await fetch(url)).status).toBe(200)
+      const needing = `import 'not-there'\nimport { ok, route } from '@crombolo/crombolo/routes'\n\nexport const needs = route('/needs', { GET: () => ok('needs') })\n`
+      writeFileSync(route, needing)
+      expect(await answers(500, 20_000)).toBe(200)
+
+      // Asked to restart: with room for both, the old server isn't stopped; with none, it has gone.
+      const serving = await supervised()
+      const beside = await cli('restart')
+      expect(beside.code).not.toBe(0)
+      expect(beside.out).toContain('components/routes/needs.ts')
+      expect(beside.out).toContain('not-there')
+      expect((await supervised()).child).toBe(serving.child)
+      expect(await healthy()).toBe(200)
+      await stop()
+      rmSync(route)
+      await start({ CROMBOLO_MEMORY_LIMIT_MB: '1024' })
+      await supervised()
+      writeFileSync(route, needing)
+      const alone = await cli('restart')
+      expect(alone.code).not.toBe(0)
+      expect(alone.out).toContain('components/routes/needs.ts')
+      expect(alone.out).toContain('The site is stopped')
+      expect(await proc?.exited).not.toBe(0)
+      proc = undefined
+      const refused = Bun.spawn(['bun', CLI, 'start', '--keep-admin'], {
+        cwd: site(),
+        env: { ...environment(), NODE_ENV: 'production', PORT: '0' },
+        stdout: 'ignore',
+        stderr: 'pipe',
+      })
+      const timer = setTimeout(() => refused.kill(), 60_000)
+      const decoder = new TextDecoder()
+      let said = ''
+      for await (const chunk of refused.stderr) {
+        said += decoder.decode(chunk, { stream: true })
+        if (said.includes('Trying again in')) break
+      }
+      clearTimeout(timer)
+      const at = /(http:\S+) explains this while it retries/.exec(said)?.[1] ?? ''
+      const answered = at ? (await fetch(at)).status : said
+      refused.kill()
+      await refused.exited
+      expect(said).toContain('These views cannot serve')
+      expect(said).toContain('not-there')
+      expect(answered).toBe(503)
+    } finally {
+      await stop()
+      writeFileSync(page, kept)
+      for (const path of [words, route, waits]) rmSync(path, { recursive: true, force: true })
+    }
+  }, 300_000)
+
   test('on a small instance the old server stops first, having answered what it had', async () => {
     const config = join(site(), 'crombolo.config.ts')
     const kept = readFileSync(config, 'utf8')

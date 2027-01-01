@@ -171,6 +171,8 @@ export interface RequestScope {
   run<T>(fn: () => Promise<T>): Promise<T>
   /** Story 684: a write to Main run in a scope of its own, announced as Main's are. */
   main?: boolean
+  /** What its work has to tell the person beside the answer. */
+  notifications?: readonly EventMessage[]
 }
 
 export interface RouterOptions {
@@ -447,7 +449,10 @@ export class ManagementApiRouter {
       if (change) this.#onContentChange(change, principal)
     }
     const headers = new Headers(response.headers)
-    applyNotifications(headers, request.method, notifications)
+    applyNotifications(headers, request.method, [
+      ...notifications,
+      ...(response.ok ? (scope?.notifications ?? []) : []),
+    ])
     headers.set('cache-control', 'no-store')
     return new Response(response.body, { status: response.status, headers })
   }

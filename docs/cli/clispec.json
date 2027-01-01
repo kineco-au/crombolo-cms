@@ -32093,6 +32093,28 @@
           }
         },
         {
+          "name": "typesWithNoFile",
+          "type": "array",
+          "description": "each type with no file, which stays as it is, and the file --fix writes where nothing else in the files has changed (story 1285)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "alias",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "file",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        {
           "name": "unstatedSkip",
           "type": "array",
           "description": "each workflow whose file does not say publishersMaySkip, now off (story 671)",

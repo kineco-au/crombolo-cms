@@ -97,7 +97,7 @@ export async function onChange<T>(
   work: (site: WorkSite, change: ChosenChange) => Promise<T>,
 ): Promise<T & { where: string; change: { id: string; name: string } }> {
   const { openPlaces, workSite } = await import('./work-site.ts')
-  const site = await workSite(flags)
+  const site = await workSite(flags, { besideBroken: true })
   try {
     needsChangeActions(site)
     const change = changeAmong(await openPlaces(site), named, verb, site.where())
