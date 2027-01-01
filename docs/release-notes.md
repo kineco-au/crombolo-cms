@@ -114,6 +114,8 @@ Migrations: none.
   Let the site finish an import before undoing it: `crombolo health` stops naming it once it is whole.
 - **A workspace’s deletion of something moved since doesn’t say so (1302).** Where somebody else has published a move of a page, media item or Library item that your workspace deletes, the publish asks only whether to delete it, and then takes it from its new place. Seen on 0.117.1. 0.118.0 is to say where it went.
   Look at where the item is in Main before you accept the deletion. One moved to the recycle bin can be restored from there.
+- **Deleting an item for good takes a workspace’s edits of it too (1088).** Where a page, media item or Library item is deleted from the recycle bin, or the bin is emptied, what an open workspace had changed in that item is lost, and nobody is asked. Seen on 0.117.1. Meant for 0.119.0.
+  Before you delete something for good or empty the recycle bin, ask the people with open workspaces whether they have changed it.
 
 ## v0.117.0 — 2026-12-31
 
