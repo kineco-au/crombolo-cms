@@ -552,7 +552,7 @@ point at `docs/stories/`.
 
 ### The back office
 
-- **A banner doesn’t hide the row with *Save* (1346).** While the site was short of memory, or editing was paused, the banner across the top pushed the last row of the back office below the window. An administrator of a site short of memory couldn’t press *Save* with the mouse. The same is mended while viewing the back office as somebody else. 0.117.1 has the same fault. No migration.
+- **A banner doesn’t hide the row with *Save* (1346).** While the site was short of memory, or editing was paused, the banner across the top pushed the last row of the back office below the window. An administrator of a site short of memory couldn’t press *Save* with the mouse. The same is mended while viewing the back office as somebody else. 0.117.1 has the same fault: there, reach *Save* with Tab and press Enter. No migration.
 
 ### Hosting and upgrades
 
