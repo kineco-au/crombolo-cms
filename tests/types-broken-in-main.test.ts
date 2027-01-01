@@ -246,7 +246,7 @@ test('what is taken in beside a type that was broken, and what stops it (story 1
   expect(beside(worse, ['card'])).toMatchObject({ stops: [fileOf('asked')], left: [] })
   const breaks = type(
     'card',
-    'blockType',
+    'formType',
     '\n  compositions: [story],',
     "import { story } from './story.type.ts'\n",
   )
