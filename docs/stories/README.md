@@ -335,7 +335,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1200` | The ways into a workspace are one file (0.119.0) | should | L | backlog | 1197, 1184 |
 | `1201` | Extensions are started and stopped while the site runs by a file of their own (0.119.0) | should | M | backlog | 1186 |
 | `1202` | The document repository is modules behind one class (0.119.0) | should | L | backlog | 1186, 1088 |
-| `1339` | A restart leaves the running site whole until the new server takes over (0.118.0) | must | S | in progress | — |
 
 ### Epic S — Workspaces and changes
 
