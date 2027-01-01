@@ -146,7 +146,14 @@ describe(`an import that was cut short, taken by another site (${dialectUnderTes
 
         const first = named(await taken(run))
         if (folder === 'here')
-          expect(first.filter((path) => !isIn(were).includes(path))).toEqual([])
+          expect(first).toEqual(
+            // Stopped as its folders were being swapped, they are swapped in whole before the later one.
+            ['at step 2', 'at step 4'].includes(name)
+              ? Object.keys(ALL_IN)
+                  .filter((path) => path.startsWith('components/'))
+                  .sort()
+              : isIn(were).filter((path) => first.includes(path)),
+          )
         else expect(first.filter((path) => were[path] === null)).toEqual([])
         // What went in and was never listed is a change of its own, before the later import.
         const since = await changesSince(db, run)
