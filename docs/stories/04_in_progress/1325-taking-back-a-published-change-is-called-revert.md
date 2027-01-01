@@ -31,7 +31,7 @@ Asked for by the maintainer, 2027-01-01: "maybe we need to rename the publish un
 - [x] No screen, email or notice says *Undo* of a published change. A test reads the back office's words for it. `tests/published-change-is-reverted.test.ts` reads every string of the code and the packages' screens, and lists the sentences that may still say *undo*, each with what it is about.
 - [x] `crombolo revert` and its help say *revert* throughout. The commands, their flags, their exit codes and their JSON are as they were.
 - [x] The API, the webhooks and what an extension reads are as they were. Field names, states, codes and routes are untouched; the sentences in a refusal changed.
-- [ ] The guides, the walkthroughs in both languages and the docs say *revert* of a published change, in words approved by the maintainer.
+- [x] The guides, the walkthroughs in both languages and the docs say *revert* of a published change, in words approved by the maintainer.
 - [x] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`.
 - [x] The release notes say that *Undo* is now *Revert*.
 - [ ] When the release is cut, the other points under *Unreleased* have been read once, and each that says *undo* of something published says *revert*. The story closes only then.
