@@ -228,10 +228,10 @@ An import, compared with what the last import of the item left.
 
 ## If a workspace had one *Delete*
 
-Not decided. A workspace would have no recycle bin of its own: one *Delete*, which puts the item in Main’s bin at the publish. Nothing would be deleted for good by a publish, and undoing it in the workspace would bring the item back with the workspace’s own edits. Of the 114 rows of two that meet:
+Story 1323, for 0.119.0. A workspace has no recycle bin of its own: one *Delete*, which puts the item in Main’s bin at the publish. Nothing would be deleted for good by a publish, and undoing it in the workspace would bring the item back with the workspace’s own edits. Of the 114 rows of two that meet:
 
 - **5 go:** U11, W4, W6, W9 and M11. Each is there only because deleting for good comes out otherwise than binning. U11 still holds for the changes published before, for as long as they can be undone.
-- **2 come out otherwise:** T2, where the edits come back too, and U12, as only Main would delete from the bin.
+- **2 come out otherwise:** T2, where the edits come back too (story 1324, undo and redo by step), and U12, as only Main would delete from the bin.
 - **18 say the same with one word fewer,** “binned or deleted”: U15, U16, U32, U34, W5, W10, W11, W12, W13, T4, T6, M8, M9, M12, M24, M25, S6 and S7.
 
 Of the 20 rows of the first table none goes. `delete` keeps its half in the recycle bin, and `bin` is what *Delete* does.
@@ -240,8 +240,7 @@ Of the 20 rows of the first table none goes. `delete` keeps its half in the recy
 
 **To be decided:** M6, M8 and M31, each with what can be chosen.
 
-**The three differ for no reason of their own.** A binned branch is undone after one item of it was moved out, or binned by itself, since. For pages and media the undo goes on, leaves that item and names it (U30). For a Library folder it is refused (U31). It comes of how each is kept: what goes to the bin with a page has no row of its own in the change, and an item of
-a Library folder has one, so its later change counts as one in the way. Either can be made as the other:
+**The three differ for no reason of their own.** A binned branch is undone after one item of it was moved out, or binned by itself, since. For pages and media the undo goes on, leaves that item and names it (U30). For a Library folder it is refused (U31). It comes of how each is kept: what goes to the bin with a page has no row of its own in the change, and an item of a Library folder has one, so its later change counts as one in the way. Either can be made as the other:
 
 - **The Library as pages and media:** the undo passes over the later change of an item that only went with its folder, where that change moved it, and leaves and names it as it does a page. One that was changed there still stops it, as it stops a page’s.
 - **Pages and media as the Library:** the undo asks of each item that went along whether it was moved or binned since, and is refused if one was. The person then has to undo that first, though it is in nobody’s way.
