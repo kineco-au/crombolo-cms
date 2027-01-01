@@ -194,6 +194,7 @@ requests, only server-side and build-time front ends can call it.
 | `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094, 1189, 1192 |
 | `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
 | `1181` | Replacing a site is one operation (0.119.0) | should | M | backlog | 1095, 1119 |
+| `1326` | A second site takes a deletion and its undo of a page that had a draft (0.119.0) | should | S | backlog | 1302, 1123 |
 | `1338` | An import cut short in a container of its own is finished by another server (0.119.0) | should | M | backlog | 1284, 1295, 1322 |
 
 ### Epic L — Routing
@@ -405,7 +406,7 @@ it.
 | `1113` | An undo of a bin puts back the order inside what was binned | should | S | abandoned | superseded by 1150 |
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | in progress | 1114, 1120, 1121, 1122, 1126, 1149, 1151, 1222 |
 | `1273` | A Library folder is deleted in one step where nothing in it is in use (0.118.0) | must | M | in progress | 1119 |
-| `1302` | An undo made in a workspace leaves the bin, what the change made and the order as they were (0.118.0) | must | M | ready | 1119 |
+| `1327` | What a publish warns of is shown in the back office (0.119.0) | should | S | ready | 1302 |
 | `1291` | A deletion for good is not offered to another site (0.120.0) | could | S | ready | — |
 | `1308` | The site's own search settings are changed in Main (0.119.0) | should | S | ready | 1119 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
