@@ -59,6 +59,6 @@ An import of another bundle doesn't clear it, and the older one is still finishe
 - [x] `docs/content-transfer.md`, "Cut short", says that an import run in a container of its own has to keep `.crombolo/transfer` until it has ended, and that importing the same bundle again clears what it left.
 - [ ] A, B and D: criteria once they are decided.
 
-Shown by `import-cleared` on both databases, by the operation that `site import` and `site apply` run and the words that `health` says: its seven cases of behaviour fail without the change. The log's line is written and was not asserted.
+Shown by `import-cleared` on both databases, by the operation that `site import` and `site apply` run and the words that `health` says: its seven cases of behaviour fail without the change. An eighth reads the site's log: its line names the import that was cleared and the one that cleared it, and the case fails without that line.
 
 The commands are the ones there are: `crombolo site import`, `crombolo site apply` and `crombolo health`.
