@@ -267,3 +267,17 @@ test('Save pressed while a file is on its way goes on without it where it fails 
   expect(await danish()).toEqual({ there: true, file: undefined })
   expect(saves).toHaveLength(1)
 })
+
+test('an item left while Save waits for its file is not saved (story 1355)', async ({ page }) => {
+  await signIn(page)
+  const workspace = await workInWorkspace(page)
+  const key = await brochure(page, workspace, another())
+  const { saves, letGo, danish } = await savedEarly(page, workspace.headers, key)
+  await page.getByRole('link', { name: 'Library' }).click()
+  await page.getByRole('button', { name: 'Discard changes' }).click()
+  await expect(page).toHaveURL(/\/content\/library/)
+  letGo((route) => route.continue())
+  await page.waitForTimeout(1000)
+  expect(saves).toHaveLength(0)
+  expect((await danish()).there).toBe(false)
+})

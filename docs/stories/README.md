@@ -455,6 +455,7 @@ it.
 | `1352` | A page brought back from the recycle bin isn't shown as live in its history (0.119.0) | should | S | ready | 1151 |
 | `1354` | What is in the recycle bin doesn't keep a Library folder from being deleted (0.118.0) | must | S | in progress | 1273 |
 | `1355` | Save waits for a file that is on its way (0.118.0) | must | S | in progress | 581 |
+| `1356` | Save waits for any file that is on its way (0.119.0) | should | S | backlog | 1355 |
 
 ### Epic T — Types and templates
 

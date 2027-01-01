@@ -647,6 +647,7 @@ point at `docs/stories/`.
 
 - **The link to GitHub on *Home* can be read in Dark (1332).** It was dark blue on dark brown. The links on a workspace's approval have the same colour as the others there. No migration.
 - **A banner doesn’t hide the row with *Save* (1346).** While the site was short of memory, or editing was paused, the banner across the top pushed the last row of the back office below the window. An administrator of a site short of memory couldn’t press *Save* with the mouse. The same is mended while viewing the back office as somebody else. 0.117.1 has the same fault: there, reach *Save* with Tab and press Enter. No migration.
+- **Save waits for a file that is still uploading (1355).** In a media item that varies by language, *Save* pressed too early saved the item without the file, and the file was gone from the screen. No migration.
 
 ### Hosting and upgrades
 
@@ -873,6 +874,7 @@ point at `docs/stories/`.
 ### Known faults, not fixed in this release
 
 - **Some imports can still stop halfway (1350).** A site’s first content, an extension’s own content, an import that replaces the whole site, and some parts of a deploy are written straight to the live site. If the server stops during one, `crombolo health` says so and tells you what to do. From 0.119.0, every import will go in completely or not at all.
+- **A page saved while a file in one of its fields is still uploading is saved without it (1356).** The file shows in the field once it has arrived. Save again to keep it.
 
 ## v0.117.1 — 2026-12-31
 
