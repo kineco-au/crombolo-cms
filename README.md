@@ -12,6 +12,15 @@ when a site grows) and a Bun and TypeScript-based modern web platform, and comes
 Crombolo is in active development. What is built and what is planned are tracked as
 [stories](docs/stories/README.md).
 
+## How it works
+
+1. **Main is the live site. The only way to change it is to publish a workspace.**
+2. **A workspace is the site with a set of edits on top:** to pages, media, types, templates or code. Only those edits are held back.
+3. **Publishing applies all of a workspace's edits together, or none of them.**
+4. **If Main has changed the same thing since, you resolve that first.**
+5. **Once published, it's a change.** It's listed, and can be reverted as a whole.
+6. **Settings, such as users, languages and hostnames, are set directly and apply at once.** They're in no workspace and no change, and they stay on this site.
+
 ## Getting started
 
 This walks you from nothing to Harbourstone, a sample site for a coastal distillery,

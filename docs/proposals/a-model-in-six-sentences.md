@@ -1,6 +1,6 @@
 # A model in six sentences: a workspace before publishing, a change after, and a short list of settings
 
-**Status:** proposed · **Date:** 2027-01-01
+**Status:** accepted, all of it for 0.119.0 and built first (maintainer, 2027-01-01). The sentences as accepted are in `AGENTS.md` and the README, and differ from those below · **Date:** 2027-01-01
 
 Git is easy to hold in the head: a commit, a branch, a merge, and every file is treated alike. Crombolo asks
 more of a developer or an administrator than its subject needs. This proposes to write the model down in six
