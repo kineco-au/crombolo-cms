@@ -36,6 +36,8 @@ export type StopPoint =
   | 'backup:written'
   /** A restore has noted that it begins, or has put back the database, the files or the media. */
   | 'restore:step'
+  /** Who a workspace sent for approval asks is worked out, and nothing of it is written. */
+  | 'send:worked-out'
   /** A change to pages is written, and hasn't committed. */
   | 'content:written'
   /** A definition saved, moved or deleted in Main, or a language or address setting, is written and noted, and hasn't committed. */

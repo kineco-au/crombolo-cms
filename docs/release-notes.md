@@ -102,6 +102,9 @@ point at `docs/stories/`.
   No migration. An older site can't be changed with `--profile`, and the command says so.
 
   *Upgrading:* a script that removes a member type's field with `crombolo types property remove` or `--to` has to pass `--accept` where members have filled it in.
+- **A workspace sent for approval as somebody changes the workflows goes to the ones there are (1306).** Where a workflow was added, changed or removed in Settings in the moment a workspace was sent, the workspace waited on the workflows as they were before, and on one that was removed it waited under nothing. Who is asked is now worked out again, and the answer says who. No migration and no new command. `docs/workflows.md`.
+
+  *Upgrading:* a workspace that waits under a workflow you removed can be withdrawn by whoever sent it, and sent again or published.
 
 ### Changes and workspaces
 

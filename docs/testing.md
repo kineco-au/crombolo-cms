@@ -1563,6 +1563,7 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
 - `tests/definitions-waiting.test.ts` reads the site's files between such a stop and its end: by a sync, a command and a start (story 1097). It also has another process change them while a sync, a save or an upgrade is at work.
 - `tests/definitions-edit-whole.test.ts` has an edit of member types and workflows refused or stopped inside its save, and compares every definition file and the rows before and after. It also has it wait for whoever holds the pages and wants the members (story 1097).
   Its first test sees the page missed for a moment on the server beside, which is story 1268, and fails once it no longer is.
+- `tests/sent-as-workflows-change.test.ts` changes the workflows once it is worked out who a workspace sent for approval asks, at `send:worked-out` (story 1306).
 - `tests/definitions-stopped-halfway.test.ts` does it to everything else that saves files of Main (story 1097): a workflow, a definition's own code, a type made another kind, an import in Settings, a component, a middleware moved, an extension's types swept, and a site given its files.
 - `tests/public-files-published.test.ts` does it to a publish of public files and its undo (story 1221), and to one whose bytes got ready are gone.
 - `tests/commands-partly-restored.test.ts` (story 1230) kills a restore at each step, and holds that no command but the five that help reads or changes the site: every row and file is compared.
