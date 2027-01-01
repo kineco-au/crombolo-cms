@@ -602,6 +602,8 @@ function announcements(s: Awaited<ReturnType<typeof site>>) {
         .selectFrom('content_event')
         .select(['id', 'facts'])
         .where('kind', 'in', ['change-published', WORKSPACE_MERGED_KIND])
+        .orderBy('occurred_at')
+        .orderBy('create_date')
         .execute()
     ).map((e) => {
       const { webhook } = JSON.parse(String(e.facts)) as {
