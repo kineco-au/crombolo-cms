@@ -97,7 +97,7 @@ Each of these is a test in `tests/host-import.test.ts` (or where the host API's 
 - [x] `mainWorkspaceOnly` and `CROMBOLO_MAIN_WORKSPACE_ONLY` are gone from the code and the settings reference. A site that still sets it starts, and says once in its log that the setting does nothing now. *`tests/main-merge-only.test.ts`, “the setting it was”, and `tests/settings-list.test.ts`. The name is left where a site that still has it is told so, and in the answer older command lines read.*
 - [x] The `save-draft` of the publishing request in Main is refused the same way (`packages/server/src/publishing.ts`). *`tests/publishing.test.ts`, “Main takes none of a page’s, tried out or done”.*
 - [x] What no workspace holds is written to Main as before. *`tests/writers-to-main.test.ts`, `NOT_HELD` and `MAIN_TAKES`, and `tests/main-merge-only.test.ts`.*
-- [ ] A server of 0.117.0 beside one of 0.118.0 during an upgrade: what the older one writes to Main is said in the story, with what an operator must do, and the `beside` jobs pass.
+- [ ] A server of 0.117.0 beside one of 0.118.0 during an upgrade: what the older one writes to Main is said in the story, with what an operator must do, and the `beside` jobs pass. The `beside` jobs run in CI on the release commit only, so the story stays in progress with this one open until they have passed there; it doesn't hold the landing.
 - [ ] Tested on SQLite and Postgres.
 - [x] No new `crombolo` command: it refuses, and the commands are `1120`'s. No operation added: those that were done in Main are moved in `1124`. *None was added. The pairs and sequences are `1124`’s.*
 - [ ] Release notes, and `bun run generate`.

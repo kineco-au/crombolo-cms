@@ -835,4 +835,45 @@ for (const beside of [false, true])
       expect(await s.after()).toEqual({ ...IS, ...left, extra: true })
       expect((await s.newest()).kind).toBe('published-workspace')
     })
+
+    test('a type’s search fields are in the type, its file and what search engines are told, or in none', async () => {
+      const s = await site()
+      const type = (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))?.key
+      const made = await s.h.post(`${V1}/document`, {
+        documentType: { id: type },
+        parent: null,
+        ...saved('Words'),
+      })
+      expect(made.status, await made.clone().text()).toBe(201)
+      const page = made.headers.get('umb-generated-resource') as string
+      const live = await s.h.put(`${V1}/document/${page}/publish`, { publishSchedules: [] })
+      expect(live.status, await live.clone().text()).toBe(200)
+      const workspace = await s.open('Search', {})
+      const given = await s.h.call(`${BACKOFFICE}/crombolo/api/seo/type`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'crombolo-workspace': workspace },
+        body: JSON.stringify({ contentType: 'contentPage', seo: { description: 'title' } }),
+      })
+      expect(given.status, await given.clone().text()).toBe(200)
+      const found = async () => ({
+        ...(await s.started(async (h) => ({
+          type: (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.seo ?? null,
+          told:
+            (
+              await h.json<{ meta: { description: { value?: string } } }>(
+                `${BACKOFFICE}/crombolo/api/seo/preview?document=${page}`,
+              )
+            ).meta.description.value ?? null,
+          noted: (await new UnfinishedWorkRepository(h.server.db).all()).length,
+        }))),
+        file: /seo: \{[^}]*description: 'title'/.test(readFileSync(join(s.root, TYPE), 'utf8')),
+        prepared: s.prepared(s.root),
+      })
+      const none = { type: null, told: null, file: false, ...left }
+      const all = { type: { description: 'title' }, told: 'Words', file: true, ...left }
+      expect(await s.publish(workspace, 'publish:all-written'), s.answered()).toBe(true)
+      expect(await found()).toEqual(none)
+      expect(await s.publish(workspace, 'publish:to-place'), s.answered()).toBe(true)
+      expect(await found()).toEqual(all)
+    })
   })

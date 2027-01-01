@@ -5,10 +5,11 @@ import { join } from 'node:path'
 import { assertNodeMayWrite, TransferRunRepository } from '@crombolo/data'
 import { importSchema, syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
+import { changesOf, closeChanges } from './support/operation-site.ts'
 import { typesSavedAt } from './support/types-meanwhile.ts'
+import { undo } from './support/undone.ts'
 import { makeType, PAGE } from './support/workspace-definition-tries.ts'
-import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
+import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
 describe(`a server and its own site's types (${dialectUnderTest}, story 1046)`, () => {
   let s: OperationsSite
@@ -84,11 +85,12 @@ test(`an undo is taken though the types move on while it runs (${dialectUnderTes
     await closeChanges(s)
     await s.ok('PUT', `/document/${key}/move-to-recycle-bin`)
     const [change] = await changesOf(s)
+    const { change: undoing } = await undo(s.h, change as string)
     const { answer: undone, meanwhile } = await typesSavedAt(
       s.db,
       s.h.server.schema.nodeState,
       [TransferRunRepository.prototype, 'start'],
-      () => reverted(s, change as string),
+      () => s.send('POST', `${WORKSPACES}/${undoing?.key}/publish`, {}),
     )
     expect(`${undone.status} ${await undone.text()}`).toStartWith('200')
     expect(meanwhile).toBe(false)
