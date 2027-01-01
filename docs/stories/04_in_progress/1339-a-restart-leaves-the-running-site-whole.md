@@ -24,6 +24,8 @@ A server draws its pages from a copy of the components in `.crombolo/components`
 | Fails | As they were | 404 for about 12 ms |
 | Fails | Changed just before | 404 until somebody mended it |
 
+With the mend, on the same test and machine, every request in all four was answered 200 with the page as it should be. After the restart that failed, the old server went on with the page as it was, and the next restart took the new one.
+
 Tried on that tag, as what somebody can do meanwhile: `crombolo components check` names what would stop the start. After a failed restart, mending what it named and restarting again put the pages back at once. Taking the change back did not, without a restart.
 
 ## Plan
