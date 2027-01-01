@@ -39,6 +39,7 @@ import {
   type MemberCredentials,
   MemberRepository,
   TwoFactorRepository,
+  UnknownPropertyError,
   type ValueIntake,
   WriteRejectedError,
 } from '@crombolo/data'
@@ -240,6 +241,8 @@ export function createMemberPort(db: Db, options: MemberPortOptions = {}): Membe
   const failure = (error: unknown) => {
     if (error instanceof WriteRejectedError)
       return { ok: false as const, reason: error.message, status: 409 }
+    if (error instanceof UnknownPropertyError)
+      return { ok: false as const, reason: error.message, status: 400 }
     throw error
   }
 

@@ -1161,6 +1161,9 @@ and `members-held/member-groups` (list, `tree`, `items`, create, `{key}` read, r
 delete). Bodies and answers are the Management API's member and member group shapes; writes
 need access level `content`, are audited, and name the person in `Crombolo-Acting-For` as
 above (`members.actorsFrom`). Not offered by a site whose own members another site holds.
+`member-types-held` beside it (story 1282) says that `GET members-held/member-types` answers
+`{ items: [{ key, properties }] }`: each member type here by its key, and the aliases of its
+fields, its compositions' included.
 `member-groups-followed` beside it (story 850) says that a group renamed here is renamed in
 this site's own rules too.
 
@@ -2236,8 +2239,12 @@ names it, administrators included, and no group has it until someone gives it.
   `default`, a hosted-only command is refused, listing the profiles there are.
 - **A folder profile** on a single-site command runs the command as it would
   run in that folder, with the settings in that folder's `.env` and none of this
-  folder's (story 1264). What the shell itself sets holds for both. A hosted-only
-  command refuses one.
+  folder's (story 1264). What the shell itself sets holds for both, but for what only
+  one site can have: `CROMBOLO_DB`, `CROMBOLO_POSTGRES_URL`, `DATABASE_URL`,
+  `CROMBOLO_SQLITE_FILE` and `CROMBOLO_SECRET_KEY`. Where the shell sets one of those
+  and that folder's `.env` doesn't say the same, the command is refused before either
+  site is read: unset it for that command, or run the command in that folder. A
+  hosted-only command refuses one.
 - **`push` and `pull`** copy one site over another, `--from` and `--to`, each a
   profile and either a folder or hosted. `push` defaults `--from` to this
   folder's site and `--to` to the default; `pull` the other way round. Folder

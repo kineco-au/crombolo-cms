@@ -22,6 +22,7 @@ import {
   removeProfile,
 } from '../packages/cli/src/profiles/profiles-file.ts'
 import { command } from './support/command.ts'
+import { ownSettings } from './support/own-settings.ts'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -39,6 +40,7 @@ const temp = (name: string) => {
 function siteFolder(name: string): string {
   const dir = temp(name)
   writeFileSync(join(dir, 'crombolo.config.ts'), 'export default {}\n')
+  writeFileSync(join(dir, '.env'), ownSettings(process.env))
   return realpathSync(dir)
 }
 

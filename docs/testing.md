@@ -2038,6 +2038,7 @@ files, where the database plays no part.
 | `tests/definitions-waiting.test.ts` | so it is with a server that watches its files, and another beside it | sqlite | two processes at once hold off one another by `Schema` on Postgres; on SQLite it holds nothing between them, which is what is tried |
 | `tests/definitions-waiting.test.ts` | a save made while another process changes the files keeps both | sqlite | as the row above: on Postgres the other process waits for the save |
 | `tests/site-replace.test.ts` | goes through though a type is saved while it does, which waits for it (story 1069) | postgres | a replace has a connection of its own, and SQLite takes one write at a time: the save would keep the one process both run in from going on |
+| `tests/postgres-in-config-cli.test.ts` | the dialect said in the config alone | postgres | a site on SQLite says nothing in its config: that is the default (story 1289) |
 | `tests/cache-notify.test.ts` | SQLite (sqlite) | sqlite | SQLite has nothing to listen on: this proves appending notifies nobody, where Postgres's twin below proves it notifies |
 | `tests/cache-notify.test.ts` | two nodes over one database (postgres) | postgres | LISTEN/NOTIFY between two nodes is Postgres's; SQLite's nodes poll, which the row above covers |
 | `tests/concurrency.test.ts` | another node holding the lock times the wait out through Postgres itself | postgres | the wait is Postgres's `lock_timeout` on an advisory lock; SQLite's locks are in-process, proven by the rest of the file on both |

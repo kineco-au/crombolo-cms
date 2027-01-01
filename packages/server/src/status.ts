@@ -295,7 +295,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
 
   let db: Db | undefined
   try {
-    db = await connect({ file: config.sqliteFile })
+    db = await connect({ dialect: config.dialect, file: config.sqliteFile })
     status.database.reachable = true
     try {
       status.database.installed = (await readState(db)) !== INITIAL_STATE

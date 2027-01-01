@@ -4,7 +4,7 @@
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { keptAtLine, sourceState } from './members-source.js'
+import { keptAtLine, membersSource, sourceState } from './members-source.js'
 
 export default class CromboloMembersSourceNoticeElement extends UmbLitElement {
   static properties = { _answer: { state: true } }
@@ -21,6 +21,8 @@ export default class CromboloMembersSourceNoticeElement extends UmbLitElement {
     this.#stop = sourceState.subscribe((answer) => {
       this._answer = answer
     })
+    // Asked again each time the section opens: a member type may have been added there since.
+    membersSource().then((answer) => answer && sourceState.set(answer))
   }
 
   disconnectedCallback() {
@@ -31,7 +33,8 @@ export default class CromboloMembersSourceNoticeElement extends UmbLitElement {
   render() {
     const answer = this._answer
     if (!answer?.source) return nothing
-    return html`<p class="kept" data-mark="members-source">${keptAtLine(answer.source)}</p>`
+    return html`<p class="kept" data-mark="members-source">${keptAtLine(answer.source)}</p>
+      ${(answer.lacking ?? []).map((line) => html`<p data-mark="members-lacking">${line}</p>`)}`
   }
 
   static styles = css`

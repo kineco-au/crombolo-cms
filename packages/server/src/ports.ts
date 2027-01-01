@@ -142,11 +142,13 @@ import { createLogViewerPort } from './log-viewer.ts'
 import { logger } from './logging.ts'
 import { managedMemberPort } from './managed-members.ts'
 import { MediaFileStore } from './media-files.ts'
+import { memberTypesHere } from './member-types-held.ts'
 import {
   createRemoteMemberGroupPort,
   createRemoteMemberPort,
   groupNamesAt,
   type MembersSource,
+  offeringHeld,
   rulesFollowRenames,
 } from './members-remote.ts'
 import { createModelsBuilderPort } from './models-builder.ts'
@@ -969,7 +971,11 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       })
     deps.contentTypes = inWorkspaces(typePort('document'), (w) => typePort('document', w))
     deps.mediaTypes = inWorkspaces(typePort('media'), (w) => typePort('media', w))
-    deps.memberTypes = inWorkspaces(typePort('member'), (w) => typePort('member', w))
+    const memberTypePort = (workspace?: Workspace) => {
+      const port = typePort('member', workspace)
+      return options.membersSource ? offeringHeld(port, options.membersSource.client) : port
+    }
+    deps.memberTypes = inWorkspaces(memberTypePort(), memberTypePort)
     deps.dataTypes = inWorkspaces(createDataTypePort(db, schemaFiles(options.config)), (w) =>
       createDataTypePort(db, schemaFiles(options.config), inWorkspace(w)),
     )
@@ -991,7 +997,10 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
         renames: rulesFollowRenames(options.db, () => options.cache?.invalidate()),
         onChange: () => elsewhere.forgetGroups(),
       })
-      deps.members = createRemoteMemberPort(elsewhere.client, { validate: ownMembers.validate })
+      deps.members = createRemoteMemberPort(elsewhere.client, {
+        validate: ownMembers.validate,
+        types: memberTypesHere(options.db),
+      })
     } else {
       deps.memberGroups = createMemberGroupPort(options.db, {
         onChange: () => options.cache?.invalidate(),

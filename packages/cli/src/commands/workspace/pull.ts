@@ -45,6 +45,7 @@ export default class WorkspacePull extends BaseCommand {
     'from-env': Flags.string({ summary: 'its environment', helpValue: '<id>' }),
     yes: Flags.boolean({ summary: 'bring it, rather than only saying what would come' }),
   }
+  static override otherSite = 'from'
   static override access = 'site' as const
   static override section = 'site' as const
   static override spec = {
