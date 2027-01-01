@@ -428,7 +428,8 @@ describe('a database or a secret key that the shell names', () => {
       const ran = await run('deploy', ['pull', '--from', 'b', '--yes'], shellOf('b'))
       expect(ran.code, ran.all).toBe(ERROR_KINDS.refused.exitCode)
       expect(ran.all).toContain('keep their content in the same database')
-      expect(readdirSync(sites.at('deploy'))).toEqual([])
+      // The dry run's own working files are all there is.
+      expect(readdirSync(sites.at('deploy'))).toEqual(['.crombolo'])
     })
   })
 
