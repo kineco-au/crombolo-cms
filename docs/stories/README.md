@@ -415,7 +415,6 @@ it.
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
 | `1113` | An undo of a bin puts back the order inside what was binned | should | S | abandoned | superseded by 1150 |
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | in progress | 1114, 1120, 1121, 1122, 1126, 1149, 1151, 1222 |
-| `1273` | A Library folder is deleted in one step where nothing in it is in use (0.118.0) | must | M | in progress | 1119 |
 | `1327` | What a publish warns of is shown in the back office (0.119.0) | should | S | ready | 1302 |
 | `1341` | Conflicts are resolved, and not settled, wherever people read of them (0.119.0) | should | S | ready | 1333 |
 | `1291` | A deletion for good is not offered to another site (0.120.0) | could | S | ready | — |
