@@ -278,6 +278,9 @@ describe(`publishing what others wrote in a workspace (${dialectUnderTest})`, ()
   test('no other way of writing is open to them', async () => {
     const s = await shared()
     const page = await s.page('note', 'Terms')
+    const before = await s.opened('Before')
+    await s.ok(await s.edit(page, 'Main since', before, s.admin))
+    await s.published(before)
     const key = await s.opened('Work')
     await s.ok(await s.edit(page, 'Edited since', key, s.admin))
     expect((await s.edit(page, 'Theirs since', key, s.reviewer)).status).toBe(403)
@@ -294,7 +297,7 @@ describe(`publishing what others wrote in a workspace (${dialectUnderTest})`, ()
     // Rollback is a right of its own, and what it writes is theirs.
     await s.ok(back)
     expect(await s.refused(key)).toHaveLength(1)
-    expect(await s.state('document', page)).toBe('Terms: Published')
+    expect(await s.state('document', page)).toBe('Main: Published')
 
     const again = await s.opened('Again')
     await s.ok(await s.edit(page, 'Edited since', again, s.admin))
