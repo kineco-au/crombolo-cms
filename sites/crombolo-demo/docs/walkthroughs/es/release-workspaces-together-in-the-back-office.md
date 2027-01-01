@@ -11,7 +11,7 @@ Una versión (*release*) es un conjunto de espacios de trabajo que se publican j
 
 Permite que haya una página debajo de otra. Abre **Site**, después **Components**, y elige **Page** en **Content types**. Elige **Edit in workspace**. En **Settings**, elige **Choose** en **Allowed child node types**, marca **Page** y elige **Choose** otra vez. Elige **Save**. Elige **Publish** junto al nombre del espacio de trabajo y después **Publish** en la página que se abre.
 
-> Verás **Page** en la lista.
+> Verás que está *Published*. Ahora una página puede ir debajo de otra.
 
 ### Crea el primero
 

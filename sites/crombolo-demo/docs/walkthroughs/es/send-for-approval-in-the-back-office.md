@@ -25,7 +25,7 @@ Elige **Send for approval** junto al nombre del espacio de trabajo. Añade una n
 
 ### Cuando lo devuelven
 
-Quienes aprueban marcan cada cambio como **Accepted** o **Rejected**, con una nota. Abre **Changes** para verlos. Corrige lo rechazado, o usa **Undo change** para devolver un elemento a como está en Main, y vuelve a enviarlo.
+Quienes aprueban marcan cada cambio como **Accepted** o **Rejected**, con una nota. Abre el menú con el nombre del espacio de trabajo y elige **Changes (1)** para verlos. Corrige lo rechazado, o usa **Undo change** para devolver un elemento a como está en Main, y vuelve a enviarlo.
 
 ### Y ahora qué
 

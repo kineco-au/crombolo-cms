@@ -30,7 +30,7 @@ Changed your mind? **Withdraw** ends the request, and the workspace is yours to 
 
 ### When it is sent back
 
-The approvers mark each change **Accepted** or **Rejected**, and say why in the comments, where you can answer. Open **Changes** to see them. Fix what was rejected, or **Undo change** to put an item back as Main has it, then send it again.
+The approvers mark each change **Accepted** or **Rejected**, and say why in the comments, where you can answer. Open the menu with the workspace's name and choose **Changes (1)** to see them. Fix what was rejected, or **Undo change** to put an item back as Main has it, then send it again.
 
 ### Where next
 

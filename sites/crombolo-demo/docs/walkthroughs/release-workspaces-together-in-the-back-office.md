@@ -16,7 +16,7 @@ A release is a set of workspaces that go live together. Everything here is done 
 
 Let a page sit beneath another. Open **Site**, then **Components**, and choose **Page** under **Content types**. Choose **Edit in workspace**. On **Settings**, choose **Choose** under **Allowed child node types**, pick **Page**, and choose **Choose** again. Choose **Save**. Choose **Publish** beside the workspace's name, then **Publish** on the page that opens.
 
-> You'll see **Page** in the list.
+> You'll see it's *Published*. A page can now go under another.
 
 ### Make the first
 
