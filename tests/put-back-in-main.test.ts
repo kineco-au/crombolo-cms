@@ -143,6 +143,36 @@ const branch = (state: State, key: string) =>
     .map((item) => [item.name, item.parent, item.binned, item.live !== null])
     .sort(([one], [other]) => String(one).localeCompare(String(other)))
 
+/** What is at an item and below it, as both of two sites should have it. */
+const whole = (state: State, name: string, { key }: { key: (name: string) => string }) =>
+  [key(name), ...below(state, key(name))]
+    .flatMap((each) => state.get(each) ?? [])
+    .map(({ name: called, title, parent, binned, rule, file }) => ({
+      called,
+      title,
+      in: state.get(parent ?? '')?.name ?? null,
+      binned,
+      closed: rule !== null,
+      file: file?.replace(/^.*\//, '') ?? null,
+    }))
+    .sort((one, other) => one.called.localeCompare(other.called))
+
+/** Two sites that began alike, the second taking what the first did. */
+async function onTwo(
+  tree: Tree,
+  act: (here: ReturnType<typeof acting>, there: ReturnType<typeof acting>) => Promise<void>,
+) {
+  const here = acting(await sequenceSite(tree, REMOTE), tree)
+  const there = acting(await sequenceSite(tree, REMOTE), tree)
+  try {
+    await act(here, there)
+    await expectUndamaged(there.s.h)
+  } finally {
+    await here.s.close()
+    await there.s.close()
+  }
+}
+
 describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
   describe('copied', () => {
     for (const [tree, name] of [
@@ -265,29 +295,46 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
         }
       })
 
-      // Fails for `item` until story 1279: what is in it isn't sent with it.
-      if (tree !== 'pages')
-        test(`${tree}: ${name} is made again, with what is below it, where it was deleted`, async () => {
-          const here = acting(await sequenceSite(tree, REMOTE), tree)
-          const there = acting(await sequenceSite(tree, REMOTE), tree)
-          try {
-            await here.bin(name)
-            await there.bin(name)
-            await there.emptyBin()
-            const change = await here.changeOf(() => here.restore(name, from), RESTORED)
-            await there.apply(await here.take(change.id))
-            const [mine, theirs] = [await here.state(), await there.state()]
-            const names = (state: State, key: string) =>
-              branch(state, key)
-                .map((item) => item?.[0])
-                .sort()
-            expect(names(theirs, there.key(name))).toEqual(names(mine, here.key(name)))
-            await expectUndamaged(there.s.h)
-          } finally {
-            await here.s.close()
-            await there.s.close()
-          }
-        })
+      test(`${tree}: ${name} is made again, with what is below it, where it was deleted`, () =>
+        onTwo(tree, async (here, there) => {
+          await here.bin(name)
+          await there.bin(name)
+          await there.emptyBin()
+          const change = await here.changeOf(() => here.restore(name, from), RESTORED)
+          await there.apply(await here.take(change.id))
+          expect(whole(await there.state(), name, there)).toEqual(
+            whole(await here.state(), name, here),
+          )
+          // Undone here, it is in the bin whole on both.
+          expect(await here.undo(change.id)).toBe('')
+          const [undone] = await here.changes()
+          await there.apply(await here.take(undone?.id as string))
+          const inBin = whole(await here.state(), name, here)
+          expect(inBin.every(({ binned }) => binned)).toBe(true)
+          expect(whole(await there.state(), name, there)).toEqual(inBin)
+        }))
+
+      test(`${tree}: ${name} taken without what is below it is whole once it is restored again`, () =>
+        onTwo(tree, async (here, there) => {
+          await here.bin(name)
+          await there.bin(name)
+          await there.emptyBin()
+          const change = await here.changeOf(() => here.restore(name, from), RESTORED)
+          // As a site kept it before story 1279.
+          await here.s.db.q
+            .deleteFrom('content_transfer_change')
+            .where('run_id', '=', change.id)
+            .where('node_key', '!=', here.key(name))
+            .execute()
+          await there.apply(await here.take(change.id))
+          const binned = await here.changeOf(() => here.bin(name), 'edit')
+          await there.apply(await here.take(binned.id))
+          const again = await here.changeOf(() => here.restore(name, from), RESTORED)
+          await there.apply(await here.take(again.id))
+          expect(whole(await there.state(), name, there)).toEqual(
+            whole(await here.state(), name, here),
+          )
+        }))
     }
 
     for (const tree of ['media', 'library'] as const)
