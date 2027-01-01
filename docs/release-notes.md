@@ -109,7 +109,9 @@ Migrations: none.
 - **Publishing a workspace that made, renamed or deleted a blueprint sends a page’s webhooks (1311).** `Crombolo.ContentSaved` goes out for a blueprint made or renamed and `Crombolo.ContentDelete` for one deleted, each with the blueprint’s key as `Id` and nothing to say it is a blueprint. Nobody is e-mailed, and a blueprint saved in Main sends nothing. Since 0.70.0. Meant for 0.118.0, where a blueprint sends none of them.
   A program that takes these webhooks should look the `Id` up before acting on it: a blueprint’s key isn’t a page’s.
 - **A change that a stopped server cut short while it was being staged can put a newer file live under the older change (1318).** It takes a staging, a pull or push between linked workspaces, or an import, into a workspace that already holds another file for the same media item. If the server stops after the new file has taken the place of the one the workspace held, and before the staging is saved, the workspace keeps the older change and holds the newer file. Publishing that workspace then puts the newer file live, names the item under the older change, and says nothing of it. Since 0.105.0 by the code, seen on 0.117.1. Meant for 0.118.0.
-  After a server stops during one of these, don’t publish that workspace: discard it, and stage, pull or import into a new one.
+  After a server stops during one of these, run the same command again before that workspace is published, which puts it right (tried with `crombolo changes stage`). Or discard the workspace, and stage, pull or import into a new one.
+- **An import that was cut short and then undone can have its files put in place afterwards (1322).** The undo puts the content back, but the import’s own note stays. A server that still has the import’s folder, or gets it back, then puts its templates and other files in place, and nothing says so. `crombolo health` goes on naming the import. Since 0.117.0 by the code, seen on 0.117.1. Meant for 0.118.0.
+  Let the site finish an import before undoing it: `crombolo health` stops naming it once it is whole.
 
 ## v0.117.0 — 2026-12-31
 
