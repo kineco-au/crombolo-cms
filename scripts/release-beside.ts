@@ -32,6 +32,7 @@ import { administrator, answered, NPM, packAll, packedRegistry } from './packed-
 import { declaredCompatibility, UMBRELLA_MANIFEST } from './release-compatibility.ts'
 
 const API = managementApiPath(DEFAULT_BACKOFFICE_PATH)
+const WORKSPACES = `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/workspaces`
 
 interface Page {
   values: Array<{ alias: string; culture: string | null; segment: string | null; value: unknown }>
@@ -40,9 +41,19 @@ interface Page {
   documentType: { id: string }
 }
 
-/** An editor on one server: pages made, changed and published through its Management API. */
-async function editor(node: Node) {
-  const call = await administrator(node.url, PASSWORD)
+/**
+ * An editor on one server: pages made, changed and published through its Management API, in a
+ * workspace from 0.118.0 on, as Main takes them from nothing else.
+ */
+async function editor(node: Node, release: string) {
+  const inMain = compareVersions(release, '0.118.0') < 0
+  const signedIn = await administrator(node.url, PASSWORD)
+  let workspace: string | undefined
+  const call = (path: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers)
+    if (workspace) headers.set('crombolo-workspace', workspace)
+    return signedIn(path, { ...init, headers })
+  }
   const json = (method: string, body: unknown, headers: Record<string, string> = {}) => ({
     method,
     headers: { 'content-type': 'application/json', ...headers },
@@ -52,14 +63,26 @@ async function editor(node: Node) {
     const response = await answered(await call(`${API}/document/${key}`), 200)
     return { etag: response.headers.get('etag'), page: (await response.json()) as Page }
   }
-  const publish = async (key: string) =>
-    answered(
-      await call(
-        `${API}/document/${key}/publish`,
-        json('PUT', { publishSchedules: [{ culture: null }] }),
-      ),
-      200,
-    )
+  const published = async (does: () => Promise<string>): Promise<void> => {
+    if (inMain) {
+      const key = await does()
+      await answered(
+        await call(
+          `${API}/document/${key}/publish`,
+          json('PUT', { publishSchedules: [{ culture: null }] }),
+        ),
+        200,
+      )
+      return
+    }
+    const opened = await call(WORKSPACES, json('POST', { name: `Beside ${Date.now()}` }))
+    if (!opened.ok) await answered(opened, 201)
+    const { key } = (await opened.json()) as { key: string }
+    workspace = key
+    await does()
+    workspace = undefined
+    await answered(await call(`${WORKSPACES}/${key}/publish`, json('POST', { accept: [] })), 200)
+  }
   const titled = (page: Page, title: string) => [
     ...page.values
       .filter((v) => v.alias !== 'title')
@@ -76,43 +99,37 @@ async function editor(node: Node) {
     /** A page under `parent`, of its type, published. */
     async add(parent: string, name: string, title: string): Promise<void> {
       const { page } = await read(parent)
-      const made = await answered(
-        await call(
-          `${API}/document`,
-          json('POST', {
-            documentType: { id: page.documentType.id },
-            template: page.template,
-            parent: { id: parent },
-            values: titled({ ...page, values: [] }, title),
-            variants: [{ culture: null, segment: null, name }],
-          }),
-        ),
-        201,
-      )
-      await publish(made.headers.get('umb-generated-resource') as string)
+      await published(async () => {
+        const made = await answered(
+          await call(
+            `${API}/document`,
+            json('POST', {
+              documentType: { id: page.documentType.id },
+              template: page.template,
+              parent: { id: parent },
+              values: titled({ ...page, values: [] }, title),
+              variants: [{ culture: null, segment: null, name }],
+            }),
+          ),
+          201,
+        )
+        return made.headers.get('umb-generated-resource') as string
+      })
     },
     async change(key: string, title: string): Promise<void> {
-      const { etag, page } = await read(key)
-      await answered(
-        await call(
-          `${API}/document/${key}`,
-          json(
-            'PUT',
-            {
-              template: page.template,
-              values: titled(page, title),
-              variants: page.variants.map(({ culture, segment, name }) => ({
-                culture,
-                segment,
-                name,
-              })),
-            },
-            etag ? { 'if-match': etag } : {},
-          ),
-        ),
-        200,
-      )
-      await publish(key)
+      await published(async () => {
+        const { etag, page } = await read(key)
+        const body = {
+          template: page.template,
+          values: titled(page, title),
+          variants: page.variants.map(({ culture, segment, name }) => ({ culture, segment, name })),
+        }
+        await answered(
+          await call(`${API}/document/${key}`, json('PUT', body, etag ? { 'if-match': etag } : {})),
+          200,
+        )
+        return key
+      })
     },
   }
 }
@@ -171,7 +188,7 @@ async function tryBeside(candidate: string, older: string, server: string): Prom
         return [api, await started(before.start('web'))] as [Node, Node]
       },
     )
-    const old = await editor(oldServer)
+    const old = await editor(oldServer, older)
     const home = await step(`${older} publishes a page and serves it`, async () => {
       const key = await old.home()
       await old.add(key, 'Before', 'Published before')
@@ -238,7 +255,7 @@ async function tryBeside(candidate: string, older: string, server: string): Prom
       )
     await step(`${older} serves what ${candidate} publishes beside it`, async () => {
       const newServer = await started(after.start('api'))
-      await (await editor(newServer)).add(home, 'Beside', 'Published beside')
+      await (await editor(newServer, candidate)).add(home, 'Beside', 'Published beside')
       published.push(['/beside', 'Published beside'])
       await serves(oldRenderer, '/beside', 'Published beside')
     })
@@ -259,7 +276,7 @@ async function tryBeside(candidate: string, older: string, server: string): Prom
     await step(`${older}'s server restarts on the upgraded database and publishes`, async () => {
       await stopped(oldServer)
       oldServer = await started(before.start('api'))
-      await (await editor(oldServer)).add(home, 'Last', 'Published last')
+      await (await editor(oldServer, older)).add(home, 'Last', 'Published last')
       await serves(oldRenderer, '/last', 'Published last')
     })
   } finally {
