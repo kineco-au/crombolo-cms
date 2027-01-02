@@ -349,6 +349,7 @@ function oncePublished(items: readonly Placed[]): Placed[] {
   const last = goesLast(items)
   return [...items].sort(
     (a, b) =>
+      a.node.treeGroup - b.node.treeGroup ||
       Number(last(a)) - Number(last(b)) ||
       a.at - b.at ||
       Number(a.as === 'main') - Number(b.as === 'main') ||
@@ -370,11 +371,13 @@ export function backAmong(
   const before = new Set(mains.slice(0, place))
   const rest = oncePublished(others)
   const last = goesLast(others)
-  let left = rest.filter((item) => isMains(item) && before.has(item.node.id)).length
-  let index = 0
+  // Media folders are listed before the files beside them.
+  const beside = ({ node: each }: Placed) => each.treeGroup === node.treeGroup
+  let left = rest.filter((i) => isMains(i) && beside(i) && before.has(i.node.id)).length
+  let index = rest.filter((item) => item.node.treeGroup < node.treeGroup).length
   for (; left > 0; index++) if (isMains(rest[index] as Placed)) left--
   // What the workspace put first there stays first.
-  for (let next = rest[index]; next && !isMains(next); next = rest[++index])
+  for (let next = rest[index]; next && beside(next) && !isMains(next); next = rest[++index])
     if (last(next) || next.at > place) break
   const back: Placed = { node, as: 'main', at: node.sortOrder }
   const order = rest.toSpliced(index, 0, back)
