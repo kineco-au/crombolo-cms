@@ -164,6 +164,7 @@ Smaller fixes:
 - items come back in their order, and a refused revert says what is different (1302)
 - an item undone in a workspace goes back to its place (1159, 1163)
 - reverting a restore gives the page its name back (1312)
+- a deletion can be reverted while a workspace holds the same item, imported again (1016)
 - an order of more than 10,000 items is recorded whole, from now on (1215)
 
 ### The recycle bin

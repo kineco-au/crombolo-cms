@@ -733,7 +733,7 @@ a bundle to another site names the top one alone, as before. The top one's own i
 The revert makes each again under its own key, parents first, and publishes what was live. `whatComesBack` in `change-undo-below.ts` decides,
 and `left` in the preview and the answer says, in sentences ready to show, what does not come back:
 
-- **made again since under its key:** it is left as it is, wherever it is, and what was below it comes back beneath it there;
+- **made again since under its key:** it is left as it is, wherever it is, and what was below it comes back beneath it there. One that only a workspace has made again isn't there in Main, so the deletion is undone, and that workspace's is published as a change to it (story `1016`);
 - **in the recycle bin by itself,** though it came from there: it is left in it;
 - **a media item whose file is gone:** its time was up, or it was deleted permanently (story 943). Nothing is made without its own file. Where nothing else would come back, the revert is refused with that sentence;
 - **what is below one of these** that isn't back;
