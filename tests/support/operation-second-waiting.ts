@@ -165,25 +165,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // The same: what the undo couldn't put back here, a workspace having it, comes out of the bin there.
-    story: 1078,
-    fault: /^carried: .* is there, out of the bin$/,
-    after: [/ published: import/, / published: (bin|delete)/, / published: undo/],
-    kept: [
-      {
-        name: 'carried: an import deleted, and that undone after a workspace imported',
-        trees: ['pages'],
-        asked: true,
-        steps: [
-          'published: import Deep',
-          'published: delete Deep',
-          'another: import Down',
-          'published: undo step 2',
-        ],
-      },
-    ],
-  },
-  {
     // What was deleted before what it was in comes out of the bin with it there.
     story: 1078,
     fault: /^carried: .* is there, out of the bin$/,

@@ -2129,5 +2129,17 @@ export const KEPT: readonly Kept[] = [
       'published: publish the undo of step 2',
     ],
   },
+  {
+    name: 'carried: an import deleted, and that undone after a workspace imported (1016)',
+    trees: ['pages'],
+    carried: true,
+    asked: true,
+    steps: [
+      'published: import Deep',
+      'published: delete Deep',
+      'another: import Down',
+      'published: undo step 2',
+    ],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]
