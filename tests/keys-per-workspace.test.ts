@@ -176,6 +176,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   },
   'packages/data/src/schema/pruned-permissions.ts': { count: 2, why: 'permission keys, not nodes' },
   'packages/data/src/search.ts': { count: 1, why: 'checks a hit still exists; either row will do' },
+  'packages/data/src/repositories/workspace-until.ts': {
+    count: 1,
+    why: "what was deleted and is live again under its key: Main's only, workspace_id IS NULL, as that is what the change takes down",
+  },
   'packages/data/src/repositories/workspace-twins.ts': {
     count: 3,
     why: "workspaces' own copies of what Main has, workspace_id IS NOT NULL, each beside Main's, workspace_id IS NULL",
