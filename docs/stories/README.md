@@ -408,7 +408,7 @@ it.
 | `1347` | A revert with later changes opens a workspace to resolve them in (0.119.0) | should | L | backlog | 1119, 1302, 1325, 1333 |
 | `1324` | What is done in a workspace is undone and redone one step at a time (0.119.0) | should | L | backlog | 1087, 1325 |
 | `1323` | A workspace has one Delete, and no recycle bin (0.119.0) | should | L | backlog | 1087, 1324 |
-| `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | backlog | 939, 949, 950, 953, 1124, and every other story of the release |
+| `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | in progress | 939, 949, 950, 953, 1124, and every other story of the release |
 | `1102` | Undoing a change and undoing an import are set side by side (0.119.0) | should | S | backlog | 1089 |
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
 | `1113` | An undo of a bin puts back the order inside what was binned | should | S | abandoned | superseded by 1150 |
@@ -419,7 +419,6 @@ it.
 | `1308` | The site's own search settings are changed in Main (0.119.0) | should | S | ready | 1119 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
 | `1123` | The rules for a draft in Main are taken out (0.119.0) | must | L | backlog | 1119, 1121, 1122 |
-| `1325` | Taking back a published change is called Revert (0.118.0) | should | M | in progress | 1119 |
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | in progress | 1118, 1119, 1121, 1122, 1149 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.119.0) | should | S | backlog | 1076, 1078, 1119, 1124 |

@@ -225,7 +225,7 @@ Smaller fixes:
 
 - **A type that is broken in Main stops no other type being saved, and can be mended in a workspace (1285).** *Health Check* names a type file that would stop the site's next start.
 - **Changes to types, languages and templates are no longer lost if the server stops while saving (1097).** The site finishes them.
-- **A type can take the name another leaves in the same publish (1251).** That was a server error. Undoing a change that swapped the names of two fields no longer puts values in the wrong ones.
+- **A type can take the name another leaves in the same publish (1251).** That was a server error. Reverting a change that swapped the names of two fields no longer puts values in the wrong ones.
 - **A hosted site's user groups, workflows and member types are set from the command line (1255, 1256),** with `--profile`, by an administrator, at once. Bring a group changed so into the site's code, or the next deploy puts the old one back.
 - **A user group that another names as its owner can't be deleted (1255).** From 0.63.0 the site then didn't start at its next new version.
 - **A member type's field that members have filled in is removed only once that is accepted (1256).**

@@ -27,10 +27,28 @@ A night's run on the same commit counts as one of the three.
 
 Nothing is changed in the workflow and no test is added. **What may break:** nothing. **Its time:** a run takes up to two hours, so a day where nothing is found. The last story of the release to close. Size S.
 
+## As it was decided since
+
+- **2027-01-02, the maintainer:** one clean run on each database, on the final code, in place of three. After that a find stops the release only if it loses content, opens access or is a fault 0.117.2 doesn't have. Any other goes into 0.118.1, on the waiting lists under its story, with a line under the known faults where the notes don't cover it.
+- **2027-01-02, the maintainer:** no full suite here before the push. CI runs it on both databases on the release commit.
+
+## Runs
+
+On `37d11558d`, 2027-01-02, twenty minutes each, with the second site and the recycle bin:
+
+| Database | Seed | Sequences | Found |
+|---|---|---|---|
+| SQLite | 627020000 | 4,779 | nothing new |
+| Postgres | 628020000 | 1,117 | nothing new |
+
+Some ended at faults already listed under `1078` to `1081`. What came after is words, and the merge into the release's branch.
+
+The runs before them that day found six, and five are fixed: 442321285, 154201940, 998233972, 625020300 and 626020509. The sixth, 625023781, waits under `1078`.
+
 ## Acceptance criteria
 
-- [ ] Before 0.118.0 is released, with every story in it merged: three runs of the sequences in a row find nothing, each at least twenty minutes on SQLite and twenty on Postgres from new seeds, with the second site of `1049`. Their addresses and the commit are written here.
-- [ ] Any fault, in Crombolo or in the rules, is fixed and starts the count again; none is put on the list, and `operation-pairs-waiting.ts` and `operation-second-waiting.ts` are empty when it starts.
-- [ ] One of the runs on each database is with the second site and with the recycle bin, its days passing too (`1155`). A fault it finds in a restore carried to another site is `1153`’s, in 0.119.0: it gets a line under the known faults of the release notes and doesn’t start the count again, unless something is lost by it, which is fixed.
-- [ ] The full suites pass on the same code.
-- [ ] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`: it is runs of what is there.
+- [x] Before 0.118.0 is released, with every story in it merged: one run of the sequences on each database finds nothing new, at least twenty minutes each from new seeds, with the second site of `1049`. Their seeds and the commit are written here.
+- [x] A find that loses content, opens access or isn't in 0.117.2 is fixed, and the run is made again. Any other is on the waiting lists with its story.
+- [x] The runs are with the second site and with the recycle bin, its days passing too (`1155`).
+- [ ] The full suites pass on the same code. *(CI on the release commit.)*
+- [x] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`: it is runs of what is there.
