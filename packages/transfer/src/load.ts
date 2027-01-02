@@ -80,7 +80,7 @@ export interface LoadedBundle {
    * content-only bundle, which is every version 1 bundle.
    */
   files: Map<string, string>
-  /** Story 1372: an extension's user groups and languages, which aren't among `files`. */
+  /** Story 1372: an extension's user groups, languages and workflows, which aren't among `files`. */
   leftOut?: ReadonlyMap<string, string>
   /** The sealed people, when the bundle carries any: opened by `openBundle`. */
   people?: { block: PeopleBlock; files: Map<string, Uint8Array> }
@@ -744,7 +744,9 @@ export function loadBundle(dir: string): LoadedBundle {
   // its views are its package's.
   if (
     manifest.bundleType === 'extension' &&
-    (manifest.carries?.components ?? []).some((path) => !EXTENSION_DEFINITION.test(path))
+    (manifest.carries?.components ?? []).some(
+      (path) => !EXTENSION_DEFINITION.test(path) && !extensionLeavesOut(path),
+    )
   )
     problems.push({
       file: MANIFEST_FILE,

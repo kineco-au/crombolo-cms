@@ -696,7 +696,7 @@ export interface ContentCheckResult {
   signatureWarning?: string
   /** Story 1222: for a replace, the site's own member types, user groups and workflows it leaves. */
   left?: LeftHere[]
-  /** Story 1372: an extension's user groups and languages, by name, which no site takes. */
+  /** Story 1372: an extension's user groups, languages and workflows, by name, which no site takes. */
   extensionLeftOut?: string[]
   /** Story 946: the languages the file has and the site lacks, to add before it comes in. */
   missingLanguages?: MissingLanguage[]
@@ -1193,7 +1193,7 @@ export interface ContentImportResult {
   notStaged?: string[]
   /** Story 1222: the site's member types, user groups and workflows that the file has otherwise, left as they are. */
   left?: LeftHere[]
-  /** Story 1372: an extension's user groups and languages, by name, which no site takes. */
+  /** Story 1372: an extension's user groups, languages and workflows, by name, which no site takes. */
   extensionLeftOut?: string[]
   /** Story 695: what a workflow covers in it, as the check names it. */
   covered?: CoveredPage[]

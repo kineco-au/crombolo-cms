@@ -1,4 +1,4 @@
-/** Story 1372: an extension's user groups and languages are left out and named, whichever way it is installed. */
+/** Story 1372: an extension's user groups, languages and workflows are left out and named, whichever way it is installed. */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   existsSync,
@@ -14,6 +14,7 @@ import {
   ContentTypeRepository,
   type Db,
   LanguageRepository,
+  readWorkflows,
   UserGroupRepository,
 } from '@crombolo/data'
 import {
@@ -29,6 +30,7 @@ import {
   type BundleFile,
   type ContentSet,
   exportBundle,
+  extensionLeavesOut,
   writeBundle,
   writeBundlePackage,
 } from '@crombolo/transfer'
@@ -97,6 +99,24 @@ export const enUS = language({ iso: 'en-US', name: 'English (United States)'${ma
 export const daDK = language({ iso: 'da-DK', name: 'Danish'${main === 'daDK' ? ', default: true' : ''} })
 `,
 })
+const workflowFile = (folder = 'components/workflows'): BundleFile => ({
+  path: `${folder}/probeFlow.ts`,
+  text: `import { workflow } from '@crombolo/crombolo/schema'
+import { probePage } from '${'../'.repeat(folder.split('/').length - 1)}content-types/probePage.type.ts'
+
+export const probeFlow = workflow({
+  name: 'Brought flow',
+  appliesTo: { branches: [], contentTypes: [probePage] },
+  publishersMaySkip: true,
+  selfApproval: 'allowed',
+  comments: 'optional',
+  unpublish: false,
+  onChange: 'restart',
+  stages: [{ alias: 'one', name: 'One', approvers: ['editor'] }],
+})
+`,
+})
+
 let empty: ContentSet
 beforeAll(async () => {
   const source = await signedInServer()
@@ -250,6 +270,7 @@ async function rights(db: Db) {
     languages: (await new LanguageRepository(db).all()).map(
       ({ isoCode, isDefault }) => `${isoCode}${isDefault ? '*' : ''}`,
     ),
+    workflows: (await readWorkflows(db)).map(({ workflow }) => workflow.name),
   }
 }
 const typeCame = async (db: Db) =>
@@ -262,12 +283,13 @@ const filesOf = (root: string) =>
         .filter((file) => /user-groups|languages/i.test(file))
     : []
 
-const LEFT = 'Left out, as an extension brings no user group or language: '
+const LEFT = 'Left out, as an extension brings no user group, language or approval workflow: '
 const WIDE = 'the user group "Brought by an extension" (probeWide)'
 const EDITOR = 'the user group "Brought by an extension" (editor)'
 const LANGUAGES = 'the language "English (United States)" (en-US) and the language "Danish" (da-DK)'
-const BOTH = [group('probeWide'), languagesFile('daDK')]
-const BOTH_SAID = `${LEFT}${WIDE}, ${LANGUAGES}.`
+const WORKFLOW = 'the approval workflow "Brought flow" (probeFlow)'
+const ALL = [group('probeWide'), languagesFile('daDK'), workflowFile()]
+const ALL_SAID = `${LEFT}${WIDE}, ${LANGUAGES.replace(' and ', ', ')} and ${WORKFLOW}.`
 
 const localAdmin = (s: Pick<Site, 'db' | 'h'>) =>
   localBundleAdmin(s.db, s.h.server.config, { extensionLock: null })
@@ -301,6 +323,26 @@ describe(`from a file (${dialectUnderTest})`, () => {
     'languages with another default': {
       files: [languagesFile('daDK')],
       says: `${LEFT}${LANGUAGES}.`,
+    },
+    'a new workflow': { files: [workflowFile()], says: `${LEFT}${WORKFLOW}.` },
+    'a workflow in a folder of its own': {
+      files: [workflowFile('components/workflows/deep')],
+      says: `${LEFT}${WORKFLOW}.`,
+    },
+    'a workflow in a folder of another casing': {
+      files: [workflowFile('components/Workflows')],
+      says: `${LEFT}${WORKFLOW}.`,
+    },
+    'a workflow the site has a file of': {
+      files: [workflowFile()],
+      says: `${LEFT}${WORKFLOW}.`,
+      here: {
+        [TYPE.path]: TYPE.text as string,
+        'components/workflows/probeFlow.ts': (workflowFile().text as string).replace(
+          'Brought flow',
+          'The site’s',
+        ),
+      },
     },
     'languages where the site has a file of them': {
       files: [languagesFile('daDK')],
@@ -336,7 +378,24 @@ describe(`from a file (${dialectUnderTest})`, () => {
       expect(await rights(s.db)).toEqual(before)
       expect(await typeCame(s.db)).toBe(true)
       expect(filesOf(s.root).sort()).toEqual(kept)
+      const flow = join(s.root, 'components/workflows/probeFlow.ts')
+      expect(existsSync(flow)).toBe(Boolean(here?.['components/workflows/probeFlow.ts']))
     })
+
+  test('what is left out is told by its path', () => {
+    const leaves = {
+      'schema/user-groups/a.ts': true,
+      'schema/languages.ts': true,
+      'components/workflows/a.ts': true,
+      'components/Workflows/deep/a.ts': true,
+      'components/workflows/page.type.ts': false,
+      'components/content-types/workflows/page.type.ts': false,
+      'schema/schema.ts': false,
+    }
+    expect(
+      Object.fromEntries(Object.keys(leaves).map((path) => [path, extensionLeavesOut(path)])),
+    ).toEqual(leaves)
+  })
 
   test('member types are refused whatever the casing of their folder', () => {
     for (const folder of ['member-types', 'Member-Types']) {
@@ -352,7 +411,7 @@ describe(`from a file (${dialectUnderTest})`, () => {
     }
   })
 
-  test('an extension that brings neither is checked and installed as before', async () => {
+  test('an extension that brings none is checked and installed as before', async () => {
     const packed = pack([])
     expect(command(['extension', 'check', packed.dir]).out).not.toContain('Left out')
     const s = await site()
@@ -364,35 +423,36 @@ describe(`from a file (${dialectUnderTest})`, () => {
     expect(outcome.content?.message).toBe('Its content was applied.')
   })
 
-  test('the command line names them, and the site’s database has neither', async () => {
-    const packed = pack(BOTH)
+  test('the command line names them, and the site’s database has none of them', async () => {
+    const packed = pack(ALL)
     const s = localSite('leaves-cli')
     dirs.push(s.dir)
     writeFileSync(join(s.dir, 'package.json'), '{ "name": "a-site" }\n')
     const done = cli(s, ['extension', 'install', packed.file, '--apply-content'])
     expect(done.code, done.err).toBe(0)
-    expect(done.out).toContain(BOTH_SAID)
+    expect(done.out).toContain(ALL_SAID)
     const after = await withSiteDb(s, rights)
     expect(after.groups.map(({ alias }) => alias)).not.toContain('probeWide')
     expect(after.languages).not.toContain('da-DK*')
+    expect(after.workflows).toEqual([])
   })
 })
 
 describe(`by name (${dialectUnderTest})`, () => {
   test('on the site’s own machine', async () => {
-    offer(BOTH)
+    offer(ALL)
     const s = await site()
     const before = await rights(s.db)
     const outcome = await (await localAdmin(s)).install(ACTOR, { name: NAME, grant: [] })
     expect(outcome.content).toMatchObject({
       applied: true,
-      message: `Its content was applied. ${BOTH_SAID}`,
+      message: `Its content was applied. ${ALL_SAID}`,
     })
     expect(await rights(s.db)).toEqual(before)
   })
 
   test('in the back office, by an administrator', async () => {
-    offer(BOTH)
+    offer(ALL)
     const s = await site()
     const before = await rights(s.db)
     const response = await s.h.post(`${BACKOFFICE}/crombolo/api/extensions/install`, {
@@ -401,14 +461,20 @@ describe(`by name (${dialectUnderTest})`, () => {
     })
     expect(response.status, await response.clone().text()).toBe(200)
     expect(await response.json()).toMatchObject({
-      content: { applied: true, message: `Its content was applied. ${BOTH_SAID}` },
+      content: { applied: true, message: `Its content was applied. ${ALL_SAID}` },
     })
     expect(await rights(s.db)).toEqual(before)
     expect(await typeCame(s.db)).toBe(true)
   })
 
   test('over the remote, by somebody whose own group it names', async () => {
-    offer([group('installers'), group('editor'), group('probeWide'), languagesFile('daDK')])
+    offer([
+      group('installers'),
+      group('editor'),
+      group('probeWide'),
+      languagesFile('daDK'),
+      workflowFile(),
+    ])
     const s = await site()
     const who = await deployer(s.h)
     const before = await rights(s.db)
@@ -437,14 +503,14 @@ describe(`by name (${dialectUnderTest})`, () => {
     const admin = await localAdmin(s)
     const first = await admin.install(ACTOR, { name: NAME, grant: [] })
     expect(first.content?.message).toBe('Its content was applied.')
-    offer([group('editor'), languagesFile('daDK')], '2.0.0', false)
+    offer([group('editor'), languagesFile('daDK'), workflowFile()], '2.0.0', false)
     const second = await admin.install(ACTOR, { name: NAME, version: '2.0.0', grant: [] })
     expect(second).toMatchObject({
       ok: true,
       dependency: { version: '2.0.0' },
       content: {
         applied: true,
-        message: `Its content was applied. ${LEFT}${EDITOR}, ${LANGUAGES}.`,
+        message: `Its content was applied. ${LEFT}${EDITOR}, ${LANGUAGES.replace(' and ', ', ')} and ${WORKFLOW}.`,
       },
     })
     expect(await rights(s.db)).toEqual(before)
@@ -452,7 +518,7 @@ describe(`by name (${dialectUnderTest})`, () => {
   })
 
   test('by the site’s host, said with what became of the job', async () => {
-    offer(BOTH)
+    offer(ALL)
     const dir = hostSite()
     dirs.push(dir)
     writeFiles(dir, { 'schema/schema.ts': SCHEMA_TS })
@@ -473,7 +539,7 @@ describe(`by name (${dialectUnderTest})`, () => {
       await Bun.sleep(25)
       job = (await h.json<{ items: ExtensionJobView[] }>(`${api}/jobs`)).items[0]
     }
-    expect(job).toMatchObject({ state: 'done', message: BOTH_SAID })
+    expect(job).toMatchObject({ state: 'done', message: ALL_SAID })
     expect(await rights(h.server.db)).toEqual(before)
     expect(await typeCame(h.server.db)).toBe(true)
   })
@@ -481,7 +547,7 @@ describe(`by name (${dialectUnderTest})`, () => {
 
 describe(`a waiting extension imported from Changes (${dialectUnderTest})`, () => {
   test('brings its type into the workspace, and names what is left out', async () => {
-    offer(BOTH)
+    offer(ALL)
     const s = await site()
     await giveAdminsInstallCode(s.h)
     await (await localAdmin(s)).install(ACTOR, { name: NAME, grant: [], applyContent: false })
@@ -493,11 +559,13 @@ describe(`a waiting extension imported from Changes (${dialectUnderTest})`, () =
     )
     const body = (await response.json()) as { workspace: { key: string }; notes: string[] }
     expect(body).toMatchObject({ ok: true, staged: true })
-    expect(body.notes).toContain(BOTH_SAID)
+    expect(body.notes).toContain(ALL_SAID)
     const diff = await s.h.call(`${BACKOFFICE}/crombolo/api/workspaces/${body.workspace.key}/diff`)
     const files = [...(await diff.text()).matchAll(/"path":"([^"]+)"/g)].map((m) => m[1])
     expect(files).toContain(TYPE.path)
-    expect(files.filter((path) => /user-groups|languages/i.test(path as string))).toEqual([])
+    expect(files.filter((path) => /user-groups|languages|workflows/i.test(path as string))).toEqual(
+      [],
+    )
     expect(await rights(s.db)).toEqual(before)
   })
 })

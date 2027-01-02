@@ -374,7 +374,7 @@ export const tell = formAction(writeToTheDesk, (entry) => entry.accept())
   })
 
   // After what reads this site: on Postgres the next one empties it.
-  test('that extension installs elsewhere, its groups and language named as left out (story 1372)', async () => {
+  test('that extension installs elsewhere, its groups, language and workflow named as left out (story 1372)', async () => {
     const other = mkdtempSync(join(process.cwd(), 'output', 'schema-picks-other-'))
     try {
       mkdirSync(join(other, 'schema'))
@@ -401,11 +401,10 @@ export const tell = formAction(writeToTheDesk, (entry) => entry.accept())
           expect.stringContaining('(editors)'),
           expect.stringContaining('(subEditors)'),
           expect.stringContaining('(en-US)'),
+          expect.stringContaining('(articleApproval)'),
         ])
         expect(await new UserGroupRepository(b.server.db).byAlias('subEditors')).toBeUndefined()
-        expect((await readWorkflows(b.server.db)).map(({ workflow }) => workflow.alias)).toEqual([
-          'articleApproval',
-        ])
+        expect(await readWorkflows(b.server.db)).toEqual([])
       } finally {
         await b.db.close().catch(() => {})
       }
