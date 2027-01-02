@@ -268,6 +268,7 @@ Smaller fixes:
 - **Nothing starts on a site, or restores over it, while a restore runs (1144).**
 - **A site that can't open its own keys and secrets says so (1267),** with what to do. `crombolo site key --reseal` seals the signing key again. An e-mail whose key can't be opened is no longer sent without it.
 - **A server that waits for a restart after types are published says so (1109),** in each refused save and in `crombolo status`.
+- **A development server follows `crombolo types sync` (1109).** When the command read changed files before the server did, the server stayed out of date until they changed again.
 - **Webhooks hear media, Library items and blueprints published from a workspace as what they are (1171, 1311),** no longer as pages. `docs/webhooks.md`.
 
 Smaller fixes:

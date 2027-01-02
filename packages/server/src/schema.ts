@@ -265,7 +265,8 @@ export async function syncSchemaDirectory(
         },
       )
     } finally {
-      if (report?.action === 'applied') moves?.made()
+      // Another process may have taken these very files in first: the server is at them all the same.
+      if (report?.action === 'applied' || report?.action === 'skipped-same') moves?.made()
       else moves?.back()
     }
     // By another process on SQLite, where the lock is this one's alone, or by what a stopped server
