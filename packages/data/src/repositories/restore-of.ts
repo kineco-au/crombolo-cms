@@ -73,10 +73,12 @@ export async function restoreOf(
   if (!node || !kind) return undefined
   const from = await wasIn(db, node)
   const to = target === undefined ? from : target && normaliseUuid(target)
-  const back = from !== undefined && to === from
   const changes = new ChangeRepository(db)
   const change = await changeThatBinned(db, nodes, node)
   const kept = change === undefined ? undefined : await changes.topKept(change, node.key)
+  // What it was in may be there again under its key, made again by a revert.
+  const was = from === undefined && kept?.parentKey ? normaliseUuid(kept.parentKey) : from
+  const back = was !== undefined && to === was
   const binned =
     change === undefined ? undefined : binnedIn(await changes.itemsOf(change, { pages: true }))
   const own = normaliseUuid(node.key)

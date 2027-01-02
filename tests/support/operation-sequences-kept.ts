@@ -2057,6 +2057,18 @@ export const KEPT: readonly Kept[] = [
     steps: ['one workspace: sort Before', 'one workspace: bin Before', 'one workspace: undo Item'],
   },
   {
+    name: 'carried: binned, what it was in deleted for good and that undone, and restored (1302)',
+    trees: ['pages'],
+    carried: true,
+    steps: [
+      'published: bin Newer',
+      'published: delete Item',
+      'published: undo step 2',
+      'published: restore Newer',
+      'published: undo step 4',
+    ],
+  },
+  {
     name: 'carried: published, moved, and that undone (1119)',
     trees: ['library'],
     carried: true,
