@@ -14,6 +14,7 @@ import {
   goToSection,
   scheduling,
   settle,
+  showInTree,
   signIn,
   workspaceSwitch as switchButton,
   test,
@@ -173,6 +174,7 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
     const offered = (action: string) =>
       page.getByTestId(`entity-action:Crombolo.EntityAction.${action}`).filter({ visible: true })
     const inTree = page.locator('umb-section-sidebar').getByRole('link', { name: NAME })
+    await showInTree(page, NAME)
     for (const openMenu of [
       () => page.getByRole('button', { name: 'Actions', exact: true }).click({ timeout: 2_000 }),
       async () => {
