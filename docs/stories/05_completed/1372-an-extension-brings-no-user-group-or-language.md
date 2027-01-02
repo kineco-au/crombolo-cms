@@ -1,4 +1,4 @@
-# 1372 — An extension brings no user group or language
+# 1372 — An extension brings no user group, language or approval workflow
 
 **Epic:** I — Hardening · **Priority:** must · **Size:** S · **Release:** 0.118.0
 **Depends on:** —
@@ -25,7 +25,7 @@ By the code it has been so since groups became files in 0.41.0, and over the rem
 
 ## Decisions
 
-The maintainer, 2027-01-01: an extension brings no user group or language. They are left out and named, and the extension is installed all the same. Approval workflows go the same way: proposed the same day, and merged only once the maintainer agrees. `schema/schema.ts`, taken only where the site has none, stays as it was.
+The maintainer, 2027-01-01 and 2027-01-02: an extension brings no user group, language or approval workflow. They are left out and named, and the extension is installed all the same. `schema/schema.ts`, taken only where the site has none, stays as it was.
 
 ## Acceptance criteria
 
