@@ -240,6 +240,8 @@ try {
   // What `bun run dev` does once the CMS is up, then a member to sign in as and a
   // draft to preview, through the command line as a developer would.
   console.log(run(['bun', 'members.ts'], site).trim())
+  // Again, as at the demo's next start: it changes nothing.
+  run(['bun', 'members.ts'], site)
   run(
     [
       'bun',
