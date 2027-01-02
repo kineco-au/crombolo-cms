@@ -34,6 +34,7 @@ import {
   filesOfNodes,
   givingWay,
   goesWith,
+  isAsLeft,
   isOrdered,
   type KeptValue,
   keepMergedComments,
@@ -624,7 +625,7 @@ async function planFor(
     if (p.kind === 'sort' && !node.trashed) given.push({ pending: p, node })
     where.set(p.nodeId, {
       parentId: leaves && node.trashed ? (p.baseParentId as number) : node.parentId,
-      head: await reader.ofKind(kind).sharedHeadEvent(node.id),
+      head: await headSeen(db, p, reader.ofKind(kind)),
       ...(binned ? { binned } : {}),
       ...(movedSinceDeleted(p, node, BINS) ? { movedTo: await placeOf(reader, node) } : {}),
     })
@@ -665,6 +666,21 @@ async function planFor(
   const linked = await linkedConflicts(shared, db, workspace, plan)
   if (linked.length > 0) plan.linked = linked
   return plan
+}
+
+/**
+ * Main's latest version of what a workspace takes out of it: the one it began from, where undoing
+ * has put the item back to that since (story 1119).
+ */
+async function headSeen(
+  db: Db,
+  { kind, nodeId, key, baseEventId: base }: WorkspacePending,
+  reader: DocumentRepository,
+): Promise<number | null> {
+  const head = await reader.sharedHeadEvent(nodeId)
+  if (kind !== 'trash' && kind !== 'delete') return head
+  if (key === null || head === null || base === null || head === base) return head
+  return (await isAsLeft(db, key, head, base, reader)) ? base : head
 }
 
 /** What an item of Main's is in, or null at the top level. */
