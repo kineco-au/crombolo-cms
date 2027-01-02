@@ -266,8 +266,6 @@ export type ManyTypesSite = Awaited<ReturnType<typeof manyTypesSite>>
 
 /** What a person waits for: one type saved, staged and published. */
 export const WAITS = [
-  'new type in Main',
-  'type saved in Main',
   'first type saved in a workspace',
   'type saved in a workspace',
   'workspace published',
@@ -282,8 +280,6 @@ export async function typeWork(
   there: ManyTypesSite,
   round: number,
 ): Promise<Record<Wait, Taken>> {
-  const main = await here.makes(`main${round}`)
-  const saved = await here.saves(main.key, `more${round}`)
   const space = await here.opens(`Types ${round}`)
   const first = await here.makes(`apart${round}`, space)
   const again = await here.saves(first.key, 'more', space)
@@ -291,8 +287,6 @@ export async function typeWork(
   const staged = await there.stages(await here.lastChange())
   const taken = await there.publishes(staged.workspace)
   return {
-    'new type in Main': main,
-    'type saved in Main': saved,
     'first type saved in a workspace': first,
     'type saved in a workspace': again,
     'workspace published': published,

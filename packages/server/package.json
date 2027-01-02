@@ -23,6 +23,7 @@
     "./atomic-write": "./src/atomic-write.ts",
     "./content-commands": "./src/content-commands/index.ts",
     "./folder-install": "./src/folder-install.ts",
+    "./packages-wait": "./src/packages-wait.ts",
     "./settings": "./src/settings.ts",
     "./site": "./src/site.ts",
     "./worker": "./src/worker.ts"

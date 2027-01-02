@@ -60,8 +60,20 @@ const WEIGHTS: Array<[Op, number]> = [
   ['create', 13],
 ]
 
+/**
+ * Each operation is made in a workspace of its own and published (story 1119), so another writer's
+ * publish can come between: what it changed is then a conflict, and this one's is not published.
+ */
+const overtaken = (error: unknown) =>
+  /^Publishing the workspace of a set-up was refused with 409: .*"It cannot be published as it is\."/.test(
+    (error as Error).message,
+  )
+
 /** Refusals an editor can get for a target that moved or vanished meanwhile. */
 const REFUSALS = new Set([400, 404])
+/** The same for one that is in the recycle bin meanwhile, or taken out of it by somebody else. */
+const BINNED =
+  / (?:is in the recycle bin\. Restore it first|was deleted with ".*"\. Restore ".*" first|was taken out of the recycle bin already|is restored by ".*" already: publish that, or discard it first|was deleted in Main; the workspace's changes to it are not published)\./
 
 const sites: TreeSite[] = []
 const roots: string[] = []
@@ -160,59 +172,70 @@ describe(`concurrent editing (${dialectUnderTest}, seed ${SEED})`, () => {
           const key = pick(known) as string
           const token = `w${index}-${n}`
           let response: Response
-          switch (op) {
-            case 'save':
-              response = await ops.save(key, token, token)
-              if (response.status === 200) {
-                const set = acked.get(key) ?? new Set<string>()
-                set.add(token)
-                acked.set(key, set)
+          try {
+            switch (op) {
+              case 'save':
+                response = await ops.save(key, token, token)
+                if (response.status === 200) {
+                  const set = acked.get(key) ?? new Set<string>()
+                  set.add(token)
+                  acked.set(key, set)
+                }
+                break
+              case 'publish':
+                response = await ops.publish(key)
+                break
+              case 'unpublish':
+                response = await ops.unpublish(key)
+                break
+              case 'move':
+                response = await ops.move(key, next() < 0.15 ? null : (pick(known) as string))
+                break
+              case 'sort': {
+                const parent = next() < 0.2 ? null : key
+                const children = await childKeys(site.h, parent)
+                response = await ops.sort(parent, children.reverse())
+                break
               }
-              break
-            case 'publish':
-              response = await ops.publish(key)
-              break
-            case 'unpublish':
-              response = await ops.unpublish(key)
-              break
-            case 'move':
-              response = await ops.move(key, next() < 0.15 ? null : (pick(known) as string))
-              break
-            case 'sort': {
-              const parent = next() < 0.2 ? null : key
-              const children = await childKeys(site.h, parent)
-              response = await ops.sort(parent, children.reverse())
-              break
+              case 'trash':
+                response = await ops.trash(key)
+                if (response.status === 200) trashed.add(key)
+                break
+              case 'restore': {
+                const target = pick([...trashed]) ?? key
+                response = await ops.restore(target)
+                if (response.status === 200) trashed.delete(target)
+                break
+              }
+              case 'remove': {
+                const target = pick([...trashed]) ?? key
+                response = await ops.remove(target)
+                if (response.status === 200) trashed.delete(target)
+                break
+              }
+              case 'create': {
+                response = await ops.create(token, next() < 0.1 ? null : key)
+                const created = response.headers.get('umb-generated-resource')
+                if (response.status === 201 && created) known.push(created)
+                break
+              }
             }
-            case 'trash':
-              response = await ops.trash(key)
-              if (response.status === 200) trashed.add(key)
-              break
-            case 'restore': {
-              const target = pick([...trashed]) ?? key
-              response = await ops.restore(target)
-              if (response.status === 200) trashed.delete(target)
-              break
-            }
-            case 'remove': {
-              const target = pick([...trashed]) ?? key
-              response = await ops.remove(target)
-              if (response.status === 200) trashed.delete(target)
-              break
-            }
-            case 'create': {
-              response = await ops.create(token, next() < 0.1 ? null : key)
-              const created = response.headers.get('umb-generated-resource')
-              if (response.status === 201 && created) known.push(created)
-              break
-            }
+          } catch (error) {
+            if (!overtaken(error)) throw error
+            statuses.set(`${op} overtaken`, (statuses.get(`${op} overtaken`) ?? 0) + 1)
+            continue
           }
           const label = `${op} ${response.status}`
           statuses.set(label, (statuses.get(label) ?? 0) + 1)
           // A save from a copy another save replaced meanwhile is refused (story 172).
           const stale = op === 'save' && response.status === 412
-          if (response.status >= 300 && !REFUSALS.has(response.status) && !stale)
-            unexpected.push(`${label} ${key}: ${await response.text()}`)
+          if (response.status < 300 || REFUSALS.has(response.status) || stale) continue
+          const { detail = '' } = (await response
+            .clone()
+            .json()
+            .catch(() => ({}))) as { detail?: string }
+          if (response.status === 409 && BINNED.test(detail)) continue
+          unexpected.push(`${label} ${key}: ${await response.text()}`)
         }
       }
       await Promise.all(Array.from({ length: WRITERS }, (_, i) => writer(i)))
@@ -223,6 +246,9 @@ describe(`concurrent editing (${dialectUnderTest}, seed ${SEED})`, () => {
       )
       // No 500s and no busy answers: nothing deadlocked or waited out its lock.
       expect(unexpected).toEqual([])
+      const lost = [...statuses].filter(([label]) => label.endsWith('overtaken'))
+      expect(lost.reduce((sum, [, n]) => sum + n, 0)).toBeLessThan(OPS / 2)
+      expect(acked.size).toBeGreaterThan(0)
 
       const db = a.h.server.db
       expect(checkTreeInvariants(await loadTreeSnapshot(db))).toEqual([])

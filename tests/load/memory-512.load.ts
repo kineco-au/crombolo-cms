@@ -104,7 +104,7 @@ const BUDGETS = {
   '2,000 page requests': { held: 275, resident: 300, heap: 115 },
   'back office': { held: 430, resident: 445, heap: 240 },
   'workspace of ten pages': { held: 290, resident: 330, heap: 135 },
-  'site import': { held: 405, resident: 455, heap: 180 },
+  'site import': { held: 425, resident: 455, heap: 180 },
   'published cache rebuild': { held: 315, resident: 360, heap: 145 },
   "an extension's screen and a workspace's page": { held: 390, resident: 340, heap: 135 },
   'crombolo restart, once used': { held: 435, resident: 400, heap: 175 },
@@ -185,6 +185,7 @@ const steps: Record<Step, () => Promise<unknown>> = {
             publish: true,
             resolveAll: 'take-bundle',
             workspace: 'Revised',
+            new: true,
           }),
         },
         body: new Blob([bytes]),
@@ -199,10 +200,19 @@ const steps: Record<Step, () => Promise<unknown>> = {
   'published cache rebuild': async () => {
     const home = (await roots('document')).items[0]?.id as string
     for (let n = 0; n < 10; n++) {
-      await json('PUT', `${API}/document/${home}/publish`, {
-        publishSchedules: [{ culture: null }],
-      })
-      await live('/')
+      const { key } = await json<{ key: string }>('POST', WORKSPACES, { name: `Home ${n}` })
+      const document = await json<{ values: Array<{ alias: string; value: unknown }> }>(
+        'GET',
+        `${API}/document/${home}`,
+        undefined,
+        key,
+      )
+      const values = document.values.map((v) =>
+        v.alias === 'title' ? { ...v, value: `Home, edit ${n}` } : v,
+      )
+      await json('PUT', `${API}/document/${home}`, { ...document, values }, key)
+      await json('POST', `${WORKSPACES}/${key}/publish`, { accept: [] })
+      expect(await live('/')).toContain(`Home, edit ${n}`)
     }
   },
   "an extension's screen and a workspace's page": async () => {

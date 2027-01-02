@@ -19,9 +19,11 @@ import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { ComponentRepository, ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { PublishedCache } from '@crombolo/render'
-import { createPublishedContentSource } from '@crombolo/server'
+import { createPublishedContentSource, DEFAULTS } from '@crombolo/server'
 import { dialectUnderTest } from '../support/db.ts'
 import { ADMIN, type Harness, ORIGIN, signedInServer, signIn, V1 } from '../support/harness.ts'
+import { inWorkspace } from '../support/in-main.ts'
+import { countingQueries } from '../support/query-count.ts'
 
 /** Story 175, decision 1: the three sizes, and what each is held to. */
 const SIZES = {
@@ -55,6 +57,7 @@ const SIZES = {
 } as const
 const SIZE_NAME = (Bun.env.CROMBOLO_BENCH_SIZE ?? 'medium') as keyof typeof SIZES
 const SIZE = SIZES[SIZE_NAME] ?? SIZES.medium
+const WORKSPACES = `${DEFAULTS.backOfficePath}/crombolo/api/workspaces`
 const PAGES = Number(Bun.env.CROMBOLO_BENCH_PAGES ?? SIZE.pages)
 const MEDIA = Number(Bun.env.CROMBOLO_BENCH_MEDIA ?? SIZE.media)
 const WIDE = Math.min(Number(Bun.env.CROMBOLO_BENCH_WIDE ?? SIZE.wide), Math.max(PAGES - 2, 1))
@@ -89,7 +92,7 @@ const BUDGETS = {
   // Story 945: a publish that changes no address never waits for the whole site.
   publish: SIZE.publish,
   // Seventeen at once, each waiting its turn at the tree.
-  'publish in a burst': Math.max(SIZE.publish, 1_000),
+  'publish in a burst': Math.max(SIZE.publish, 1_500),
   'renders while publishing': 20,
   'renders in a burst': 20,
   // Story 230: no visitor waits seconds for a rebuild, at any size.
@@ -412,43 +415,42 @@ describe(`a large site (${dialectUnderTest})`, () => {
 
   test("a rebuild's queries grow with slices of 500, not with pages", async () => {
     await h.server.cache.fresh()
-    const db = h.server.db
-    const original = db.readSnapshot.bind(db)
-    let statements = 0
-    const counting = (reader: typeof db): typeof db =>
-      new Proxy(reader, {
-        get(target, property, receiver) {
-          if (property === 'query' || property === 'exec')
-            return (...args: unknown[]) => {
-              statements++
-              return (target[property] as (...a: unknown[]) => unknown)(...args)
-            }
-          if (property === 'transaction')
-            return (fn: (tx: typeof db) => unknown) =>
-              target.transaction((tx) => fn(counting(tx)) as Promise<unknown>)
-          return Reflect.get(target, property, receiver)
-        },
-      })
-    db.readSnapshot = ((fn: (reader: typeof db) => Promise<unknown>) =>
-      original((reader) => fn(counting(reader)))) as typeof db.readSnapshot
-    try {
+    const { count } = await countingQueries(h.server.db, async () => {
       h.server.cache.invalidate()
       await h.server.cache.fresh()
-    } finally {
-      db.readSnapshot = original
-    }
+    })
+    const statements = count.reads + count.writes
+    expect(statements).toBeGreaterThan(0)
     const slices = Math.ceil((PAGES + MEDIA) / 500)
     record('rebuild queries per slice', statements / slices, `${statements} statements`)
   })
 
-  const publishBody = { publishSchedules: CULTURES.map((culture) => ({ culture })) }
   /** A change that must be made: one refused is quick, and would pass for a fast one. */
-  const change = async (page: Made, does: 'publish' | 'unpublish' | 'move', body: unknown) => {
+  const change = async (page: Made, does: 'unpublish' | 'move', body: unknown) => {
     const response = await h.put(`${V1}/document/${page.key}/${does}`, body)
     const said = await response.text()
     expect(response.status, `${does} of ${page.route}: ${said}`).toBe(200)
   }
-  const publishPage = (page: Made) => change(page, 'publish', publishBody)
+  let edits = 0
+  /** An edit of the page, published from a workspace of its own: how long the publish took. */
+  const publishPage = async (page: Made): Promise<number> => {
+    const opened = await h.post(WORKSPACES, { name: `Edit ${++edits}` })
+    expect(opened.status).toBe(201)
+    const { key } = (await opened.json()) as { key: string }
+    const there = inWorkspace(h, key)
+    const path = `${V1}/document/${page.key}`
+    const document = await there.json<{ values: Array<{ alias: string; value: unknown }> }>(path)
+    const title = `Edit ${edits}`
+    const values = document.values.map((v) => (v.alias === 'title' ? { ...v, value: title } : v))
+    const saved = await there.put(path, { ...document, values })
+    expect(saved.status, await saved.text()).toBe(200)
+    const started = performance.now()
+    const published = await h.post(`${WORKSPACES}/${key}/publish`, { accept: [] })
+    const said = await published.text()
+    expect(published.status, said).toBe(200)
+    expect((JSON.parse(said) as { published: unknown[] }).published, said).toHaveLength(1)
+    return performance.now() - started
+  }
   /** The first render after a change, which waits for whatever the change dropped to be rebuilt. */
   const coldRender = async (changing: (page: Made) => Promise<unknown>) => {
     const samples: number[] = []
@@ -464,13 +466,18 @@ describe(`a large site (${dialectUnderTest})`, () => {
 
   test('the first render after a publish, an unpublish and a move', async () => {
     record('cold render after publish', await coldRender(publishPage))
+    const down: Made[] = []
     record(
       'cold render after unpublish',
       await coldRender(async (page) => {
         await change(page, 'unpublish', { cultures: null })
-        await publishPage(page)
+        down.push(page)
       }),
     )
+    for (const page of down) {
+      const body = { publishSchedules: CULTURES.map((culture) => ({ culture })) }
+      expect((await h.put(`${V1}/document/${page.key}/publish`, body)).status).toBe(200)
+    }
     record(
       'cold render after move',
       await coldRender(async (page) => {
@@ -515,9 +522,7 @@ describe(`a large site (${dialectUnderTest})`, () => {
       const result = await readingWhile(async () => {
         const publishes = Math.max(1, Math.floor(SUSTAIN_SECONDS / 10))
         for (let n = 0; n < publishes; n++) {
-          const started = performance.now()
-          await publishPage(made[(n * 31) % made.length] as Made)
-          took.push(performance.now() - started)
+          took.push(await publishPage(made[(n * 31) % made.length] as Made))
           await Bun.sleep(10_000)
         }
       })
@@ -535,9 +540,7 @@ describe(`a large site (${dialectUnderTest})`, () => {
   test(`renders during a burst of ${BURST} publishes`, async () => {
     const took: number[] = []
     const timed = async (page: Made) => {
-      const started = performance.now()
-      await publishPage(page)
-      took.push(performance.now() - started)
+      took.push(await publishPage(page))
     }
     const result = await readingWhile(async () => {
       const pending: Promise<unknown>[] = []

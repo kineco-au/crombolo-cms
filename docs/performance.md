@@ -68,8 +68,9 @@ and 1,000 ms for the slowest single render through sustained and burst
 publishing (story `230`), which a few multi-second waits would pass at p95.
 A publish has a budget of its own (story `945`): 500 ms at Small, 3 s at Medium
 and 4 s at Large. In a burst, seventeen are sent at once and wait their turn, so
-at Small each has 1 s: a CI machine takes 95 to 165 ms for one alone, and 0.9 to
-1.3 s for the last of seventeen. Every answer is checked, so a publish that is
+at Small each has 1.5 s. Each is of an edit in a workspace of its own: on a developer
+machine one alone took 69 ms on SQLite and 120 ms on Postgres, and the last of seventeen 0.5 s
+and 0.8 s; a CI machine takes about twice as long. Every answer is checked, so a publish that is
 refused fails the run.
 A run fails only past twice a budget.
 
@@ -119,9 +120,10 @@ which changed nothing in it. Postgres wasn't measured.
 ## Saving and publishing a type
 
 Story `1101`. `tests/load/type-saves.bench.ts` makes two sites of 10, 50 and 200 types, each with fields, blocks and data types, and does in turn what a person waits
-for: a type made and saved in Main, the first and a later type saved in a workspace, the workspace published, and that change staged and published on the other site.
+for: the first and a later type saved in a workspace, the workspace published, and that change staged and published on the other site.
 The figures are the middle of five rounds after one that isn't counted, before the story's change → after it, both on 2026-12-30 on a developer's machine, one close after the
 other. Other tests ran beside them, so read a time as rough. The statements vary by some twenty, as a server reads a little in its own time.
+The rows of a type in Main are of 0.117.0: since 0.118.0 no type is saved there (story `1119`), and the benchmark no longer has them.
 
 | On SQLite | 10 types | 50 types | 200 types | Statements at 10 and 200 |
 | --- | --- | --- | --- | --- |

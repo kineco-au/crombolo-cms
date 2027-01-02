@@ -22,8 +22,6 @@ const MARGIN = Number(Bun.env.CROMBOLO_BENCH_MARGIN ?? 2)
 /** What each may take at 200 types or fewer: `ms` fails only past MARGIN times it, `statements` past it. */
 const STATEMENTS = 500
 const BUDGET_MS: Record<Wait, number> = {
-  'new type in Main': 500,
-  'type saved in Main': 500,
   'first type saved in a workspace': 500,
   'type saved in a workspace': 500,
   'workspace published': 1500,

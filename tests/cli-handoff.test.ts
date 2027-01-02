@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { HANDED_OFF, siteCli } from '../packages/cli/src/handoff.ts'
 
 const ROOT = resolve(import.meta.dir, '..')
@@ -20,6 +20,27 @@ function site(script = 'process.exit(0)\n'): { dir: string; bin: string } {
   writeFileSync(bin, script)
   return { dir, bin }
 }
+
+/** Every file `from` loads as it starts, by its path in the repository. */
+function loadedAtOnce(from: string, seen = new Set<string>()): string[] {
+  if (seen.has(from)) return []
+  seen.add(from)
+  const loader = new Bun.Transpiler({ loader: 'ts' })
+  for (const { path, kind } of loader.scanImports(readFileSync(from, 'utf8').replace(/^#!.*/, '')))
+    if (kind === 'import-statement' && !path.startsWith('node:') && path !== 'bun')
+      loadedAtOnce(Bun.resolveSync(path, dirname(from)), seen)
+  return [...seen].map((file) => relative(ROOT, file)).sort()
+}
+
+test('what stays beside a running site loads five small files and no more (story 698)', () => {
+  expect(loadedAtOnce(SELF)).toEqual([
+    'packages/cli/bin/crombolo.ts',
+    'packages/cli/src/handoff.ts',
+    'packages/cli/src/support/supervise.ts',
+    'packages/server/src/atomic-write.ts',
+    'packages/server/src/packages-wait.ts',
+  ])
+})
 
 describe('a global crombolo inside a site (story 533)', () => {
   test("runs the site's own CLI, from the site or any folder below it", () => {

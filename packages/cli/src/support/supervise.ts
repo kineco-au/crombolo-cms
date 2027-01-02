@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { totalmem } from 'node:os'
 import { dirname, join } from 'node:path'
-import { installBeforeStart } from '@crombolo/server/folder-install'
+import { packagesMissing } from '@crombolo/server/packages-wait'
 import type { Subprocess } from 'bun'
 
 /** Set on the server child, so `start` serves instead of supervising. */
@@ -193,7 +193,11 @@ export async function supervise(argv: readonly string[], siteDir: string, made: 
 
   /** Before a server reads the site's code: the packages of what was published, where they wait. */
   const packagesFirst = async () => {
-    const why = await installBeforeStart(siteDir, { signal: leaving.signal }).catch(String)
+    if (!packagesMissing(siteDir)) return
+    // Loaded only where something waits: it costs this process, which stays, some 30 MB.
+    const why = await import('@crombolo/server/folder-install')
+      .then((install) => install.installBeforeStart(siteDir, { signal: leaving.signal }))
+      .catch(String)
     if (why && !stopping) process.stderr.write(`crombolo: ${why}\n`)
   }
 

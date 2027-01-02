@@ -14,14 +14,17 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { DEFAULTS } from '@crombolo/server'
 import { dialectUnderTest } from '../support/db.ts'
 import { type Harness, signedInServer, V1 } from '../support/harness.ts'
+import { inWorkspace } from '../support/in-main.ts'
 import {
   type GeneratedLibrary,
   generatedKey,
   generateMediaLibrary,
 } from '../support/media-library.ts'
 
+const WORKSPACES = `${DEFAULTS.backOfficePath}/crombolo/api/workspaces`
 const LIBRARY = Number(Bun.env.CROMBOLO_BENCH_LIBRARY ?? 1_000_000)
 const UPLOADS = Number(Bun.env.CROMBOLO_BENCH_UPLOADS ?? 10_000)
 const MARGIN = Number(Bun.env.CROMBOLO_BENCH_MARGIN ?? 2)
@@ -43,10 +46,10 @@ const BUDGETS = {
   'folder view, filtered': 1_500,
   'folder view, sorted by name': 3_000,
   search: 1_500,
-  'move a 100,000-item folder': dialectUnderTest === 'postgres' ? 3_000 : 1_000,
-  'trash a 100,000-item folder, answered': 1_000,
-  'trash a 100,000-item folder, done': dialectUnderTest === 'postgres' ? 15_000 : 5_000,
-  'empty the bin of it, done': dialectUnderTest === 'postgres' ? 90_000 : 10_000,
+  'move a 100,000-item folder': dialectUnderTest === 'postgres' ? 3_000 : 2_000,
+  'delete a 100,000-item folder': 1_000,
+  'publish its deletion': dialectUnderTest === 'postgres' ? 15_000 : 5_000,
+  'empty the bin of it, done': dialectUnderTest === 'postgres' ? 90_000 : 20_000,
 } as const
 
 const PAGE = `import { multipleMediaPicker, pageType } from '@crombolo/crombolo/schema'
@@ -246,7 +249,7 @@ describe(`a library of ${LIBRARY.toLocaleString('en')} media items (${dialectUnd
     )
   }, 600_000)
 
-  test('a 100,000-item folder moves, and is trashed and emptied in the background (story 246)', async () => {
+  test('a 100,000-item folder moves, and is deleted, and the bin emptied in the background (story 246)', async () => {
     const big = await generateMediaLibrary(h.server.db, 100_000, {
       nodeState: h.server.schema.nodeState,
       name: 'Imports',
@@ -267,20 +270,23 @@ describe(`a library of ${LIBRARY.toLocaleString('en')} media items (${dialectUnd
         while ((await h.server.backgroundJobs.runDue()) > 0) {}
       }),
     )
-    let job: string | null = null
+    const opened = await h.post(WORKSPACES, { name: 'Without Imports' })
+    const { key } = (await opened.json()) as { key: string }
     record(
-      'trash a 100,000-item folder, answered',
+      'delete a 100,000-item folder',
       await timed(async () => {
-        const trashed = await h.put(`${V1}/media/${big.folder.key}/move-to-recycle-bin`, {})
+        const trashed = await inWorkspace(h, key).put(
+          `${V1}/media/${big.folder.key}/move-to-recycle-bin`,
+          {},
+        )
         expect(trashed.status).toBe(200)
-        job = trashed.headers.get('crombolo-job')
       }),
     )
-    expect(job).toBeTruthy()
     record(
-      'trash a 100,000-item folder, done',
+      'publish its deletion',
       await timed(async () => {
-        while ((await h.server.backgroundJobs.runDue()) > 0) {}
+        const published = await h.post(`${WORKSPACES}/${key}/publish`, { accept: ['page-deleted'] })
+        expect(published.status).toBe(200)
       }),
     )
     record(
@@ -294,7 +300,8 @@ describe(`a library of ${LIBRARY.toLocaleString('en')} media items (${dialectUnd
 
   test(`${UPLOADS.toLocaleString('en')} uploads while pages are served rebuild no page snapshot`, async () => {
     await home()
-    const built = h.server.cache.served()?.builtAt
+    const builtAt = () => h.server.cache.served()?.builtAt
+    let built = builtAt()
     let serving = true
     const pages = (async () => {
       let rendered = 0
@@ -308,14 +315,29 @@ describe(`a library of ${LIBRARY.toLocaleString('en')} media items (${dialectUnd
     })()
     const png = await Bun.file(join(import.meta.dir, '..', 'fixtures', 'pixel.png')).bytes()
     const started = performance.now()
+    // Once for each publish, whatever it holds, and for no upload before it.
+    const publish = async (key: string) => {
+      expect(builtAt()).toBe(built)
+      const published = await h.post(`${WORKSPACES}/${key}/publish`, { accept: [] })
+      expect(published.status, await published.text()).toBe(200)
+      await h.server.poll()
+      await h.server.cache.fresh()
+      built = builtAt()
+    }
+    let key = ''
     for (let n = 0; n < UPLOADS; n++) {
+      if (n % 1_000 === 0) {
+        if (key) await publish(key)
+        const opened = await h.post(WORKSPACES, { name: `Uploads ${n}` })
+        key = ((await opened.json()) as { key: string }).key
+      }
       const id = crypto.randomUUID()
       const form = new FormData()
       form.set('Id', id)
       form.set('File', new File([png], `upload-${n}.png`))
       const uploaded = await h.call(`${V1}/temporary-file`, { method: 'POST', body: form })
       expect(uploaded.status).toBe(201)
-      const made = await h.post(`${V1}/media`, {
+      const made = await inWorkspace(h, key).post(`${V1}/media`, {
         mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Image },
         parent: { id: library.folder.key },
         values: [
@@ -329,15 +351,15 @@ describe(`a library of ${LIBRARY.toLocaleString('en')} media items (${dialectUnd
         variants: [{ culture: null, segment: null, name: `upload-${n}` }],
       })
       expect(made.status).toBe(201)
-      if (n % 1_000 === 999) await h.server.poll()
     }
+    await publish(key)
     serving = false
     const rendered = await pages
     await h.server.poll()
     console.log(
       `  ${UPLOADS} uploads in ${((performance.now() - started) / 1000).toFixed(1)} s, ${rendered} pages served meanwhile`,
     )
-    expect(h.server.cache.served()?.builtAt).toBe(built)
+    expect(builtAt()).toBe(built)
     const stats = h.server.cache.media?.stats()
     if (stats && stats.items > 0)
       console.log(

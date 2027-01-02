@@ -383,6 +383,8 @@ On Postgres they are split across two nodes sharing the database. Afterwards:
 - Every save that answered 200 is in its page's history, and each page's
   current name and value come from the same save: nothing was lost.
 - No request answered 500 or 503: nothing deadlocked or ran out its wait.
+- Each operation is made in a workspace of its own and published. One whose publish meets another
+  writer's is counted as overtaken, and they stay under half of all.
 - Each node, once it has polled, serves exactly the pages the database
   publishes.
 
@@ -430,6 +432,8 @@ step, as does a step past its budget.
     reserved, once a second (`CROMBOLO_HEAP_INTERVAL_SECONDS`). No status route answers these.
 - **The budgets** are the most measured in nine runs (eight of the last step; six where story `821` or `819` lowered one), plus 15% for *held* and 25% for the server's
   two, which a sample a second may catch or miss, rounded up to 5. There is no further margin.
+  The site import's *held* is the exception: 406 MB in 0.118.0, 20 more than 0.117.2 on the same
+  machine, and 425 so that it can't near the limit unseen.
   *Held* varied by under 7% between runs, and on a container pinned to one CPU or four it was the
   same or up to 12% less.
 
@@ -443,7 +447,7 @@ each figure is the most seen, with its budget:
 | 2,000 page requests | 243 | 235 of 275 | 239 of 300 | 90 of 115 |
 | back office | 393 | 371 of 430 | 354 of 445 | 192 of 240 |
 | workspace of ten pages | 283 | 249 of 290 | 262 of 330 | 108 of 135 |
-| site import | 426 | 351 of 405 | 362 of 455 | 144 of 180 |
+| site import (2027-01-02) | 512 | 406 of 425 | 377 of 455 | 144 of 180 |
 | published cache rebuild | 341 | 273 of 315 | 286 of 360 | 116 of 145 |
 | an extension's screen and a workspace's page | 416 | 335 of 390 | 268 of 340 | 112 of 135 |
 | `crombolo restart`, once used | 436 | 374 of 435 | 317 of 400 | 140 of 175 |
@@ -505,7 +509,8 @@ library — then timed against its budgets. `CROMBOLO_BENCH_SIZE` picks Small
 rebuild peak, the rebuild and the queries it costs a slice, warm and cold
 renders, renders during a rebuild, and publishes and renders through two minutes of
 publishing and through a burst. Every answer is checked: a publish that is refused
-is quick, and would pass for a fast one (story `945`). The sizes, budgets and the latest numbers on
+is quick, and would pass for a fast one (story `945`), and each publish is of a real edit, from a
+workspace of its own: one of a page already live does nothing. The sizes, budgets and the latest numbers on
 both engines are in [performance](performance.md), "Measured workloads".
 
 Every measurement is printed against its budget, and the run fails only past
@@ -545,7 +550,8 @@ of three and a page of thirty cost and expects the same number.
   within a 1 MB budget after 6,000 reads; and the Delivery API pages the folder.
 - `tests/load/media-library.bench.ts`, in `test:bench` with the large-site
   budgets: a million items, then 10,000 uploads through the API into the same
-  folder while pages are served, which must not rebuild the page snapshot.
+  folder while pages are served, a thousand to a workspace, which must not rebuild the page
+  snapshot until each workspace is published.
   `CROMBOLO_BENCH_LIBRARY` and `CROMBOLO_BENCH_UPLOADS` scale it.
 - `tests/load/language-setting.bench.ts`, in `test:bench`: a property made to vary by language
   and back, then its type, on 10,000 pages in three languages (`CROMBOLO_BENCH_PAGES`). It prints the times,
@@ -567,12 +573,12 @@ of three and a page of thirty cost and expects the same number.
 | a file served | 50 ms | 1.6 ms (3.8 ms, 2026-11-03) | 2.3 ms (7.1 ms) |
 | the Delivery API's last page of the folder (`skip` 999,990) | 1 s on SQLite, 2 s on Postgres | 143 ms | 640 ms |
 | heap growth while serving | 200 MB | 1.5 MB | 1.5 MB |
-| 10,000 uploads while pages are served | no snapshot rebuild | none; 195 s, 20,420 pages served | none; 140 s, 58,946 pages served |
+| 10,000 uploads while pages are served | no snapshot rebuild but a publish's | none; 195 s, 20,420 pages served | none; 140 s, 58,946 pages served |
 
 Measured 2026-10-28 in the Docker test services on a developer machine.
 
 **The Media section at scale** — story `246`, in the same benchmark: a folder of
-a million files, a 100,000-item folder moved, trashed and emptied, and
+a million files, a 100,000-item folder moved, deleted and emptied from the bin, and
 `tests/media-scale.test.ts`, `media-scale-collection.test.ts` and
 `media-scale-moves.test.ts` holding the query plans and statement counts on
 every run.
@@ -587,10 +593,10 @@ every run.
 | the folder view, filtered | 1.5 s | 529 ms | 678 ms |
 | the folder view, sorted by name | 3 s | 290 ms | 282 ms |
 | search | 1.5 s | 331 ms | 190 ms |
-| moving a 100,000-item folder | 1 s on SQLite, 3 s on Postgres | 146 ms | 1.6 s |
-| trashing it: the request | 1 s | 7 ms | 52 ms |
-| trashing it: the job | 5 s on SQLite, 15 s on Postgres | 0.7 s | 4.8 s |
-| emptying the bin of it: the job | 10 s on SQLite, 60 s on Postgres | 6.0 s | 33.6 s |
+| moving a 100,000-item folder, in a workspace then published | 2 s on SQLite, 3 s on Postgres | 804 ms (2027-01-02) | |
+| deleting it, in a workspace | 1 s | 4 ms | |
+| publishing its deletion (2027-01-02) | 5 s on SQLite, 15 s on Postgres | 3.6 s | |
+| emptying the bin of it: the job, keeping what a revert puts back | 20 s on SQLite, 90 s on Postgres | 15.6 s (2027-01-02) | |
 
 Measured 2026-11-03, after two fixes the measuring found: a file's access rule
 was found by matching its path against every node, and every item's load built

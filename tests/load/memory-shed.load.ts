@@ -115,14 +115,18 @@ describe.skipIf(why !== undefined)('a site short of memory', () => {
     ).items[0]?.id as string
     let edits = 0
     const edit = async () => {
+      const title = `Edited ${++edits}`
+      const { key } = await json<{ key: string }>('POST', WORKSPACES, { name: title })
       const document = await json<{ values: Array<{ alias: string; value: unknown }> }>(
         'GET',
         `${API}/document/${home}`,
+        undefined,
+        key,
       )
-      const title = `Edited ${++edits}`
       const values = document.values.map((v) => (v.alias === 'title' ? { ...v, value: title } : v))
       expect(values).not.toEqual(document.values)
-      await json('PUT', `${API}/document/${home}`, { ...document, values })
+      await json('PUT', `${API}/document/${home}`, { ...document, values }, key)
+      await json('POST', `${WORKSPACES}/${key}/publish`, { accept: [] })
       const saved = await json<typeof document>('GET', `${API}/document/${home}`)
       expect(saved.values.find((v) => v.alias === 'title')?.value).toBe(title)
     }
