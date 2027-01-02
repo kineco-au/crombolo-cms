@@ -104,6 +104,8 @@ They tried only a Library item's name. Pages, media and fields are to be covered
 
 **Not here:** a folder that a change *makes*, an import's with nothing in it, is made by `1293`, on the site and on another that takes the change.
 
+**Found by the last random run before 0.118.0, 2027-01-02** (`library` seed 625023781). A workspace bins Newer, Main bins Above, which its folder Item is in, the workspace is published and that reverted. Here Newer is back in Item in the recycle bin; on the other site it is in the bin by itself, as the change says that it is in the bin and not what it is in there. Nothing is lost and nothing is live. Restoring Above there doesn't bring it back. It waits as *binned by a workspace, its folder binned in Main first, and that undone*.
+
 ## Acceptance criteria
 
 - [ ] An item changed and deleted by one change is in both bins as it was last changed, name, file and values, and a restore sent after it meets no conflict. What the second site had is among the item's versions there.
