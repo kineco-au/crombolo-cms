@@ -27,11 +27,20 @@ export interface LeftInBin {
 export async function leaveInBin(release: Release, server: Node): Promise<LeftInBin> {
   await release.told(PASSWORD, 'users', 'new', WHO, '--name', LEFT, '--group', 'admin', '--stdin')
   const call = await administrator(server.url, PASSWORD, WHO)
-  const send = async (method: string, path: string, body?: unknown, status = 200) =>
+  const send = async (
+    method: string,
+    path: string,
+    body?: unknown,
+    status = 200,
+    revision?: string | null,
+  ) =>
     answered(
       await call(`${API}${path}`, {
         method,
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          ...(revision ? { 'if-match': revision } : {}),
+        },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
       status,
@@ -72,7 +81,8 @@ export async function leaveInBin(release: Release, server: Node): Promise<LeftIn
 
     const edited = await make(say('before'), null)
     await bin(edited)
-    await send('PUT', `/${kind}/${edited}`, named(say('edited')))
+    const read = await send('GET', `/${kind}/${edited}`)
+    await send('PUT', `/${kind}/${edited}`, named(say('edited')), 200, read.headers.get('etag'))
 
     const holding = await holder(say('holding'))
     const inside = [await make(say('first'), holding), await make(say('second'), holding)]

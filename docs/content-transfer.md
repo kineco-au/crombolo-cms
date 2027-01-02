@@ -860,12 +860,18 @@ Umbraco client's version list, so provenance lives in
 
 ### Backups
 
+Before an import that writes to Main, which is a site replaced whole and an extension's own
+content ([`workspaces.md`](workspaces.md), "What may write to Main"),
 `backupBefore` runs first, exactly as `upgrade` does: a backup into `backups/`
 named "before site import", which `crombolo restore` puts back (story 637); on
 Postgres without `pg_dump` here or in Docker, a refusal without `--backup-taken`
 or a configured `CROMBOLO_PG_DUMP`. That is the coarse layer underneath the fine-grained revert,
 for the case where somebody wants the whole database back rather than one run
 reverted.
+
+Any other import goes into a change, and takes and asks for no backup, on SQLite or on
+Postgres (story 1119): Main is as it was until the change is published, and reverting
+that change takes it back.
 
 ## The revert
 
@@ -1169,9 +1175,8 @@ to the site, and the dashboard says so. Choosing records the answer in
 resolves and the counts move. An answer can be taken back. **Import** is offered
 once nothing is outstanding; it runs the same `installBundleContent` the CLI
 does, re-checking inside the lock, and shows what it created, updated and
-published, and anything publish refused. On Postgres with no backup command
-configured, the person is asked to confirm a backup was taken, as
-`--backup-taken` does. A successful import clears what was pending.
+published, and anything publish refused. It goes into a change, so no backup is taken
+or asked for. A successful import clears what was pending.
 
 The answers are stored in the database, not written beside the bundle: an
 installed bundle lives in `node_modules`, which a redeploy replaces and which

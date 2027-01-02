@@ -61,7 +61,7 @@ function storeWithReviewers() {
   return remote
 }
 
-/** A bundle package carrying the brochure editors' group, and no content. */
+/** A site's package carrying the brochure editors' group, and no content. */
 async function brochurePackage(h: Harness): Promise<string> {
   const { set } = await exportBundle(h.server.db, {
     roots: [],
@@ -75,14 +75,18 @@ async function brochurePackage(h: Harness): Promise<string> {
   })
   const sections: BundleFile[] = [{ path: 'schema/user-groups/brochureEditors.ts', text: BROCHURE }]
   const dir = temp('brochure-kit')
-  for (const file of writeBundlePackage(writeBundle(set as ContentSet, undefined, sections), {
-    name: '@acme/brochure',
-    version: '1.0.0',
-    id: 'acme-brochure',
-    label: 'Brochure',
-    peerRange: `^${VERSION}`,
-    bundleType: 'extension',
-  })) {
+  for (const file of writeBundlePackage(
+    writeBundle(set as ContentSet, undefined, sections, { bundleType: 'site' }),
+    {
+      name: '@acme/brochure',
+      version: '1.0.0',
+      id: 'acme-brochure',
+      label: 'Brochure',
+      peerRange: `^${VERSION}`,
+      bundleType: 'site',
+      private: true,
+    },
+  )) {
     const target = join(dir, file.path)
     mkdirSync(join(target, '..'), { recursive: true })
     writeFileSync(target, file.bytes ?? (file.text as string))

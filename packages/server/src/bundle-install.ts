@@ -130,6 +130,7 @@ import {
   type FileAction,
   fileSectionsOf,
   foldersMoving,
+  groupChanges,
   type KeptDictionary,
   keepCoveredFiles,
   keepDictionary,
@@ -165,12 +166,14 @@ import { isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
 import { definitionsOvertaken, definitionsWritten } from './definitions-waiting.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
 import { DICTIONARY_SUBJECT, dictionaryFinding, dictionaryUndo } from './dictionary-undo.ts'
+import { extensionLeftOut } from './extension-left-out.ts'
 import {
   extensionInstallProblem,
   placeExtensionRoot,
   recordExtensionItems,
   typePathsOf,
 } from './extension-root.ts'
+import { GROUPS_NEED_ADMINISTRATOR } from './group-files.ts'
 import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
 import {
   afterFailure,
@@ -518,6 +521,8 @@ export interface TransferInput extends SectionOptions {
    * alone, for a user given "Install code on this site".
    */
   installTemplates?: boolean
+  /** Whether whoever asked may change a user group here; a file that would is refused where not. */
+  mayChangeGroups?: boolean
   /** Apply a site bundle older than one this site applied from the same signer (story 316). */
   allowDowngrade?: boolean
   /**
@@ -691,6 +696,8 @@ export interface ContentCheckResult {
   signatureWarning?: string
   /** Story 1222: for a replace, the site's own member types, user groups and workflows it leaves. */
   left?: LeftHere[]
+  /** Story 1372: an extension's user groups and languages, by name, which no site takes. */
+  extensionLeftOut?: string[]
   /** Story 946: the languages the file has and the site lacks, to add before it comes in. */
   missingLanguages?: MissingLanguage[]
   /** Nothing outstanding: the bundle would import cleanly. */
@@ -1094,6 +1101,7 @@ export async function checkBundleContent(
     provenance,
     ...(signature.warning ? { signatureWarning: signature.warning } : {}),
     ...(left.length > 0 ? { left } : {}),
+    ...leftOutOf(bundle),
     ...(lacking.length > 0 ? { missingLanguages: lacking } : {}),
     clean: check.outstanding.length === 0 && media.refused.length === 0 && lacked.length === 0,
     media: { replaced: media.replaced, refused: media.refused },
@@ -1185,6 +1193,8 @@ export interface ContentImportResult {
   notStaged?: string[]
   /** Story 1222: the site's member types, user groups and workflows that the file has otherwise, left as they are. */
   left?: LeftHere[]
+  /** Story 1372: an extension's user groups and languages, by name, which no site takes. */
+  extensionLeftOut?: string[]
   /** Story 695: what a workflow covers in it, as the check names it. */
   covered?: CoveredPage[]
   /** Story 837: what became of the files it named to be deleted. */
@@ -1329,6 +1339,12 @@ export async function installBundleContent(
   return { ...result, schema: { before, after: await state() } }
 }
 
+/** What is left out of an extension, by name, for what a check and an import answer. */
+const leftOutOf = ({ loaded }: ResolvedBundle): { extensionLeftOut?: string[] } => {
+  const names = extensionLeftOut(loaded)
+  return names.length > 0 ? { extensionLeftOut: names } : {}
+}
+
 /** Whether a change holds a file a bundle carries, by its path there. */
 export function heldByChange(path: string): boolean {
   if (path === SITE_DICTIONARY) return true
@@ -1401,9 +1417,12 @@ async function installBundleContentAs(
     publishFailures: [],
     problems,
     sections: undefined,
+    ...leftOutOf(bundle),
   })
 
   // What has to be true before anything is backed up or written.
+  if (input.mayChangeGroups === false && groupChanges(config, carried).length > 0)
+    return refuse([GROUPS_NEED_ADMINISTRATOR.detail])
   const provenance = await bundleProvenance(bundle, vouch)
   const signature = await signatureDecision(db, config, bundle, provenance, input)
   if (signature.problem)
@@ -1918,6 +1937,7 @@ async function installBundleContentAs(
     blobs: placed,
     published: result.published.length,
     publishFailures: result.publishFailures,
+    ...leftOutOf(bundle),
     ...(left.length > 0 ? { left } : {}),
     ...(result.timesLeft.length > 0 ? { timesLeft: result.timesLeft } : {}),
     ...(withoutApproval.length > 0 ? { withoutApproval } : {}),

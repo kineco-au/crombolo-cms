@@ -81,10 +81,23 @@ answer too. The reasons:
 ## Made before 0.94 (stories 521, 531)
 
 An extension is refused at `extension check` and at every install where it carries one of
-the folders definitions were kept in before 0.94: `components/pages/`, `components/blocks/`, `components/compositions/`, `schema/data-types/`, `schema/media-types/`, `schema/member-types/`, `schema/forms/` and `schema/workflows/`. The message names each
+the folders definitions were kept in before 0.94: `components/pages/`, `components/blocks/`, `components/compositions/`, `schema/data-types/`, `schema/media-types/`, `schema/forms/` and `schema/workflows/`. The message names each
 folder it holds and says to make it again with 0.94. An empty one is not counted, and one
 made with 0.93 that carries none of them, server code only for instance, is taken as it
 is. The rule is the same for a bundle ([`bundles.md`](bundles.md)).
+
+## What it can't bring (stories 540, 1372)
+
+- **Member types** (`schema/member-types/`) are the site's own: an extension with one is
+  refused.
+- **User groups** (`schema/user-groups/`) **and languages** (`schema/languages.ts`) are left
+  out, and the rest of it is installed. `extension check` and each install, an upgrade too,
+  name them: *Left out, as an extension brings no user group or language: …* Say in its README
+  which groups and languages it needs, for the site to add. Content in a language the site
+  doesn't have isn't applied until the language is added, and the install says so.
+
+The casing of a folder makes no difference. An approval workflow does come. Where the group of
+its approvers isn't on the site, nobody can approve until somebody makes that group.
 
 ## A root of its own, and every node (story 459)
 

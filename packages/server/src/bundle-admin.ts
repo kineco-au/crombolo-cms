@@ -44,6 +44,7 @@ import { CommandError, installBundleContent, KEEPING_WORDS } from './bundle-inst
 import { componentsWritten } from './bundle-sections.ts'
 import { siteLayouts } from './components.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
+import { extensionContentOutcome } from './extension-content.ts'
 import {
   type ExtensionJobs,
   type ExtensionJobView,
@@ -111,6 +112,8 @@ export interface BundleActor {
   email: string | null
   /** An administrator: only one grants Acts as you (story 324). */
   isAdmin: boolean
+  /** They may change a user group here (`mayChangeGroups`); not where it isn't said. */
+  mayChangeGroups?: boolean
   source: 'request' | 'cli'
   ipAddress?: string | null
   forwardedFor?: string | null
@@ -700,6 +703,7 @@ export function createBundleAdmin(options: {
         delegateTo: request.delegateTo ?? actor.id ?? null,
         by: actor.email ?? actor.name,
         isAdmin: actor.isAdmin,
+        mayChangeGroups: actor.mayChangeGroups === true,
       }
       const outcome = request.file
         ? await marketplace.installFile(request.name, asked)
@@ -1072,24 +1076,18 @@ export async function localBundleAdmin(
     placeRoot: (pkg) => placeRootAlone(db, config, pkg),
     contentApplied: async (packageName) =>
       (await new TransferRunRepository(db).appliedForPackage(packageName))?.packageVersion ?? null,
-    applyContent: async (packageName) => {
+    applyContent: async (packageName, { mayChangeGroups }) => {
       const result = await installBundleContent(db, config, {
         bundle: packageName,
         expects: 'extension',
         // Its page types under components/ (story 509): installing an extension is installing code.
         installTemplates: true,
+        mayChangeGroups,
       }).catch((error: unknown) => {
         if (error instanceof CommandError) return error
         throw error
       })
-      if (result instanceof CommandError)
-        return { applied: false, message: `Its content was not applied: ${result.message}` }
-      if (!result.runId)
-        return {
-          applied: false,
-          message: `Its content was not applied: ${[...result.problems, ...result.check.outstanding.map((f) => f.message)].join('; ') || 'the check refused it'}.`,
-        }
-      return { applied: true, runId: result.runId, message: 'Its content was applied.' }
+      return extensionContentOutcome(result)
     },
     ...(options.install ? { install: options.install } : {}),
     ...(options.fetch ? { fetch: options.fetch } : {}),
