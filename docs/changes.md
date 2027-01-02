@@ -683,7 +683,7 @@ The changes made to one page, media item or Library item are reverted one after 
 
 - a later change and the revert of it changed nothing between them, so neither counts;
 - one reverted by a change to publish still stands, beside that change. The item is free again once what is published and what is saved, where it is and who may see it are all as the
-  earlier change left them, in the recycle bin where that change put it there (story `1302`). If only its text went back, the later change is still in the way. A Library folder is free again under the name and in the place it was left.
+  earlier change left them, in the recycle bin where that change put it there (story `1302`). That isn't so where something else has been put in it and gone to the bin with it since: the revert would bring that back too, so the later change is in the way. If only its text went back, the later change is still in the way. A Library folder is free again under the name and in the place it was left.
   Where the later change is reverted and something is still different, `differsSince` says what, and the refusal has a sentence for each: who may see it, its name, its place, whether it is published, its text;
 - a save by hand always counts, whatever it says.
 

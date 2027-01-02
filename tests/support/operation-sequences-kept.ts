@@ -2069,6 +2069,51 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'binned, restored, filled and binned again, and the first undone (1302)',
+    trees: ['pages', 'media', 'library'],
+    steps: [
+      'published: bin Item',
+      'published: restore Item',
+      'published: make Item',
+      'published: bin Item',
+      'published: undo step 1',
+    ],
+  },
+  {
+    name: 'binned, restored, filled by a workspace and binned again, and the first undone (1302)',
+    trees: ['pages', 'media'],
+    steps: [
+      'published: bin Item',
+      'published: restore Item',
+      'one workspace: make Item',
+      'one workspace: go live',
+      'published: bin Item',
+      'published: undo step 1',
+    ],
+  },
+  {
+    name: 'binned, restored, imported into below and binned again, and the first undone (1302)',
+    trees: ['pages', 'media'],
+    steps: [
+      'published: bin Item',
+      'published: restore Item',
+      'published: import Below',
+      'published: bin Item',
+      'published: undo step 1',
+    ],
+  },
+  {
+    name: 'carried: binned, restored and binned again, and the first undone (1302)',
+    trees: ['pages', 'media'],
+    carried: true,
+    steps: [
+      'published: bin Item',
+      'published: restore Item',
+      'published: bin Item',
+      'published: undo step 1',
+    ],
+  },
+  {
     name: 'carried: published, moved, and that undone (1119)',
     trees: ['library'],
     carried: true,
