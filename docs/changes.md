@@ -1115,7 +1115,7 @@ Management API's (above, "Moving a change without the remote").
 - **A page a change also takes away** (story `1077`). Its rule goes as `rules: [{ page, before, after }]`, for a page binned by the change or with what it is in, and for one a workspace
   taken while open deletes. The other site puts it on the page in its bin, so the page is for the same people once it is taken out. Where it can't be, the change is refused as above. A page deleted for good by a
   change already published has no rule left to send: in the other site's bin it is for whoever could see it there.
-  A rule is taken only with the deletion: where the page isn't deleted on the other site, as one changed there since, who may see it stays as it is there. The preview and the stage name each such page, in `rules` and in `notes`.
+  A rule is taken only where the page is in the other site's bin or goes there, by this change or one before it (story `1375`): where it isn't deleted there, as one changed there since, who may see it stays as it is. So it does where that was changed there since, which is a conflict. The preview and the stage name each such page, in `rules` and in `notes`.
 - **An import's change carries it too** (story `604`). An import keeps who may see each page it
   wrote, changed or not, as `access/<page key>`; and where a page it moved stood.
   A whole site staged (`changes/from-site`) carries each page's rule, and edits since

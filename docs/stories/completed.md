@@ -379,6 +379,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1272` | What a workspace moved or made under a page keeps that page's access once the page is deleted (0.118.0) | should | S | done | 1247 |
 | `1309` | Four answers say what a person can use (0.118.0) | should | S | done | 1119 |
 | `1274` | A picker doesn't name what is outside a person's start folders (0.118.0) | should | M | done | — |
+| `1375` | Who may see a page in the bin there comes with the change (0.118.0) | must | S | done | 1077 |
 | `1317` | A command that can't be loaded says why (0.118.0) | should | S | done | — |
 | `1306` | A workspace sent for approval as a workflow is removed waits under one that is there (0.118.0) | must | S | done | 1097 |
 | `1314` | No file is read or written in the store while a transaction is open (0.118.0) | must | L | done | — |

@@ -2588,6 +2588,9 @@ and forth as one piece and publishes once. Nothing a push or a pull does publish
   alike is agreed; what only the receiver changed waits for the next trip the other way; what
   both changed differently is a conflict. A change undone at one end is undone at the other, and a
   page made, moved, deleted, published or given a rule of who may see it is compared as a field is.
+- **Who may see a page that is deleted** is agreed beside its deletion (story `1375`), so it goes along
+  whichever was pushed first. Changed at both ends, each keeps its own, and every exchange says so until they are
+  the same. Where the deletion waits for an answer, so does this.
 - **Taking it is staging it.** What is taken is staged into the linked workspace by the same
   staging as any change ([changes](changes.md#between-sites)), so an item new to it still goes
   three ways against Main there, its types and extensions are checked, and its media is held

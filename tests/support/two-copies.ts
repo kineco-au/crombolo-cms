@@ -132,7 +132,13 @@ export async function twoCopies(site: Start = 'mixed', { drafts = false } = {}) 
     return { bytes, change: JSON.parse(change) as ChangeBundle }
   }
 
-  const sent = async (from: string, how: 'stage' | 'check', rewrite?: Rewrite, as?: Harness) => {
+  const sent = async (
+    from: string,
+    how: 'stage' | 'check',
+    rewrite?: Rewrite,
+    as?: Harness,
+    into?: string,
+  ) => {
     const { change, bytes: whole } = await given(from)
     let bytes = whole
     if (rewrite) {
@@ -147,7 +153,10 @@ export async function twoCopies(site: Start = 'mixed', { drafts = false } = {}) 
         'content-type': 'application/gzip',
       },
     }
-    return { change, answer: await remote(second, `changes?${how}=true`, init, as) }
+    return {
+      change,
+      answer: await remote(second, `changes?${how}=true${into ? `&into=${into}` : ''}`, init, as),
+    }
   }
 
   const take = async (from: string, way: Rewrite | Way = {}): Promise<Taken> => {
@@ -215,6 +224,27 @@ export async function twoCopies(site: Start = 'mixed', { drafts = false } = {}) 
     /** Takes one of the first site's changes, the last of them first. */
     take: async (n = 0, rewrite?: Rewrite) =>
       take(`changes/${(await changesOf(first))[n]}/bundle`, rewrite),
+    /** Stages the first site's changes in one workspace of the second, oldest first, and leaves it open. */
+    async stagedTogether(ids: readonly string[]) {
+      let workspace: string | undefined
+      const conflicts: string[] = []
+      for (const id of ids) {
+        const { answer } = await sent(
+          `changes/${id}/bundle`,
+          'stage',
+          undefined,
+          undefined,
+          workspace,
+        )
+        const said = (await answer.json()) as {
+          workspace?: string
+          conflicts?: Array<{ says: string }>
+        }
+        workspace ??= said.workspace
+        conflicts.push(...(said.conflicts ?? []).map(({ says }) => says))
+      }
+      return { workspace: workspace as string, conflicts }
+    },
     /** What the second says one of the first's changes would do, to its administrator or `as`. */
     async checked(n = 0, rewrite?: Rewrite, as?: Harness) {
       const from = `changes/${(await changesOf(first))[n]}/bundle`

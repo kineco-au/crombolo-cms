@@ -2023,6 +2023,12 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'made for members and binned in a workspace, and binned in Main before it (1375)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['one workspace: close Uses', 'one workspace: bin Uses', 'published: bin Uses'],
+  },
+  {
     name: 'put in order beside one come from elsewhere, and what they are in binned (1133)',
     trees: ['media', 'pages'],
     steps: [

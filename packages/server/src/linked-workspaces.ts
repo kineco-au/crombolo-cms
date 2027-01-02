@@ -6,7 +6,7 @@
  */
 import { isDeepStrictEqual } from 'node:util'
 import type { Principal } from '@crombolo/api-management/domain'
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, sameValue } from '@crombolo/core'
 import {
   AnswerOutdatedError,
   type Db,
@@ -28,7 +28,7 @@ import {
   WorkspaceRepository,
   WorkspaceRequestRepository,
 } from '@crombolo/data'
-import type { AsAgreed, ChangeBundle, ChangeBundlePage } from '@crombolo/transfer'
+import type { AsAgreed, ChangeBundle, ChangeBundlePage, ChangeRule } from '@crombolo/transfer'
 import {
   type ChangeTransfer,
   carriedFilesIn,
@@ -318,6 +318,7 @@ export function createLinkedWorkspaces(options: {
       ...received.change,
       files: reconciled.files,
       pages: reconciled.pages,
+      rules: reconciled.rules,
       depends: [],
     }
     return { theirs, own, reconciled, change }
@@ -365,7 +366,9 @@ export function createLinkedWorkspaces(options: {
           }
         }
         const fresh = (await workspaces.byId(found.id)) ?? found
-        const nothing = change.pages.length === 0 && change.files.length === 0
+        const nothing = [change.pages, change.files, change.rules ?? []].every(
+          (l) => l.length === 0,
+        )
         const outcome: StageOutcome = nothing
           ? { workspace: fresh, skipped: [], conflicts: [] }
           : await stages.stage([{ change, media }], principal, fresh, false, false, false, true)
@@ -614,11 +617,15 @@ export function createLinkedWorkspaces(options: {
           const reading = own.read.get(key)
           const gone = taken.find((c) => c.field === DELETED)
           const pages: ChangeBundlePage[] = []
+          const rules: ChangeRule[] = []
           const takenBack: Array<{ page: string; kind: 'move' | 'trash' }> = []
           const undone: Array<{ page: string; field: string }> = []
           if (gone) {
             if (gone.theirs === true) {
               if (reading?.exists) pages.push(pageDeleted(key, reading))
+              const rule = gone.rule as ChangeRule | undefined
+              // One given here since stays, and the next exchange says so.
+              if (rule && sameValue(rule.before, reading?.state.access ?? null)) rules.push(rule)
             } else {
               if (reading?.binned) takenBack.push({ page: key, kind: 'trash' })
               if (gone.page) pages.push(gone.page as ChangeBundlePage)
@@ -637,7 +644,7 @@ export function createLinkedWorkspaces(options: {
           }
           outcome = await take(
             workspace,
-            settling(workspace, link, { pages, files: [] }),
+            settling(workspace, link, { pages, files: [], rules }),
             new Map(),
             principal,
             { takenBack, undone },
@@ -796,7 +803,7 @@ export function createLinkedWorkspaces(options: {
   function settling(
     workspace: Workspace,
     link: LinkedWorkspace,
-    items: Pick<ChangeBundle, 'pages' | 'files'>,
+    items: Pick<ChangeBundle, 'pages' | 'files' | 'rules'>,
   ): ChangeBundle {
     const name = stagedName([{ key: link.otherKey, name: link.otherName }])
     return {

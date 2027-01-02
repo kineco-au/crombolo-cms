@@ -14,6 +14,7 @@ import type {
   ChangeBundleFile,
   ChangeBundlePage,
   ChangePageState,
+  ChangeRule,
 } from '@crombolo/transfer'
 import { fileClass } from './adapters/change-recording.ts'
 import { ACCESS_FIELD, fieldOf, fieldsOf, liveIn, mergeFieldOf } from './change-transfer.ts'
@@ -63,7 +64,9 @@ export function pageFields(state: ChangePageState | null): Map<string, unknown> 
 }
 
 /** What a workspace's change says it changed, as a state. */
-export function linkedStateOf(change: Pick<ChangeBundle, 'files' | 'pages'>): LinkedState {
+export function linkedStateOf(
+  change: Pick<ChangeBundle, 'files' | 'pages' | 'rules'>,
+): LinkedState {
   const out: LinkedState = { files: {}, pages: {} }
   for (const file of change.files) out.files[file.path] = file.after
   for (const page of change.pages) {
@@ -91,6 +94,12 @@ export function linkedStateOf(change: Pick<ChangeBundle, 'files' | 'pages'>): Li
         kind: page.kind,
         fields,
       }
+  }
+  // Story 1375: who may see a page that is deleted is agreed beside its deletion.
+  for (const { page, after } of change.rules ?? []) {
+    const key = normaliseUuid(page)
+    out.pages[key] ??= { name: key, kind: 'document', fields: {} }
+    out.pages[key].fields[ACCESS_FIELD] = after
   }
   return out
 }
@@ -123,12 +132,15 @@ export function fillAsAgreed(end: End, agreed: LinkedState): AsAgreed[] {
   }
   for (const [key, page] of Object.entries(agreed.pages)) {
     const mine = end.state.pages[key]
-    if (heldIn(mine, DELETED)) continue
-    // A page no longer here was deleted, whatever a field of it was.
-    const gone = end.read.get(key)?.exists !== true
+    const reading = end.read.get(key)
+    // A page no longer here was deleted, whatever a field of it was but who may see it.
+    const gone = reading?.exists !== true
+    const deleted = heldIn(mine, DELETED) !== undefined
     for (const [field, value] of Object.entries(page.fields)) {
-      if (gone && field !== DELETED) continue
-      if (heldIn(mine, field) || !sameValue(readAs(end.read.get(key), field), value)) continue
+      const ruled = gone && field === ACCESS_FIELD && reading !== undefined
+      if (!ruled && (deleted || (gone && field !== DELETED))) continue
+      const now = ruled ? (reading.state.access ?? null) : readAs(reading, field)
+      if (heldIn(mine, field) || !sameValue(now, value)) continue
       const into = end.state.pages[key] ?? { name: page.name, kind: page.kind, fields: {} }
       into.fields[field] = value
       end.state.pages[key] = into
@@ -308,12 +320,30 @@ export function fileTaking(path: string, end: End, take: Held): ChangeBundleFile
   }
 }
 
+/**
+ * Who may see a page the other end deletes, as it is staged here, over what this end has where that
+ * is what the two agreed; undefined where it is so already, or the page is gone for good.
+ */
+function ruleTaking(
+  rule: ChangeRule,
+  was: Held,
+  mine: Held,
+  reading: Reading | undefined,
+): ChangeRule | undefined {
+  if (!reading) return undefined
+  const now = reading.state.access ?? null
+  if (sameValue(now, rule.after)) return undefined
+  return was && alike(was, mine) ? { ...rule, before: now } : rule
+}
+
 type Decision = 'kept' | 'taken' | 'conflict'
 
 export interface Reconciled {
   /** What to stage here. */
   files: ChangeBundleFile[]
   pages: ChangeBundlePage[]
+  /** Who may see pages that are deleted (story 1375). */
+  rules: ChangeRule[]
   /** Every conflict to settle here after it, and those this brought. */
   conflicts: LinkedConflict[]
   fresh: LinkedConflict[]
@@ -357,6 +387,7 @@ export async function reconcile(input: {
   const out: Reconciled = {
     files: [],
     pages: [],
+    rules: [],
     conflicts: [],
     fresh: [],
     takenBack: [],
@@ -414,6 +445,7 @@ export async function reconcile(input: {
   }
 
   const incomingPages = new Map(incoming.pages.map((p) => [normaliseUuid(p.key), p]))
+  const rulesCame = new Map((incoming.rules ?? []).map((r) => [normaliseUuid(r.page), r]))
   const ownPages = new Map(own.change.pages.map((p) => [normaliseUuid(p.key), p]))
   for (const key of new Set([...Object.keys(theirs.pages), ...Object.keys(agreed.pages)])) {
     const [came, was, mine] = [theirs.pages[key], agreed.pages[key], own.state.pages[key]]
@@ -421,10 +453,21 @@ export async function reconcile(input: {
       ...Object.keys(came?.fields ?? {}),
       ...Object.keys(was?.fields ?? {}),
     ])
-    const moved = [...fieldsOfAll].filter((f) => !alike(heldIn(came, f), heldIn(was, f)))
+    const reading = own.read.get(key)
+    const rule = rulesCame.get(key)
+    const apartNow = [...fieldsOfAll].filter((f) => !alike(heldIn(came, f), heldIn(was, f)))
+    const taken =
+      rule && apartNow.includes(ACCESS_FIELD)
+        ? ruleTaking(rule, heldIn(was, ACCESS_FIELD), heldIn(mine, ACCESS_FIELD), reading)
+        : undefined
+    if (rule && apartNow.includes(ACCESS_FIELD)) {
+      if (taken) out.rules.push(taken)
+      // One that can't be put there isn't agreed, so it is said again until both are the same.
+      decide(idOf(key, ACCESS_FIELD), taken ? 'taken' : 'kept')
+    }
+    const moved = apartNow.filter((f) => !rule || f !== ACCESS_FIELD)
     if (moved.length === 0) continue
     const page = incomingPages.get(key)
-    const reading = own.read.get(key)
     const name = came?.name ?? was?.name ?? key
     const takeAll = () => {
       for (const field of moved) decide(idOf(key, field), 'taken')
@@ -456,6 +499,8 @@ export async function reconcile(input: {
         takeAll()
       } else {
         for (const field of moved) decide(idOf(key, field), 'conflict')
+        // Who may see it waits with its deletion.
+        if (taken) out.rules.pop()
         clash(idOf(key, DELETED), {
           kind: 'page',
           pageKind: reading.kind,
@@ -464,6 +509,7 @@ export async function reconcile(input: {
           field: DELETED,
           base: false,
           theirs: true,
+          ...(taken ? { rule: taken } : {}),
         })
       }
       continue

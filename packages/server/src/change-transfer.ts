@@ -4437,8 +4437,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /**
    * Story 1077: who may see a page its change also takes away, so that it is for the same people
-   * once it is out of this site's recycle bin; not of one that isn't deleted here. Answers what
-   * whoever takes it is to know.
+   * once it is out of this site's recycle bin; not of one that isn't deleted here, by whatever
+   * change (story 1375). Answers what whoever takes it is to know.
    */
   async function stageRule(
     workspace: Workspace,
@@ -4456,7 +4456,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const deletes = new Set(
       change.pages.flatMap((p) => (p.action === 'delete' ? [normaliseUuid(p.key)] : [])),
     )
-    if (deletes.size === 0 || !(await goesHere(workspace, node))) {
+    if (!(await goesHere(workspace, node))) {
       const above = await repo('document').nodes.byIds(node.path.split(',').map(Number))
       // Its deletion, or that of what it is in, is a conflict that was said.
       if (![node, ...above].some((each) => deletes.has(normaliseUuid(each.key))))
@@ -4464,7 +4464,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       return
     }
     if (!same(now, before)) {
-      conflict(label, `${label}: who may see it was changed here since, so it is not deleted.`)
+      conflict(
+        label,
+        node.trashed || deletes.size === 0
+          ? `${label}: who may see it was changed here since, so it stays as it is.`
+          : `${label}: who may see it was changed here since, so it is not deleted.`,
+      )
       return
     }
     await here.setWorkspaceAccess(key, after && pageAccess(after))

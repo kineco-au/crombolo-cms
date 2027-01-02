@@ -46,6 +46,8 @@ export interface LinkedConflict {
   was?: unknown
   /** The page as the other end has it, where one end deleted it. */
   page?: unknown
+  /** Who may see a page the other end deleted, as that end left it. */
+  rule?: unknown
 }
 
 export type LinkEnd = 'merged' | 'discarded'
