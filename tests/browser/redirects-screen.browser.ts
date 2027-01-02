@@ -1,9 +1,9 @@
 /**
  * Story 329: Redirects' screen is described by its server half and drawn by the
  * back office, with nothing of its own in the page. The browser site carries the
- * workspace's Redirects, granted in its config (`serve.ts`).
+ * workspace's Redirects, granted in its config (`serve.ts`). Rules are changed in a workspace.
  */
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, signIn, test, workInWorkspace } from './fixtures.ts'
 
 test('Redirects lists, adds, filters and deletes rules, drawn from its description', async ({
   page,
@@ -11,6 +11,7 @@ test('Redirects lists, adds, filters and deletes rules, drawn from its descripti
   const loaded: string[] = []
   page.on('request', (request) => loaded.push(request.url()))
   await signIn(page)
+  await workInWorkspace(page, 'Redirects')
   await page.goto('/crombolo/section/settings/workspace/crombolo-redirects')
 
   const screen = page.locator('umb-body-layout').filter({ hasText: 'Redirects' })

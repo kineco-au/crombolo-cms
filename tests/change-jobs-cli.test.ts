@@ -87,11 +87,11 @@ async function site(files?: Record<string, string>) {
 }
 
 /** Each publish stays this long before it commits, and each undo while its change is filled. */
-const slow = (s: HostedContent, ms: number) =>
+const slow = (s: HostedContent, ms: number, over?: () => boolean) =>
   closing.push(
     atStopPoints((at) =>
       at === 'publish:all-written' || at === 'staging:part-written'
-        ? workingFor(s.db, ms)
+        ? workingFor(s.db, ms, over)
         : undefined,
     ),
   )
@@ -111,6 +111,16 @@ const givesUpAfter = (s: HostedContent, ms: number) => {
     return new Response('<h1>Gateway Timeout</h1>', { status: 504 })
   }
   return () => gaveUp
+}
+
+/** What the site offers is asked of it once: on SQLite that waits for a publish under way. */
+function offersKept(s: HostedContent) {
+  let kept: Response | undefined
+  s.between.before = async (request) => {
+    if (new URL(request.url).pathname !== REMOTE_DISCOVERY_PATH) return undefined
+    kept ??= await s.h.server.fetch(request.clone() as Request)
+    return kept.clone() as Response
+  }
 }
 
 /** A site from before jobs, by what it says that it offers. */
@@ -224,13 +234,16 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
   test('past its limit it says that the work goes on, and `jobs` shows how it went', async () => {
     const s = await site()
     await s.workspace('Spring')
-    slow(s, 5000)
+    offersKept(s)
+    let seen = false
+    slow(s, 60_000, () => seen)
     const ran = await s.run('workspace', 'publish', 'Spring', '--yes', '--timeout', '1')
     expect(ran.code).toBe(ERROR_KINDS.timeout.exitCode)
     const id = /crombolo jobs show ([0-9a-f]{8}) --profile prod/.exec(ran.err)?.[1] as string
     expect(ran.err).toContain('Still running on prod › production (main).')
     const running = await s.ok('jobs', 'show', id, ...json)
     expect(JSON.parse(running.out)).toMatchObject({ name: 'changes.publish', state: 'running' })
+    seen = true
     while (JSON.parse((await s.ok('jobs', 'show', id, ...json)).out).state === 'running')
       await Bun.sleep(200)
     expect(await s.title()).toBe('Spring')

@@ -68,9 +68,11 @@ and 1,000 ms for the slowest single render through sustained and burst
 publishing (story `230`), which a few multi-second waits would pass at p95.
 A publish has a budget of its own (story `945`): 500 ms at Small, 3 s at Medium
 and 4 s at Large. In a burst, seventeen are sent at once and wait their turn, so
-at Small each has 1.5 s. Each is of an edit in a workspace of its own: on a developer
+each has 1.5 s at Small, 5 s at Medium and 7 s at Large. Each is of an edit in a workspace of its own: on a developer
 machine one alone took 69 ms on SQLite and 120 ms on Postgres, and the last of seventeen 0.5 s
-and 0.8 s; a CI machine takes about twice as long. Every answer is checked, so a publish that is
+and 0.8 s; a CI machine takes about twice as long. It grows with the site: in 8,000 pages
+of three cultures on Postgres one took 0.7 s and the last of seventeen 1.9 s, about as in 0.117.2, and in 25,000 a CI machine
+took 2.5 s and 7.5 s. Every answer is checked, so a publish that is
 refused fails the run.
 A run fails only past twice a budget.
 

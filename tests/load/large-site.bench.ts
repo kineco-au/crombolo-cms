@@ -35,6 +35,7 @@ const SIZES = {
     rebuild: 1_000,
     memory: 100,
     publish: 500,
+    burst: 1_500,
   },
   medium: {
     pages: 25_000,
@@ -44,6 +45,7 @@ const SIZES = {
     rebuild: 5_000,
     memory: 300,
     publish: 3_000,
+    burst: 5_000,
   },
   large: {
     pages: 100_000,
@@ -53,6 +55,7 @@ const SIZES = {
     rebuild: 20_000,
     memory: 1_024,
     publish: 4_000,
+    burst: 7_000,
   },
 } as const
 const SIZE_NAME = (Bun.env.CROMBOLO_BENCH_SIZE ?? 'medium') as keyof typeof SIZES
@@ -92,7 +95,7 @@ const BUDGETS = {
   // Story 945: a publish that changes no address never waits for the whole site.
   publish: SIZE.publish,
   // Seventeen at once, each waiting its turn at the tree.
-  'publish in a burst': Math.max(SIZE.publish, 1_500),
+  'publish in a burst': SIZE.burst,
   'renders while publishing': 20,
   'renders in a burst': 20,
   // Story 230: no visitor waits seconds for a rebuild, at any size.

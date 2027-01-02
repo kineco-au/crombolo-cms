@@ -362,7 +362,7 @@ test('a page’s Info names its template, offers nothing to choose, and edits it
   await page.getByRole('tab', { name: 'Info' }).click()
   const edit = page.getByRole('link', { name: 'Edit template' })
   await expect(edit).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByRole('button', { name: 'Choose' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Choose', exact: true })).toHaveCount(0)
   await edit.click()
   await expect(page).toHaveURL(/\/workspace\/document-type\/edit\/[0-9a-f-]+\/view\/template/)
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
