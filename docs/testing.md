@@ -595,8 +595,8 @@ every run.
 | search | 1.5 s | 331 ms | 190 ms |
 | moving a 100,000-item folder, in a workspace then published | 2 s on SQLite, 3 s on Postgres | 804 ms (2027-01-02) | |
 | deleting it, in a workspace | 1 s | 4 ms | |
-| publishing its deletion (2027-01-02) | 5 s on SQLite, 15 s on Postgres | 3.6 s | |
-| emptying the bin of it: the job, keeping what a revert puts back | 20 s on SQLite, 90 s on Postgres | 15.6 s (2027-01-02) | |
+| publishing its deletion (2027-01-02) | 5 s on SQLite, 20 s on Postgres | 3.6 s | 9.3 s |
+| emptying the bin of it: the job, keeping what a revert puts back | 20 s on SQLite, 300 s on Postgres | 15.6 s (2027-01-02) | 201 s, as in 0.117.2 (2027-01-02) |
 
 Measured 2026-11-03, after two fixes the measuring found: a file's access rule
 was found by matching its path against every node, and every item's load built

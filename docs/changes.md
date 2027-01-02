@@ -308,7 +308,9 @@ one that nothing names is collected. Both go through `packages/data/src/reposito
 - **`collectTexts`** runs once the transaction that asked for it has committed (`afterCommit`), so a
   publish holds no text while it runs, and collecting that fails undoes nothing. On Postgres it takes
   the rows nothing names that nobody holds (`FOR UPDATE SKIP LOCKED`), asks again whether anything
-  names them, and deletes the rest. A save waits only for that one short transaction.
+  names them, and deletes the rest. A save waits only for that one short transaction. There it asks with
+  `NOT EXISTS`: with `NOT IN` it took five minutes after 100,000 media items were deleted on a site of a
+  million, and a publish was refused meanwhile. SQLite keeps `NOT IN`, which it answers from a list it sorts.
 - **Beside a server of a release before 0.116.0,** nothing is collected here: that server may have
   stored a text it has not named yet. On Postgres a save here also writes anew a text already there
   that no change or tree names, since the other's delete would take the row it saw. What is left: that

@@ -264,6 +264,7 @@ Smaller fixes:
 - **On SQLite, one person's work is not undone with another's (1263).** It waits until a publish, a revert or an import has ended. **Affected:** 0.113.0 to 0.117.1; what was lost isn't brought back.
 - **On Postgres, a server that loses its lock during long work undoes what it had not finished, and says so (1290).** 0.117.2 stopped the database ending the lock after a minute.
 - **A large upload holds nobody else up (1314).** On Postgres a copy of over a minute was undone.
+- **On a large Postgres site, a big deletion no longer holds up pages and publishes for minutes (924).**
 - **A server on older files no longer takes away what was published since (1245).** One started again from its image recorded newer templates and styles as deleted, up to 0.117.1. `crombolo types sync` now records the site's files too.
 - **Nothing starts on a site, or restores over it, while a restore runs (1144).**
 - **A site that can't open its own keys and secrets says so (1267),** with what to do. `crombolo site key --reseal` seals the signing key again. An e-mail whose key can't be opened is no longer sent without it.

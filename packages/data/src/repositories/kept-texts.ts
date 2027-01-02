@@ -38,13 +38,20 @@ const HISTORY = NAMES_TEXTS.filter(
   ([table]) => table === 'change_item' || table === 'file_tree_entry',
 )
 
-const namedByNothing = sql<boolean>`${sql.join(
-  NAMES_TEXTS.map(
-    ([table, column]) =>
-      sql`file_blob.hash NOT IN (SELECT ${sql.ref(column)} FROM ${sql.table(table)} WHERE ${sql.ref(column)} IS NOT NULL)`,
-  ),
-  sql` AND `,
-)}`
+/**
+ * Asked as each database answers fast: Postgres reads a long `NOT IN` list again for every text, and
+ * SQLite a table with no index for every `NOT EXISTS`.
+ */
+const namedByNothing = ({ q, dialect }: Db) =>
+  sql<boolean>`${sql.join(
+    NAMES_TEXTS.map(([table, column]) => {
+      const name = sql.ref<string | null>(`${table}.${column}`)
+      return dialect.name === 'postgres'
+        ? sql`NOT EXISTS ${q.selectFrom(table).select(name.as('hash')).where(name, '=', sql.ref<string>('file_blob.hash'))}`
+        : sql`file_blob.hash NOT IN ${q.selectFrom(table).select(name.as('hash')).where(name, 'is not', null)}`
+    }),
+    sql` AND `,
+  )}`
 
 /**
  * Whether a server is running that stores and collects texts as releases before 0.116.0 did. A
@@ -247,13 +254,17 @@ async function collect(site: Db): Promise<void> {
     const found = await tx.q
       .selectFrom('file_blob')
       .select('hash')
-      .where(namedByNothing)
+      .where(namedByNothing(tx))
       .orderBy('hash')
       .$call(rowLock(tx, 'update skip locked'))
       .execute()
     // Asked again now each is held: one named while this looked is kept.
     for (const some of inChunks(found.map((row) => String(row.hash))))
-      await tx.q.deleteFrom('file_blob').where('hash', 'in', some).where(namedByNothing).execute()
+      await tx.q
+        .deleteFrom('file_blob')
+        .where('hash', 'in', some)
+        .where(namedByNothing(tx))
+        .execute()
   })
 }
 

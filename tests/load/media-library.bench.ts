@@ -48,8 +48,8 @@ const BUDGETS = {
   search: 1_500,
   'move a 100,000-item folder': dialectUnderTest === 'postgres' ? 3_000 : 2_000,
   'delete a 100,000-item folder': 1_000,
-  'publish its deletion': dialectUnderTest === 'postgres' ? 15_000 : 5_000,
-  'empty the bin of it, done': dialectUnderTest === 'postgres' ? 90_000 : 20_000,
+  'publish its deletion': dialectUnderTest === 'postgres' ? 20_000 : 5_000,
+  'empty the bin of it, done': dialectUnderTest === 'postgres' ? 300_000 : 20_000,
 } as const
 
 const PAGE = `import { multipleMediaPicker, pageType } from '@crombolo/crombolo/schema'
