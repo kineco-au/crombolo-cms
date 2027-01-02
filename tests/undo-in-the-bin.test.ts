@@ -3,7 +3,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import { type Run, step } from './support/operation-pairs.ts'
 import { closedText, stateOf } from './support/operation-rules.ts'
-import { type SequenceSite, sequenceSite } from './support/operation-site.ts'
+import { closeChanges, picture, type SequenceSite, sequenceSite } from './support/operation-site.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
 import { undone as published, publishedAs } from './support/undone.ts'
 import { API } from './support/waiting-workspaces.ts'
@@ -99,5 +99,37 @@ describe(`an undo beside the recycle bin (${dialectUnderTest}, story 1084)`, () 
     await step(run, { ...there, operation: 'undo', key: target })
     expect((await stateOf(s, run.workspace)).get(deep)).toEqual(before)
     expect(run.faults).toEqual([])
+  })
+
+  test('is refused where it would bring back a file deleted since with what it was put in', async () => {
+    s = await sequenceSite('media')
+    const keyOf = (name: string) => [...s.labels].find(([, label]) => label === name)?.[0]
+    const item = keyOf('Item') as string
+    let src = ''
+    const served = async () =>
+      (await s.h.server.fetch(new Request(`http://localhost${src}`))).status
+    const binned = async () => {
+      await s.ok('PUT', `/media/${item}/move-to-recycle-bin`)
+      await closeChanges(s)
+      return (await s.read<{ items: Array<{ id: string }> }>(`${API}/changes?take=1`)).items[0]?.id
+    }
+    await closeChanges(s)
+    const first = await binned()
+    await s.ok('PUT', `/recycle-bin/media/${item}/restore`, { target: null })
+    await closeChanges(s)
+    const added = await picture(s, 'Added', item)
+    await closeChanges(s)
+    src = (await stateOf(s)).get(added)?.file?.split(' ')[0] as string
+    expect(await served()).toBe(200)
+    await binned()
+    expect(await served()).toBe(404)
+    const answer = await s.h.post(`${API}/changes/${first}/revert`, {})
+    expect([answer.status, await answer.text()]).toEqual([
+      409,
+      expect.stringContaining(
+        'Something changed later touches the same things; revert that first.',
+      ),
+    ])
+    expect(await served()).toBe(404)
   })
 })

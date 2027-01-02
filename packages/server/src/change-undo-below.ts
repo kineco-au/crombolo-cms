@@ -146,7 +146,7 @@ export async function whatComesBack(
     ...tops.flatMap(({ was }) => was.inBin ?? []).map(normaliseUuid),
   ]
   for (const some of inChunks(new Set(keys)))
-    for (const node of await new NodeRepository(db).byKeys(some))
+    for (const node of await new NodeRepository(db, { mainOnly: true }).byKeys(some))
       nodes.set(normaliseUuid(node.key), node)
 
   const left: Left[] = []

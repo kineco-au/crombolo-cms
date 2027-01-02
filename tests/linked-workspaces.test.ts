@@ -648,6 +648,110 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     expect(await there.text(theirs, TYPE)).toContain("name: 'Headline'")
   }, 120_000)
 
+  /** Two linked ends that both have a page and one to sign in on, and what is done to the page. */
+  const withClub = async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    const [page, login] = [crypto.randomUUID(), crypto.randomUUID()]
+    for (const s of [here, there]) {
+      for (const name of ['Friends', 'Staff'])
+        await s.ok(await s.send('POST', `${V1}/member-group`, { name }), 201)
+      await s.make(page, 'Club', { title: 'Club' })
+      await s.make(login, 'Sign in', { title: 'Sign in' })
+    }
+    const close = async (s: Site, workspace: string, group: string, again = false) =>
+      s.ok(
+        await s.send(
+          again ? 'PUT' : 'POST',
+          `${V1}/document/${page}/public-access`,
+          {
+            memberUserNames: [],
+            memberGroupNames: [group],
+            loginDocument: { id: login },
+            errorDocument: { id: login },
+          },
+          workspace,
+        ),
+        again ? 200 : 201,
+      )
+    const bin = async (s: Site, workspace: string) =>
+      s.ok(await s.send('PUT', `${V1}/document/${page}/move-to-recycle-bin`, undefined, workspace))
+    const unbin = async (s: Site, workspace: string) =>
+      s.workspaces.takeOut(
+        (await s.workspaces.byKey(workspace))?.id as number,
+        (await new DocumentRepository(s.db).nodes.byKey(page))?.id as number,
+        ['trash'],
+      )
+    const push = async () => {
+      const pushed = await exchange(here, mine, there)
+      expect(pushed.status, JSON.stringify(pushed)).toBe(pushed.conflicts.length > 0 ? 409 : 200)
+      return pushed.conflicts.map(({ says }) => says).join(' ')
+    }
+    /** Publishes it there, and answers who may see the page in that recycle bin. */
+    const binnedFor = async () => {
+      await there.merge(theirs)
+      expect((await there.read(undefined, page))?.isTrashed).toBe(true)
+      const rule = await there.send('GET', `${V1}/document/${page}/public-access`)
+      if (rule.status === 404) return []
+      return ((await rule.json()) as { groups: Array<{ name: string }> }).groups.map((g) => g.name)
+    }
+    return { here, there, mine, theirs, page, close, bin, unbin, push, binnedFor }
+  }
+
+  for (const before of ['nothing', 'its rule', 'its deletion'] as const)
+    test(`a page closed to members and deleted is for them in the bin there, where ${before} was pushed before (story 1375)`, async () => {
+      const { here, there, mine, theirs, close, bin, unbin, push, binnedFor } = await withClub()
+      if (before === 'its rule') {
+        await close(here, mine, 'Friends')
+        expect(await push()).toBe('')
+      }
+      if (before === 'its deletion') {
+        await bin(here, mine)
+        expect(await push()).toBe('')
+        await unbin(here, mine)
+      }
+      if (before !== 'its rule') await close(here, mine, 'Friends')
+      await bin(here, mine)
+      expect(await push()).toBe('')
+      expect(await push()).toBe('')
+      expect(await counts(here, mine)).toEqual(EVEN)
+      expect((await exchange(there, theirs, here)).conflicts).toEqual([])
+      expect(await counts(there, theirs)).toEqual(EVEN)
+      expect(await binnedFor()).toEqual(['Friends'])
+    }, 60_000)
+
+  test('deleted at both ends and closed to others at each, a page stays as that end has it, and is said (story 1375)', async () => {
+    const { here, there, mine, theirs, close, bin, push, binnedFor } = await withClub()
+    await close(here, mine, 'Friends')
+    await bin(here, mine)
+    await close(there, theirs, 'Staff')
+    await bin(there, theirs)
+    for (let n = 0; n < 2; n++)
+      expect(await push()).toContain('who may see it was changed here since')
+    expect(await binnedFor()).toEqual(['Staff'])
+  }, 60_000)
+
+  test('closed again after both agreed who may see it, a deleted page follows (story 1375)', async () => {
+    const { here, mine, close, bin, unbin, push, binnedFor } = await withClub()
+    await close(here, mine, 'Friends')
+    await bin(here, mine)
+    expect(await push()).toBe('')
+    await unbin(here, mine)
+    await close(here, mine, 'Staff', true)
+    await bin(here, mine)
+    expect(await push()).toBe('')
+    expect(await binnedFor()).toEqual(['Staff'])
+  }, 60_000)
+
+  test('a deletion that waits for an answer brings who may see the page with it (story 1375)', async () => {
+    const { here, there, mine, theirs, page, close, bin, push, binnedFor } = await withClub()
+    await there.edit({ title: 'Edited there' }, theirs, page)
+    await close(here, mine, 'Friends')
+    await bin(here, mine)
+    expect(await push()).toContain('was changed here since')
+    await there.ok(await there.settle(theirs, page, { '@deleted': 'theirs' }))
+    expect(await binnedFor()).toEqual(['Friends'])
+  }, 60_000)
+
   test('media a push carries is held with the linked workspace until its merge', async () => {
     const { here, there, mine, theirs } = await linkedPair()
     const src = await here.image('Banner', mine)

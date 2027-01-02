@@ -115,6 +115,7 @@ None of these needs a new command. What to look at after the upgrade is in `docs
 - **A place that somebody may not open isn't named to them when something can't go there (1292).** Making, copying or restoring an item with the id of such a place told its name, or that it exists. **Affected:** sites where some editors may open only part of the content: the name since 0.27.0 and the restore of a page since 0.117.0, both by the code.
 - **A page restored from the recycle bin asks *Create* on the page it goes under (1151).** Somebody who could restore, and only read a page, could put another back beneath it, unpublished. **Affected:** sites that set permissions on pages themselves.
 - **A workspace is approved by who the workflow names as it is sent (1306).** Where a workflow was added or changed in the same moment as a send, the group named before could approve it, or it was published at once where the sender skipped the only other workflow. **Affected:** sites with workflows, 0.106.0 to 0.117.1 by the code. Low.
+- **A page made members-only and then deleted stays members-only on another site (1375).** Where the page was already in that site's recycle bin, or a linked workspace had already pushed its deletion, the setting didn't arrive. If the page was then restored and published there, anybody could read it. **Affected:** sites that take changes from another and have members-only pages, 0.117.0 to 0.117.2. On the site that takes them, check any members-only pages you have restored, and who may see a page before you restore one.
 
 ### Working in Main and in workspaces
 
@@ -163,6 +164,7 @@ Smaller fixes:
 - items come back in their order, and a refused revert says what is different (1302)
 - an item undone in a workspace goes back to its place (1159, 1163)
 - reverting a restore gives the page its name back (1312)
+- a deletion can be reverted while a workspace holds the same item, imported again (1016)
 - an order of more than 10,000 items is recorded whole, from now on (1215)
 
 ### The recycle bin
@@ -285,7 +287,7 @@ For people who host or work on Crombolo: `setDefinitions`, `setLanguage` and `re
 - **A page saved while a file in one of its fields is still uploading is saved without it (1356).** The file shows in the field once it has arrived. Save again to keep it.
 - **Reverting a revert of a deletion can change how the recycle bin lists it (1371).** Items that were listed by themselves can be inside the page or folder deleted with them. Nothing is lost.
 - **A change taken by a second site can differ there.** After you carry one of these, look at the other site:
-  - **Deletions (1078).** What was moved into something that the same change deletes stays live there at its old place. Something deleted for good can be there again once what it was in is restored. Something changed and deleted by one change has its old name or file in that recycle bin. An empty Library folder that was deleted for good there isn't made again when its deletion is reverted. A Library item whose folder was deleted after it can come back at the top level there. Delete or put right by hand.
+  - **Deletions (1078).** What was moved into something that the same change deletes stays live there at its old place. Something deleted for good can be there again once what it was in is restored. Something changed and deleted by one change has its old name or file in that recycle bin. An empty Library folder that was deleted for good there isn't made again when its deletion is reverted. A Library item whose folder was deleted after it can come back at the top level there. A Library folder that an import makes stays in the recycle bin there if it is in it. Something that a revert puts back in the recycle bin can be there by itself, and not in the folder it was deleted with, so it doesn't come back when that folder is restored. Delete or put right by hand.
   - **Order (1079).** An order given in a workspace taken while open isn't sent, and one given in the change that makes an item there is refused.
   - **Something put in order, or no longer used, and deleted by the same change is refused (1078, 1080).** Publish and carry the first, then delete it in another change.
   - **A copied Library item, or a page copied or moved beside one of its name, can be refused (1081).** Rename it before you carry it.

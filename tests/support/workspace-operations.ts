@@ -11,6 +11,7 @@ import { MANAGEMENT_API_PATH, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   ContentTypeRepository,
   type Db,
+  DbDate,
   type DialectName,
   DocumentRepository,
 } from '@crombolo/data'
@@ -218,6 +219,13 @@ export async function operationsSite(options: OperationsOptions = {}) {
           keepDatabase: dialect === 'sqlite',
           ...taken,
         })
+  // A long run comes back to a saved site once its session would have ended.
+  if (options.from)
+    await h.server.db.q
+      .updateTable('user_login_session')
+      .set({ last_validated_utc: DbDate.toDb(new Date()) })
+      .where('logged_out_utc', 'is', null)
+      .execute()
   /** The operations asked for in a workspace, by name. */
   const asked = new Set<string>()
   const send = (method: string, path: string, body?: unknown, workspace?: string) => {

@@ -386,7 +386,7 @@ export async function checkRevert(
       )
   }
 
-  const docs = new DocumentRepository(db, { nodeState })
+  const docs = new DocumentRepository(db, { nodeState, mainOnly: true })
 
   const ownKeys = new Set(changes.map((c) => c.nodeKey))
   const backIds = new Set(

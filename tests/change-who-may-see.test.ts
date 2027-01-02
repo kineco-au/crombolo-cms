@@ -7,6 +7,7 @@ import type { ChangeBundle } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { signInAsGroup, V1 } from './support/harness.ts'
 import { servedBy } from './support/operation-rules.ts'
+import { changesOf, closeChanges } from './support/operation-site.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
 import {
   edited,
@@ -33,6 +34,12 @@ const closed = (login: string) => ({
   memberGroupNames: ['Friends'],
   loginDocument: { id: login },
   errorDocument: { id: login },
+})
+const ruled = (group: string, login: string) => ({
+  memberGroups: [group],
+  memberUserNames: [],
+  loginNode: login,
+  errorNode: login,
 })
 const copyTo = (target: string | null) => ({
   target: target ? { id: target } : null,
@@ -271,6 +278,99 @@ describe(`who may see a page, on the other site (${dialectUnderTest})`, () => {
     if (taken.workspace) await publishedThere(second, taken.workspace)
     expect(await ruleOf(second, page)).toMatchObject({ groups: ['Friends'] })
   }, 30_000)
+
+  /** Closes or opens a page in a workspace that bins it too, binned in Main before its publish. */
+  const binnedFirst = async (both: TwoCopies, name: string, rule: unknown, also?: string) => {
+    const { first } = both
+    const page = both.key(name)
+    const [at, bin] = [`/document/${page}/public-access`, `/document/${page}/move-to-recycle-bin`]
+    const w = await first.opened(first.fresh('Work'))
+    await (rule ? first.ok('POST', at, rule, w) : first.ok('DELETE', at, undefined, w))
+    await first.ok('PUT', bin, undefined, w)
+    if (also) await first.ok('PUT', `/document/${both.key(also)}/move-to-recycle-bin`, undefined, w)
+    await both.carried(() => first.ok('PUT', bin))
+    return (await both.carried(() => publishedThere(first, w))).flatMap((t) => t.conflicts)
+  }
+  const restored = async ({ second }: TwoCopies, page: string) =>
+    second.ok('PUT', `/recycle-bin/document/${page}/restore`, { target: null })
+
+  for (const also of [undefined, 'Spare'])
+    test(`made for members by a change that finds it in the bin${also ? ' and bins another' : ''}, it comes out of the bin there for members`, async () => {
+      const both = await sites('pages')
+      const page = both.key('Newer')
+      expect(await binnedFirst(both, 'Newer', closed(both.key('Sign in')), also)).toEqual([])
+      expect((await stands(both.second, 'document', page))?.binned).toBe(true)
+      expect(await ruleOf(both.second, page)).toMatchObject({ groups: ['Friends'] })
+      await restored(both, page)
+      expect(await ruleOf(both.second, page)).toMatchObject({ groups: ['Friends'] })
+      expect([...(await servedBy(both.second, [page])).keys()]).toEqual([])
+    }, 30_000)
+
+  test('made for members by a change taken with the one that binned it, it is for members in the bin there', async () => {
+    const both = await sites('pages')
+    const { first, second } = both
+    const page = both.key('Newer')
+    const held = new Set(await changesOf(first))
+    const [at, bin] = [`/document/${page}/public-access`, `/document/${page}/move-to-recycle-bin`]
+    const w = await first.opened(first.fresh('Work'))
+    await first.ok('POST', at, closed(both.key('Sign in')), w)
+    await first.ok('PUT', bin, undefined, w)
+    await first.ok('PUT', bin)
+    await both.closed()
+    expect((await publishedThere(first, w)).ok).toBe(true)
+    await both.closed()
+    const ids = (await changesOf(first)).filter((id) => !held.has(id)).reverse()
+    expect(ids).toHaveLength(2)
+    const { workspace, conflicts } = await both.stagedTogether(ids)
+    expect(conflicts).toEqual([])
+    expect((await publishedThere(second, workspace)).ok).toBe(true)
+    expect((await stands(second, 'document', page))?.binned).toBe(true)
+    expect(await ruleOf(second, page)).toMatchObject({ groups: ['Friends'] })
+  }, 30_000)
+
+  test('opened by a change that finds it in the bin, it is for everyone there, as where it came from', async () => {
+    const both = await sites('pages')
+    expect(await binnedFirst(both, 'Members', null)).toEqual([])
+    expect(await ruleOf(both.first, both.key('Members'))).toBeUndefined()
+    expect(await ruleOf(both.second, both.key('Members'))).toBeUndefined()
+  }, 30_000)
+
+  for (const [name, closes] of [
+    ['Newer', true],
+    ['Members', true],
+    ['Members', false],
+  ] as const)
+    test(`${name} in the bin there with a rule of that site’s own keeps it, and is a conflict, where the change ${closes ? 'closes' : 'opens'} it`, async () => {
+      const both = await sites('pages')
+      const { first, second } = both
+      const page = both.key(name)
+      const at = `/document/${page}/public-access`
+      await second.ok('POST', '/member-group', { name: 'Staff' })
+      await second.ok(name === 'Members' ? 'PUT' : 'POST', at, {
+        ...closed(both.key('Target')),
+        memberGroupNames: ['Staff'],
+      })
+      await closeChanges(second)
+      await both.carried(() => first.ok('PUT', `/document/${page}/move-to-recycle-bin`))
+      if (!(await stands(second, 'document', page))?.binned)
+        await second.ok('PUT', `/document/${page}/move-to-recycle-bin`)
+      const held = await ruleOf(second, page)
+      expect(held).toMatchObject({ groups: ['Staff'] })
+      const rule = {
+        page,
+        before: name === 'Members' ? ruled('Friends', both.key('Sign in')) : null,
+        after: closes ? ruled('Others', both.key('Sign in')) : null,
+      }
+      await both.closed()
+      await edited(first, 'document', both.key('Spare'), { title: 'Edited' })
+      await both.closed()
+      const taken = await both.take(0, (change) => {
+        change.rules = [rule]
+      })
+      expect(taken.conflicts.join(' ')).toContain('was changed here since, so it stays as it is')
+      if (taken.workspace) await publishedThere(second, taken.workspace)
+      expect(await ruleOf(second, page)).toEqual(held)
+    }, 30_000)
 
   test('whoever takes a change is told whose page it opens as it is binned', async () => {
     const both = await sites('pages')

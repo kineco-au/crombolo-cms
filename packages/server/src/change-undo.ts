@@ -484,7 +484,9 @@ async function outSince(
 ): Promise<Left[]> {
   const back = new Set([...own, ...coming.map(({ key }) => key)])
   const below = topOfEach(binned, new Set(tops.map(({ key }) => key)))
-  const nodes = await new NodeRepository(db).byKeys([...below.keys()].filter((k) => !back.has(k)))
+  const nodes = await new NodeRepository(db, { mainOnly: true }).byKeys(
+    [...below.keys()].filter((k) => !back.has(k)),
+  )
   const open = await mayOpenAmong(
     db,
     principal,
@@ -588,8 +590,9 @@ export async function readUndo(
   const found = await new TransferRunRepository(db).changes(change.id)
   const { version, revision } = await currentSchemaState(db)
   const nodeState = { version, revision }
-  const nodes = new NodeRepository(db)
-  const documents = new DocumentRepository(db, { nodeState })
+  // What a workspace made again under its key is not there in Main.
+  const nodes = new NodeRepository(db, { mainOnly: true })
+  const documents = new DocumentRepository(db, { nodeState, mainOnly: true })
   const access = new PublicAccessRepository(db)
   const { rows, again } = await leavingDown(db, change, found, all, (kind) =>
     KINDS.has(kind) ? documents.ofKind(kind as ContentKind) : undefined,
@@ -944,8 +947,8 @@ async function askedOf(
   closed: boolean
   hidden: Set<number>
 }> {
-  const nodes = new NodeRepository(db)
-  const documents = new DocumentRepository(db, { nodeState: undo.nodeState })
+  const nodes = new NodeRepository(db, { mainOnly: true })
+  const documents = new DocumentRepository(db, { nodeState: undo.nodeState, mainOnly: true })
   const plan: MergePlan = { pages: [], pending: [], conflicts: [], findings: [] }
   const chains = new Map<number, string[]>()
   let closed = false
@@ -1230,8 +1233,8 @@ export async function undoInTheWay(
   undone: string[]
 }> {
   const changes = new ChangeRepository(db)
-  const nodes = new NodeRepository(db)
-  const documents = new DocumentRepository(db, { nodeState: undo.nodeState })
+  const nodes = new NodeRepository(db, { mainOnly: true })
+  const documents = new DocumentRepository(db, { nodeState: undo.nodeState, mainOnly: true })
   const { id } = undo.change
   const rows: InTheWay[] = []
   const names = new Map<string, string | null>()

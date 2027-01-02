@@ -17,6 +17,7 @@ import {
 import { type Difference, differencesOf, type SinceLeft, stateSince } from './differs-since.ts'
 import type { DocumentRepository } from './documents.ts'
 import { NodeRepository } from './nodes.ts'
+import { binnedIn } from './removed-below.ts'
 import { type FamilyRun, familyOf } from './run-family.ts'
 import { keptServed, type ServedLanguage } from './served-before.ts'
 
@@ -121,7 +122,26 @@ export async function putBackSince(
   { placed = false } = {},
 ): Promise<boolean> {
   const since = await sinceLeft(db, runId, key, pagesOf)
-  return since !== undefined && !(placed && !since.placeSaid) && differencesOf(since).length === 0
+  if (since === undefined || (placed && !since.placeSaid) || differencesOf(since).length > 0)
+    return false
+  return !(await fuller(db, runId, key))
+}
+
+/** Whether the recycle bin holds something below an item that the run did not put there with it. */
+async function fuller(db: Db, runId: string, key: string): Promise<boolean> {
+  const nodes = new NodeRepository(db, { mainOnly: true })
+  const node = await nodes.byKey(key)
+  if (!node?.trashed) return false
+  const below = await nodes.below(node, [node.objectType as string])
+  if (below.length === 0) return false
+  const kept = binnedIn(await new ChangeRepository(db).itemsOf(runId, { pages: true }))
+  const own = await db.q
+    .selectFrom('content_transfer_change')
+    .select('node_key')
+    .where('run_id', '=', runId)
+    .execute()
+  const went = new Set([...kept.keys(), ...own.map((row) => normaliseUuid(String(row.node_key)))])
+  return below.some((each) => !went.has(normaliseUuid(each.key)))
 }
 
 /** What of an item is not as a run left it; its text where that can't be told apart. */

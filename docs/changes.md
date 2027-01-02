@@ -683,7 +683,7 @@ The changes made to one page, media item or Library item are reverted one after 
 
 - a later change and the revert of it changed nothing between them, so neither counts;
 - one reverted by a change to publish still stands, beside that change. The item is free again once what is published and what is saved, where it is and who may see it are all as the
-  earlier change left them, in the recycle bin where that change put it there (story `1302`). If only its text went back, the later change is still in the way. A Library folder is free again under the name and in the place it was left.
+  earlier change left them, in the recycle bin where that change put it there (story `1302`). That isn't so where something else has been put in it and gone to the bin with it since: the revert would bring that back too, so the later change is in the way. If only its text went back, the later change is still in the way. A Library folder is free again under the name and in the place it was left.
   Where the later change is reverted and something is still different, `differsSince` says what, and the refusal has a sentence for each: who may see it, its name, its place, whether it is published, its text;
 - a save by hand always counts, whatever it says.
 
@@ -733,7 +733,7 @@ a bundle to another site names the top one alone, as before. The top one's own i
 The revert makes each again under its own key, parents first, and publishes what was live. `whatComesBack` in `change-undo-below.ts` decides,
 and `left` in the preview and the answer says, in sentences ready to show, what does not come back:
 
-- **made again since under its key:** it is left as it is, wherever it is, and what was below it comes back beneath it there;
+- **made again since under its key:** it is left as it is, wherever it is, and what was below it comes back beneath it there. One that only a workspace has made again isn't there in Main, so the deletion is reverted, and that workspace's is published as a change to it (story `1016`);
 - **in the recycle bin by itself,** though it came from there: it is left in it;
 - **a media item whose file is gone:** its time was up, or it was deleted permanently (story 943). Nothing is made without its own file. Where nothing else would come back, the revert is refused with that sentence;
 - **what is below one of these** that isn't back;
@@ -1115,7 +1115,7 @@ Management API's (above, "Moving a change without the remote").
 - **A page a change also takes away** (story `1077`). Its rule goes as `rules: [{ page, before, after }]`, for a page binned by the change or with what it is in, and for one a workspace
   taken while open deletes. The other site puts it on the page in its bin, so the page is for the same people once it is taken out. Where it can't be, the change is refused as above. A page deleted for good by a
   change already published has no rule left to send: in the other site's bin it is for whoever could see it there.
-  A rule is taken only with the deletion: where the page isn't deleted on the other site, as one changed there since, who may see it stays as it is there. The preview and the stage name each such page, in `rules` and in `notes`.
+  A rule is taken only where the page is in the other site's bin or goes there, by this change or one before it (story `1375`): where it isn't deleted there, as one changed there since, who may see it stays as it is. So it does where that was changed there since, which is a conflict. The preview and the stage name each such page, in `rules` and in `notes`.
 - **An import's change carries it too** (story `604`). An import keeps who may see each page it
   wrote, changed or not, as `access/<page key>`; and where a page it moved stood.
   A whole site staged (`changes/from-site`) carries each page's rule, and edits since
