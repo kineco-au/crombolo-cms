@@ -384,7 +384,7 @@ On Postgres they are split across two nodes sharing the database. Afterwards:
   current name and value come from the same save: nothing was lost.
 - No request answered 500 or 503: nothing deadlocked or ran out its wait.
 - Each operation is made in a workspace of its own and published. One whose publish meets another
-  writer's is counted as overtaken, and they stay under half of all.
+  writer's is counted as overtaken. Those and the changes refused with a reason (409) stay under half of all.
 - Each node, once it has polled, serves exactly the pages the database
   publishes.
 

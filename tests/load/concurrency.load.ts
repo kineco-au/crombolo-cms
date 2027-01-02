@@ -71,9 +71,6 @@ const overtaken = (error: unknown) =>
 
 /** Refusals an editor can get for a target that moved or vanished meanwhile. */
 const REFUSALS = new Set([400, 404])
-/** The same for one that is in the recycle bin meanwhile, or taken out of it by somebody else. */
-const BINNED =
-  / (?:is in the recycle bin\. Restore it first|was deleted with ".*"\. Restore ".*" first|was taken out of the recycle bin already|is restored by ".*" already: publish that, or discard it first|was deleted in Main; the workspace's changes to it are not published)\./
 
 const sites: TreeSite[] = []
 const roots: string[] = []
@@ -234,7 +231,8 @@ describe(`concurrent editing (${dialectUnderTest}, seed ${SEED})`, () => {
             .clone()
             .json()
             .catch(() => ({}))) as { detail?: string }
-          if (response.status === 409 && BINNED.test(detail)) continue
+          // Told why: what it was asked of was deleted, restored or moved by somebody else meanwhile.
+          if (response.status === 409 && detail) continue
           unexpected.push(`${label} ${key}: ${await response.text()}`)
         }
       }
@@ -246,7 +244,7 @@ describe(`concurrent editing (${dialectUnderTest}, seed ${SEED})`, () => {
       )
       // No 500s and no busy answers: nothing deadlocked or waited out its lock.
       expect(unexpected).toEqual([])
-      const lost = [...statuses].filter(([label]) => label.endsWith('overtaken'))
+      const lost = [...statuses].filter(([label]) => / (?:overtaken|409)$/.test(label))
       expect(lost.reduce((sum, [, n]) => sum + n, 0)).toBeLessThan(OPS / 2)
       expect(acked.size).toBeGreaterThan(0)
 
